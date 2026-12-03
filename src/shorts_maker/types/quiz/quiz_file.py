@@ -14,6 +14,9 @@
   적을 수 없다 — 적어도 쓰이지 않는 값을 받아 주면 사람은 그것이 반영됐다고 믿는다.
 - **위반을 전부 모아 한 번에 말한다.** 각 줄은 "문제 N의 칸"을 가리킨다. 문제 번호는 1부터다
   — 파일을 쓰는 사람에게 `questions[0]`은 낯선 표기다.
+- **문제 수 범위는 형식이 정한다** (#153). 쇼츠 3~5, 롱폼 10~30이고 표는 `QUESTION_RANGES`
+  하나다. 형식은 파일 칸이 아니라 CLI 인자(`--format`)다 — 같은 파일이 #154에서 롱폼과 쇼츠
+  여러 편을 함께 만든다.
 - **문제 순서는 파일 순서다.** LLM 경로는 난이도로 다시 정렬하지만(`quiz_generator`), 사람이
   정한 순서를 코드가 바꾸면 "왜 2번이 1번 자리에 있지"의 답이 파일에 없다.
 """
@@ -30,6 +33,7 @@ from ...schemas import SchemaError
 from ...schemas.metadata import SCHEMA_VERSION as METADATA_SCHEMA_VERSION
 from ...schemas.metadata import TITLE_COUNT, validate_metadata
 from ...schemas.quiz import AUTHORED, DIFFICULTIES, SCHEMA_VERSION, TYPE, validate_quiz
+from ...schemas.scenes import DEFAULT_FORMAT, FORMATS
 from ...shorts_types import AuthoredContent, ContentFileError
 from .quiz_generator import (
     CATEGORY,
@@ -51,18 +55,41 @@ DEFAULT_DIFFICULTY = "medium"
 """`difficulty`를 적지 않은 문제의 값. 지금 이 값을 읽는 것은 LLM 경로의 정렬뿐이라 화면에는
 영향이 없다 — 스키마가 필수로 두므로 가운데 값을 채운다."""
 
+QUESTION_RANGES: dict[str, tuple[int, int]] = {
+    "short": (MIN_QUESTIONS, MAX_QUESTIONS),
+    "long": (10, 30),
+}
+"""형식 → 한 영상에 담는 문제 수 범위 (PRD 14.1 "롱폼", 이슈 #153).
+
+**퀴즈의 규칙이라 여기 있다** — `config.SPEC`이 아니다(`quiz_generator.MIN_QUESTIONS`와 같은
+이유). 쇼츠 범위는 LLM 경로의 `quiz.question_count` 범위와 같은 값을 쓴다. 롱폼은 이 입력에만
+있다: LLM이 문제를 만드는 경로는 롱폼을 받지 않는다(`main`).
+"""
+
+_LABELS = {"short": "쇼츠", "long": "롱폼"}
+
+if set(QUESTION_RANGES) != set(FORMATS):  # pragma: no cover - 계약과 표가 갈렸을 때만 걸린다
+    raise RuntimeError(
+        f"QUESTION_RANGES의 키 {sorted(QUESTION_RANGES)}가 형식 {sorted(FORMATS)}와 다르다"
+    )
+
 _DIGITS = re.compile(r"[0-9]+")
 
 
-def load(path: Path, *, config: Config) -> AuthoredContent:
+def load(
+    path: Path, *, config: Config, video_format: str = DEFAULT_FORMAT
+) -> AuthoredContent:
     """파일을 읽어 검증하고 `quiz.json`·`metadata.json` 내용을 만든다.
+
+    `video_format`은 문제 수 범위만 바꾼다(`QUESTION_RANGES`). 산출물 내용은 형식과 무관하다 —
+    형식을 `scenes.json`에 남기는 것은 파이프라인이다.
 
     Raises:
         ContentFileError: 파일을 읽을 수 없거나 YAML 문법·형식을 어겼을 때. 위반 전부를 담는다.
     """
     data = _read(path)
     errors: list[str] = []
-    content = _content(data, config=config, errors=errors)
+    content = _content(data, config=config, video_format=video_format, errors=errors)
     metadata = _metadata(data, config=config, errors=errors)
     if errors:
         raise ContentFileError(errors, source=path)
@@ -102,7 +129,9 @@ def _read(path: Path) -> dict[str, Any]:
     return data
 
 
-def _content(data: dict[str, Any], *, config: Config, errors: list[str]) -> dict[str, Any]:
+def _content(
+    data: dict[str, Any], *, config: Config, video_format: str, errors: list[str]
+) -> dict[str, Any]:
     caps = length_caps(config)
     _unknown(data, ROOT_FIELDS, where="최상위", errors=errors)
 
@@ -116,10 +145,11 @@ def _content(data: dict[str, Any], *, config: Config, errors: list[str]) -> dict
     elif not isinstance(raw, list):
         errors.append("questions: 문제 목록이어야 한다 (각 문제를 '- '로 시작한다)")
     else:
-        if not MIN_QUESTIONS <= len(raw) <= MAX_QUESTIONS:
+        low, high = QUESTION_RANGES[video_format]
+        if not low <= len(raw) <= high:
             errors.append(
-                f"questions: 쇼츠는 {MIN_QUESTIONS}~{MAX_QUESTIONS}문제여야 한다. "
-                f"받은 값: {len(raw)}문제"
+                f"questions: {_LABELS[video_format]}({video_format})는 {low}~{high}문제여야 "
+                f"한다. 받은 값: {len(raw)}문제"
             )
         for number, item in enumerate(raw, start=1):
             question = _question(item, number=number, config=config, caps=caps, errors=errors)
