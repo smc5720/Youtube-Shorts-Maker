@@ -555,6 +555,9 @@ Youtube-Shorts-Maker/
 
 #### LLM provider: 로컬 `claude` CLI 헤드리스 호출, 기본 모델 `claude-opus-5`
 
+> **배포본에는 아래 "LLM 호출 경로: 사용자 API 키" 결정(#109)이 이 결정을 대신한다.** CLI
+> 경로는 개발자·CLI 사용자의 provider로 남는다.
+
 API 키 발급·보관이 MVP 범위에서 빠진다. `opus`/`sonnet`/`haiku`를 33회 호출로 실측한 결과
 구조화 출력 실패율(전원 0%)과 정답 정확도는 후보를 변별하지 못했고, 갈린 것은 **문제의 다양성과
 난이도 보정**이었다. `sonnet`은 동일 프롬프트 3회에서 같은 문제를 3회 전부 반복 출제해
@@ -1081,6 +1084,35 @@ CLI의 `--resume <run 디렉터리>`가 기존 run을 열어 **없는 산출물�
   - Electron 없이 렌더해야 하는 요구가 생긴다. 이때는 b2(Playwright)로 옮기고, 장면 코드는
     그대로 쓴다.
   - 앱 프레임워크가 바뀐다.
+
+#### LLM 호출 경로: 배포본은 사용자 API 키로 Messages API를 직접 부른다
+
+일반 사용자는 `claude` CLI를 설치·로그인할 수 없으므로, 배포본은 **사용자가 앱에 붙여 넣은
+Anthropic API 키**로 Messages API를 부른다 (이슈 #109, 근거 `docs/spikes/109-llm-access.md`).
+새 provider `anthropic_api`가 배포본의 기본이고, `claude_cli`는 등록된 채 개발자 경로로 남는다.
+
+- **CLI 경로는 정책상 배포본에 쓸 수 없다.** Agent SDK 문서가 "Unless previously approved,
+  Anthropic does not allow third party developers to offer claude.ai login or rate limits for
+  their products"라고 적고 있다(2026-12-03 조회). 배포본이 사용자의 `claude` 로그인을 빌려
+  쓰면 이 경우다.
+- **사용자 준비는 터미널 없이 4단계다.** Console 가입 → 크레딧 구매(최소 $5, 무료 크레딧 없음) →
+  키 생성 → 앱에 붙여 넣기. 서버 경유는 비용·남용 방지가 개발자에게 오고, `ant auth login`·로컬
+  모델은 터미널이 필요해 탈락했다.
+- **영상 1편은 호출 5회, 약 $0.10이다.** 생성 1 + 블라인드 재답변 2(`runs`) + 모호성 프로브 1 +
+  메타데이터 1이다. 실측 토큰(입력 약 9,000 · 출력 약 3,200)에 Opus 5.5 공식 단가($4/$20 per
+  MTok, 2026-12-03 조회)를 곱했다. 최소 충전액 $5로 약 49편이다.
+- **기본 모델은 `claude-opus-5-5`다.** Sonnet 5.5로 내려 아끼는 것은 편당 $0.05이고, 그 대가로
+  #1(문제 다양성)·#10(검출력은 모델 급이 가른다)을 새 세대로 다시 재야 한다.
+- **키는 config가 아니다.** Electron `safeStorage`(DPAPI)로 암호화해 앱 사용자 데이터에 두고,
+  백엔드에는 띄울 때 `ANTHROPIC_API_KEY`로 넘긴다. config에 두면 `config.used.yaml`이 모든 run
+  디렉터리에 키를 평문으로 남긴다. CLI 사용자도 같은 환경 변수를 쓴다.
+- **오류는 넷으로 안내한다.** 키 없음, 인증 실패(401·403), 잔액 부족(402, 지출 한도 400,
+  `retry-after` 없는 429), 네트워크다. 분류는 SDK 예외 타입과 상태 코드로 하고 메시지 문자열로
+  하지 않는다. 잔액이 0인 키의 실제 응답은 확인하지 못했고, 구현 이슈의 수동 점검으로 남겼다.
+- **다시 여는 조건.** 아래 중 하나가 생기면 다시 본다.
+  - Anthropic이 서드파티 앱의 claude.ai 로그인을 허용한다.
+  - 오프라인이 요구사항이 된다 (#1 6장과 같은 조건).
+  - 편당 비용이 사용자 이탈의 원인으로 드러난다. 이때 Sonnet 5.5의 다양성·검출력부터 잰다.
 
 ### 14.2 남은 미해결 항목
 
