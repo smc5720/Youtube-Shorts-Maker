@@ -193,6 +193,40 @@ def test_violations_name_the_question_and_field(
     assert expected in errors_for(tmp_path, VALID.replace(old, new))
 
 
+
+WRAPS_TO_FOUR_LINES = "다음 중 대한민국에서 가장 높은 산으로 해발 1,947미터인 산의 이름은?"
+"""41자 — 글자 수 상한(45) 안이지만 어절 단위 줄바꿈으로 질문 T2(15자/줄)에서 4줄이 된다 (#158)."""
+
+
+@pytest.mark.parametrize("video_format", ["short", "long"])
+def test_question_that_wraps_past_the_line_limit_is_rejected(
+    tmp_path: Path, video_format: str
+) -> None:
+    """글자 수 상한 안이어도 세로 화면에서 줄 수를 넘으면 거부한다 (#158). 롱폼 하나만 만들 때도
+    세로를 본다 — 같은 파일이 `--format all`에서 쇼츠를 만든다."""
+    text = VALID.replace("태양계에서 가장 큰 행성은?", WRAPS_TO_FOUR_LINES)
+    if video_format == "long":
+        text = with_questions(10).replace("질문 1번은?", WRAPS_TO_FOUR_LINES, 1)
+        assert WRAPS_TO_FOUR_LINES in text
+
+    with pytest.raises(ContentFileError) as caught:
+        quiz_type().load_content(
+            write(tmp_path, text), config=config(), video_format=video_format
+        )
+
+    message = str(caught.value)
+    assert "문제 1 question: 세로 쇼츠 화면에서 4줄이 된다" in message
+    assert "3줄까지" in message
+
+
+def test_line_check_skips_a_field_that_already_broke_the_length_cap(tmp_path: Path) -> None:
+    """한 칸에 원인을 하나만 말한다 — 글자 수를 줄이면 줄 수도 다시 맞춰 볼 일이다."""
+    too_long = " ".join(["가나다라마바사아"] * 6)  # 53자, 어절 8자
+    message = errors_for(tmp_path, VALID.replace("태양계에서 가장 큰 행성은?", too_long))
+
+    assert "quiz.question_max_len" in message
+    assert "화면에서" not in message
+
 def test_missing_metadata_is_rejected(tmp_path: Path) -> None:
     """빠진 메타데이터를 LLM으로 채우지 않는다 — 그러면 이 경로의 "LLM 0회"가 깨진다."""
     text = VALID[: VALID.index("metadata:")]

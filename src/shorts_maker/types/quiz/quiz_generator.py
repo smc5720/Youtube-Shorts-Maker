@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from ...config import ConfigError
 from ...llm import LLMError, provider_for_role
+from ...overlay import line_overflow
 from ...schemas.quiz import (
     DIFFICULTIES,
     SCHEMA_VERSION,
@@ -50,6 +51,29 @@ CAPPED_FIELDS = ("hook", "cta", "question", "answer", "explanation")
 전부 D1 확정 스펙의 레이아웃 티어에서 나온 값이라 **넘으면 렌더가 아니라 생성이 멈춘다** —
 렌더 단계에서 자르면 화면에서 말이 안 되는 문장이 남고 사람이 검수할 원문이 사라진다.
 """
+
+LINE_ELEMENTS: dict[str, str] = {
+    "hook": "hook",
+    "question": "heading",
+    "answer": "answer",
+    "explanation": "explanation",
+    "cta": "cta",
+}
+"""상한 필드 → 그 글을 그리는 오버레이 요소 (`scene_template`이 옮기는 자리, #158).
+
+**줄 수 상한은 글자 수 상한과 별개로 본다.** 줄바꿈이 어절 단위라 글자 수 상한 안의 문장도
+줄 수를 넘을 수 있다(D1 확정 스펙 5.6). 줄당 글자 수와 줄 수는 렌더러 표(`overlay`)에서
+온다 — 여기는 요소 이름만 안다.
+"""
+
+if set(LINE_ELEMENTS) != set(CAPPED_FIELDS):  # pragma: no cover - 표를 잘못 적었을 때만 걸린다
+    raise RuntimeError(f"LINE_ELEMENTS {sorted(LINE_ELEMENTS)}가 {sorted(CAPPED_FIELDS)}와 다르다")
+
+GENERATED_FORMATS = ("short",)
+"""LLM 생성 경로가 만드는 형식. 롱폼은 완성된 문제 파일에서만 나온다(`main`) — 생성한 문장을
+그리지 않을 형식의 줄 수로 거부하지 않는다."""
+
+_FORMAT_LABELS = {"short": "세로 쇼츠", "long": "가로 롱폼"}
 
 CATEGORY = "general_knowledge"
 """서브 장르 (퀴즈 스펙 0장). MVP는 상식/지식 퀴즈 하나뿐이라 config 키를 열지 않는다."""
@@ -102,6 +126,24 @@ def check_config(config: Config) -> None:
 def length_caps(config: Config) -> dict[str, int]:
     """필드 이름 → 글자 수 상한. 스키마·프롬프트·사후 확인이 같은 값을 본다 (#56)."""
     return {field: config.get(f"quiz.{field}_max_len") for field in CAPPED_FIELDS}
+
+
+def line_violation(
+    field: str, value: str, *, formats: tuple[str, ...] | None = None
+) -> str | None:
+    """`value`가 화면에서 줄 수 상한을 넘으면 그 설명, 아니면 `None` (#158).
+
+    `formats`를 주지 않으면 모든 형식을 본다 — 완성된 문제 파일은 두 형식을 다 만들 수 있다.
+    """
+    kwargs = {} if formats is None else {"formats": formats}
+    overflow = line_overflow(LINE_ELEMENTS[field], value, **kwargs)
+    if overflow is None:
+        return None
+    return (
+        f"{_FORMAT_LABELS.get(overflow.fmt, overflow.fmt)} 화면에서 {overflow.lines}줄이 된다 — "
+        f"{overflow.size}px 글자는 {overflow.max_lines}줄까지다. 줄은 어절 단위로 바뀌어 글자 수 "
+        f"상한 안이어도 넘칠 수 있다. 문장을 줄이거나 긴 어절을 나눈다 — {value!r}"
+    )
 
 
 def build_prompt(*, topic: str, question_count: int, caps: Mapping[str, int]) -> str:
@@ -206,7 +248,7 @@ def _by_difficulty(questions: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _check_lengths(content: dict[str, Any], *, caps: Mapping[str, int]) -> None:
-    """길이 상한을 넘겼는지 확인한다.
+    """글자 수 상한과 화면 줄 수 상한(#158)을 넘겼는지 확인한다.
 
     **재생성하지 않고 멈춘다.** 상한은 JSON Schema로도 넘어가 CLI가 강제하므로(스파이크
     4.3) 여기까지 온 초과는 모델이 못 맞춘 것이 아니라 상한 자체가 그 주제에 맞지
@@ -225,16 +267,22 @@ def _check_lengths(content: dict[str, Any], *, caps: Mapping[str, int]) -> None:
         if field in question
     ]
 
-    violations = [
-        f"{path}: {caps[field]}자 이하여야 한다 (quiz.{field}_max_len). "
-        f"받은 값: {len(value)}자 — {value!r}"
-        for path, field, value in targets
-        if len(value) > caps[field]
-    ]
+    violations = []
+    for path, field, value in targets:
+        if len(value) > caps[field]:
+            violations.append(
+                f"{path}: {caps[field]}자 이하여야 한다 (quiz.{field}_max_len). "
+                f"받은 값: {len(value)}자 — {value!r}"
+            )
+            continue
+        # 글자 수를 넘긴 글은 줄 수를 따로 말하지 않는다 — 한 칸에 원인이 둘로 보인다.
+        line = line_violation(field, value, formats=GENERATED_FORMATS)
+        if line is not None:
+            violations.append(f"{path}: {line}")
     if violations:
         # 호출자(공통 파이프라인)는 퀴즈 타입을 모르므로 타입 전용 예외를 만들지 않는다.
         raise LLMError(
-            "생성된 문제가 길이 상한을 넘었다. 상한을 올리거나 주제를 좁힌다:\n"
+            "생성된 문제가 화면 상한(글자 수·줄 수)을 넘었다. 상한을 올리거나 주제를 좁힌다:\n"
             + "\n".join(violations),
             retryable=False,
         )

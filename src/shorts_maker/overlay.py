@@ -410,6 +410,42 @@ if set(LAYOUTS) != set(FORMATS):  # pragma: no cover - 계약과 표가 갈렸�
     raise RuntimeError(f"LAYOUTS의 키 {sorted(LAYOUTS)}가 형식 {sorted(FORMATS)}와 다르다")
 
 
+def _wrapped(layout: Layout, name: str, text: str) -> tuple[Element, Tier, list[str]]:
+    """요소·티어·실제로 그려질 줄. 렌더(`_Painter`)와 입력 검사(`line_overflow`)의 단일 경로다."""
+    element = layout.elements[name]
+    tier = element.tier_for(text)
+    return element, tier, wrap(text, tier.chars_per_line(layout.column))
+
+
+@dataclass(frozen=True)
+class LineOverflow:
+    """문구 하나가 어느 형식에서 줄 수 상한을 넘는가 (#158)."""
+
+    fmt: str
+    lines: int
+    max_lines: int
+    size: int
+
+
+def line_overflow(
+    name: str, text: str, *, formats: Sequence[str] = tuple(FORMATS)
+) -> LineOverflow | None:
+    """`text`를 요소 `name`으로 그렸을 때 줄 수 상한을 넘는 첫 형식. 넘지 않으면 `None`이다.
+
+    **글자 수 상한 안이어도 넘을 수 있다** (#158, 확정 스펙 5.6). 줄바꿈이 어절 단위라 줄을
+    넘길 때마다 다음 어절 길이만큼 빈칸이 남는다 — 41자 질문이 질문 T2(15자/줄)에서 4줄이 된다.
+    렌더는 넘쳐도 그리고 경고만 하므로(`_Painter._layout`) 입력 단계가 이것으로 막는다.
+
+    줄당 글자 수와 `max_lines`는 이 모듈의 표에서 온다 — 입력 쪽이 숫자를 다시 적으면 표를
+    고칠 때 검사만 낡는다. 한 파일이 두 형식을 만들 수 있어(#154) 기본은 모든 형식을 본다.
+    """
+    for fmt in formats:
+        _, tier, lines = _wrapped(LAYOUTS[fmt], name, text)
+        if len(lines) > tier.max_lines:
+            return LineOverflow(fmt, len(lines), tier.max_lines, tier.size)
+    return None
+
+
 @dataclass(frozen=True)
 class Fonts:
     """웨이트 → 폰트 파일. 웨이트 셋을 한 번에 정하는 이유는 셋이 함께 움직여야 하기
@@ -739,9 +775,7 @@ class _Painter:
         if not text:
             return None
 
-        element = self.layout.elements[name]
-        tier = element.tier_for(text)
-        lines = wrap(text, tier.chars_per_line(self.layout.column))
+        element, tier, lines = _wrapped(self.layout, name, text)
         if len(lines) > tier.max_lines:
             # 자르지 않는다 — 원문을 잃는 쪽이 더 나쁘다 (`captions._warn_about_overflow`와
             # 같은 판단이다). 생성 단계의 상한(#56)을 지난 문구는 여기 걸리지 않는다.

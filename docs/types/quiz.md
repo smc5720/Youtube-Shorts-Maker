@@ -206,9 +206,9 @@ metadata:
 
 | 칸 | 필수 | 없을 때 / 제약 |
 | --- | --- | --- |
-| `hook` · `cta` | 필수 | `quiz.hook_max_len` · `quiz.cta_max_len` |
+| `hook` · `cta` | 필수 | `quiz.hook_max_len` · `quiz.cta_max_len`, 그리고 화면 줄 수(아래) |
 | `questions` | 필수 | **형식에 따라 쇼츠(`--format short`, 기본) 3~5문제, 롱폼(`--format long`) 10~30문제, 롱폼 + 쇼츠 여러 편(`--format all`) 3~30문제.** 파일의 문제 수가 영상의 문제 수다(`quiz.question_count`보다 우선) |
-| `questions[].question` · `answer` · `explanation` | 필수 | `quiz.<칸>_max_len` |
+| `questions[].question` · `answer` · `explanation` | 필수 | `quiz.<칸>_max_len`, 그리고 화면 줄 수(아래) |
 | `questions[].countdown_sec` | 선택 | config `quiz.countdown_sec`. 1 이상의 정수 |
 | `questions[].difficulty` | 선택 | `medium`. `easy` / `medium` / `hard` |
 | `metadata.titles` | 필수 | 정확히 3개, 각 `metadata.title_max_len` 이하 |
@@ -243,6 +243,10 @@ metadata:
     않으므로 그런 문장을 쓰려면 `--format all`이 아니라 형식별로 따로 돌린다.
   - 나누는 규칙은 `quiz_file.split`이고 파이프라인에는 `ShortsType.content_splitter`로 노출된다 —
     `content_loader`와 같은 성격이다. 디렉터리 배치는 PRD 6.2.
+- **글자 수 상한 안이어도 화면 줄 수를 넘으면 거부한다** (#158). 줄바꿈이 어절 단위라 41자 질문이
+  세로 질문 칸에서 4줄(상한 3줄)이 될 수 있다. 검사는 렌더러 표(`overlay.line_overflow`)로 하고,
+  `--format`과 무관하게 세로·가로 둘 다 본다 — 실제로 걸리는 쪽은 세로다. 고치는 방법은 문장을
+  줄이거나 긴 어절을 나누는 것이다. 수치와 최악값 표는 D1 확정 스펙 5.6.
 - **형식 오류는 run 디렉터리를 만들기 전에 멈춘다**(종료 코드 3). 위반을 전부 모아 "문제 N의 칸"
   으로 말한다. 파서는 `types/quiz/quiz_file.py`이고 파이프라인에는 `ShortsType.content_loader`
   훅으로 노출된다 — `config_check`와 같은 성격이며 교체 가능한 축이 아니다(1장).
@@ -510,6 +514,10 @@ assets/
 - **세로 문제 인덱스 `Q{n} / {M}`의 n은 `question_id`가 아니라 영상 안의 순번이다** (같은 날 확정,
   #154). 나눈 쇼츠의 두 번째 묶음이 `Q8 / 5`가 되지 않게 가로의 진행 표시(D1 11.5)와 같은 규칙을
   쓴다. 바뀐 것은 n의 뜻 하나이고 문구 형식은 그대로다.
+
+- **화면 줄 수 초과는 좌표가 아니라 입력에서 막는다** (2026-12-03, #158). 글자 수 상한 안의 문장이
+  어절 줄바꿈으로 줄 수 상한을 넘는 경우(D1 5.6)를, 완성된 문제 파일은 거부하고 LLM 생성은 글자 수
+  초과와 같은 경로로 멈춘다. 레이아웃을 넓히는 안은 실제로 겹치는 자리가 hook T2 하나라 택하지 않았다.
 
 ### 9.2 미해결
 
