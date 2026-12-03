@@ -15,14 +15,15 @@ from conftest import StubLLM
 
 from shorts_maker.config import Config, defaults
 from shorts_maker.main import EXIT_CONFIG_ERROR, main
-from shorts_maker.schemas import METADATA_SCHEMA, load_metadata
+from shorts_maker.schemas import METADATA_SCHEMA, PROJECT_SCHEMA, SCENES_SCHEMA, load_metadata
 from shorts_maker.shorts_types import (
     DEFAULT_TYPE,
     ContentFileError,
     ShortsType,
     get_type,
 )
-from shorts_maker.video_renderer import OUTPUT_NAME
+from shorts_maker.types.quiz.quiz_file import QUESTION_RANGES
+from shorts_maker.video_renderer import CANVASES
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = REPO_ROOT / "examples" / "quiz.yaml"
@@ -71,6 +72,30 @@ def errors_for(tmp_path: Path, text: str) -> str:
     with pytest.raises(ContentFileError) as caught:
         load(tmp_path, text)
     return str(caught.value)
+
+
+def with_questions(count: int) -> str:
+    """문제 `count`개짜리 파일. 질문은 서로 다르게 적는다 — 같은 문장이면 TTS 캐시가 한
+    세그먼트를 돌려 써서 실제 실행과 모양이 달라진다."""
+    items = "".join(
+        f"  - question: 질문 {n}번은?\n    answer: 정답 {n}\n    explanation: 해설 {n}\n"
+        for n in range(1, count + 1)
+    )
+    return (
+        "hook: 후킹\ncta: 마무리\nquestions:\n"
+        + items
+        + "metadata:\n  titles: [가, 나, 다]\n  description: 설명\n  tags: [태그]\n"
+    )
+
+
+def output_of(run_dir: Path) -> Path:
+    """최종 mp4. 파일명은 문자열로 적지 않고 `render.output`을 읽는다 (CLAUDE.md)."""
+    project = json.loads((run_dir / PROJECT_SCHEMA.name).read_text(encoding="utf-8"))
+    return run_dir / project["render"]["output"]
+
+
+def scenes_of(run_dir: Path) -> dict:
+    return json.loads((run_dir / SCENES_SCHEMA.name).read_text(encoding="utf-8"))
 
 
 def run_dirs(output_root: Path) -> list[Path]:
@@ -189,6 +214,37 @@ def test_question_count_outside_the_shorts_range_is_rejected(
     assert f"받은 값: {count}문제" in errors_for(tmp_path, text)
 
 
+def test_question_ranges_are_the_decided_values() -> None:
+    """2026-12-03 결정 (#145): 쇼츠 3~5, 롱폼 10~30."""
+    assert QUESTION_RANGES == {"short": (3, 5), "long": (10, 30)}
+
+
+@pytest.mark.parametrize("count", [9, 31])
+def test_question_count_outside_the_long_range_is_rejected(
+    tmp_path: Path, count: int
+) -> None:
+    path = write(tmp_path, with_questions(count))
+
+    with pytest.raises(ContentFileError) as caught:
+        quiz_type().load_content(path, config=config(), video_format="long")
+
+    assert f"롱폼(long)는 10~30문제여야 한다. 받은 값: {count}문제" in str(caught.value)
+
+
+@pytest.mark.parametrize("count", [10, 30])
+def test_question_count_inside_the_long_range_loads(tmp_path: Path, count: int) -> None:
+    path = write(tmp_path, with_questions(count))
+
+    authored = quiz_type().load_content(path, config=config(), video_format="long")
+
+    assert [q["id"] for q in authored.content["questions"]] == list(range(1, count + 1))
+
+
+def test_a_long_file_is_not_a_short(tmp_path: Path) -> None:
+    """형식을 주지 않으면 쇼츠 범위다 — 10문제 파일을 받아 주면 세로 화면에 10문제가 들어간다."""
+    assert "받은 값: 10문제" in errors_for(tmp_path, with_questions(10))
+
+
 def test_all_violations_are_reported_at_once(tmp_path: Path) -> None:
     text = VALID.replace("    answer: 목성\n", "").replace("  description: 설명\n", "")
 
@@ -222,7 +278,7 @@ def test_cli_makes_the_short_without_calling_the_llm(
     assert exit_code == 0
     assert stub_llm.call_count == 0
     (run_dir,) = run_dirs(out)
-    assert (run_dir / OUTPUT_NAME).is_file()
+    assert output_of(run_dir).is_file()
     content = json.loads(
         (run_dir / quiz_type().content_artifact).read_text(encoding="utf-8")
     )
@@ -262,6 +318,90 @@ def test_authored_questions_do_not_trip_fail_on_flagged(
         (run_dir / quiz_type().content_artifact).read_text(encoding="utf-8")
     )
     assert {q["verify"]["status"] for q in content["questions"]} == {"authored"}
+
+
+def test_cli_without_format_makes_the_vertical_short(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+
+    assert main(["--quiz-file", str(EXAMPLE), "--out", str(out)]) == 0
+
+    (run_dir,) = run_dirs(out)
+    assert scenes_of(run_dir)["format"] == "short"
+    assert output_of(run_dir).name == CANVASES["short"].output
+
+
+@pytest.mark.parametrize("count", [10, 30])
+def test_cli_format_long_makes_the_long_form(
+    tmp_path: Path, stub_llm: StubLLM, count: int
+) -> None:
+    out = tmp_path / "out"
+    path = write(tmp_path, with_questions(count))
+
+    exit_code = main(["--quiz-file", str(path), "--format", "long", "--out", str(out)])
+
+    assert exit_code == 0
+    assert stub_llm.call_count == 0
+    (run_dir,) = run_dirs(out)
+    scenes = scenes_of(run_dir)
+    assert scenes["format"] == "long"
+    # hook → (question · countdown · answer)×N → cta. 쇼츠와 같은 구성이다.
+    assert len(scenes["scenes"]) == 3 * count + 2
+    output = output_of(run_dir)
+    assert output.name == CANVASES["long"].output
+    assert output.is_file()
+
+
+@pytest.mark.parametrize("count", [9, 31])
+def test_cli_format_long_rejects_the_count_before_the_run_dir(
+    tmp_path: Path, count: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out"
+    path = write(tmp_path, with_questions(count))
+
+    exit_code = main(["--quiz-file", str(path), "--format", "long", "--out", str(out)])
+
+    assert exit_code == EXIT_CONFIG_ERROR
+    assert run_dirs(out) == []
+    assert f"받은 값: {count}문제" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("count", [2, 6])
+def test_cli_short_range_is_unchanged(
+    tmp_path: Path, count: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out"
+    path = write(tmp_path, with_questions(count))
+
+    assert main(["--quiz-file", str(path), "--out", str(out)]) == EXIT_CONFIG_ERROR
+    assert run_dirs(out) == []
+    assert "쇼츠(short)는 3~5문제" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "source",
+    [["--topic", "주제"], ["--text-file", "원문.txt"], ["--url", "https://example.com"]],
+)
+def test_cli_format_long_is_refused_on_the_llm_paths(
+    tmp_path: Path, stub_llm: StubLLM, source: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out"
+
+    exit_code = main([*source, "--format", "long", "--out", str(out)])
+
+    assert exit_code == EXIT_CONFIG_ERROR
+    assert run_dirs(out) == []
+    assert stub_llm.call_count == 0
+    assert "--quiz-file과 함께 쓴다" in capsys.readouterr().err
+
+
+def test_cli_format_is_refused_with_resume(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """형식은 그 run의 `scenes.json`이 든다. 이어 돌리기에서 바꾼다고 믿게 하지 않는다."""
+    exit_code = main(["--resume", str(tmp_path), "--format", "long"])
+
+    assert exit_code == EXIT_CONFIG_ERROR
+    assert "--format" in capsys.readouterr().err
 
 
 def test_quiz_file_is_exclusive_with_other_inputs(tmp_path: Path) -> None:

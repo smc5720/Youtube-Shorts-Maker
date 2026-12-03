@@ -46,6 +46,8 @@ YouTube Shorts Maker는 주제·긴 원문·기사 전문·링크를 입력받�
 - CLI 인자: `--topic "주제"`, `--url "https://..."`, `--text-file input/source.txt`,
   `--quiz-file 문제.yaml`(완성된 문제 파일, LLM 없음 — 퀴즈 스펙 3.4).
   **배타 그룹이고 정확히 하나가 필수다** (14.1)
+- 화면 형식: `--format short|long`(기본 `short`). **`long`은 `--quiz-file`과만 쓴다** (#153,
+  14.1 "롱폼")
 - 선택 입력 파일: `input/topic.txt`, `input/source.txt`, `input/urls.txt`. **자동으로 찾지
   않는다** — 위 인자로 명시한 경로만 읽는다 (14.1)
 - 선택 설정 파일: `config.yaml`
@@ -62,7 +64,7 @@ YouTube Shorts Maker는 주제·긴 원문·기사 전문·링크를 입력받�
 | `audio/segments.json` | 공통 | 세그먼트가 있을 때. **계약 파일이 아니다** — 재실행이 무엇을 다시 쓸지 판단하는 기록이며(7.5.2) 지우면 다음 실행이 전부 다시 합성한다 |
 | `voice.mp3` | 공통 | 세그먼트가 있을 때 |
 | `captions.srt` / `metadata.json` / `project.json` | 공통 | 항상 |
-| `final_short.mp4` / `final_long.mp4` | 공통 | 렌더 성공 시. 이름은 `scenes.json`의 `format`(`short` / `long`)이 정한다 (14.1 "롱폼") |
+| `final_short.mp4` / `final_long.mp4` | 공통 | 렌더 성공 시. 이름은 `scenes.json`의 `format`(`short` / `long`)이 정하고, 그 칸은 `--format`에서 온다 (14.1 "롱폼") |
 | `quiz.json` | 타입 전용 | `--type quiz` |
 | `script.txt` | 타입 전용 | 내레이션 대본을 쓰는 타입만. **퀴즈는 생성하지 않는다** — 낭독 대상이 `quiz.json`의 질문·정답 필드다 |
 | `summary.json` | 입력 경로 전용 | 원문 요약(7.2)을 거칠 때만. **퀴즈 타입과 `--topic` 입력은 생성하지 않는다** |
@@ -73,7 +75,12 @@ YouTube Shorts Maker는 주제·긴 원문·기사 전문·링크를 입력받�
 
 ### 6.3 영상 규격
 
-`1080x1920` (9:16) / H.264 MP4 / 30fps / AAC. 길이는 기본 45~60초를 목표로 한다.
+| 형식 | 캔버스 | 문제 수 | 목표 길이 |
+| --- | --- | --- | --- |
+| 쇼츠 (`--format short`, 기본) | `1080x1920` (9:16) | 3~5 | 45~60초. 벗어나면 run.log에 경고(렌더는 막지 않는다) |
+| 롱폼 (`--format long`) | `1920x1080` (16:9) | 10~30 (`--quiz-file`만) | 약 5~15분. **경고하지 않는다** — 문제 수가 길이를 정하고 사람이 고칠 것이 없다 |
+
+공통: H.264 MP4 / 30fps / AAC. 형식별 문제 수 규칙은 퀴즈 스펙 3.4 · 9.1.
 
 ### 6.4 기본 생성 단계
 

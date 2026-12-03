@@ -207,7 +207,7 @@ metadata:
 | 칸 | 필수 | 없을 때 / 제약 |
 | --- | --- | --- |
 | `hook` · `cta` | 필수 | `quiz.hook_max_len` · `quiz.cta_max_len` |
-| `questions` | 필수 | 쇼츠는 3~5문제. **파일의 문제 수가 영상의 문제 수다**(`quiz.question_count`보다 우선) |
+| `questions` | 필수 | **형식에 따라 쇼츠(`--format short`, 기본) 3~5문제, 롱폼(`--format long`) 10~30문제.** 파일의 문제 수가 영상의 문제 수다(`quiz.question_count`보다 우선) |
 | `questions[].question` · `answer` · `explanation` | 필수 | `quiz.<칸>_max_len` |
 | `questions[].countdown_sec` | 선택 | config `quiz.countdown_sec`. 1 이상의 정수 |
 | `questions[].difficulty` | 선택 | `medium`. `easy` / `medium` / `hard` |
@@ -226,6 +226,12 @@ metadata:
   돌지 않고, `--fail-on-flagged`에도 걸리지 않는다.
 - **메타데이터도 파일에서 온다.** `metadata_generator`를 부르지 않고 `source`는 `null`이다 —
   로컬 파일 경로는 업로드 설명에 붙일 출처가 아니다. 원문 입력이 아니므로 `source.json`도 없다.
+- **화면 형식은 파일 칸이 아니라 CLI 인자다** (`--format short|long`, #153). 같은 파일이 형식에 따라
+  문제 수 검사만 달리 받는다 — 형식별 범위 표는 `quiz_file.QUESTION_RANGES` 하나다. 장면 구성은
+  두 형식이 같고(hook → (question · countdown · answer)×N → cta), 형식은 파이프라인이
+  `scenes.json`의 `format` 칸으로 남긴다. 롱폼은 이 입력에서만 만든다 — `--topic`·`--text-file`·
+  `--url`과 함께 온 `--format long`은 거부한다(종료 코드 3). 롱폼의 목표 길이(약 5~15분)는
+  경고하지 않는다(PRD 6.3).
 - **형식 오류는 run 디렉터리를 만들기 전에 멈춘다**(종료 코드 3). 위반을 전부 모아 "문제 N의 칸"
   으로 말한다. 파서는 `types/quiz/quiz_file.py`이고 파이프라인에는 `ShortsType.content_loader`
   훅으로 노출된다 — `config_check`와 같은 성격이며 교체 가능한 축이 아니다(1장).
@@ -479,6 +485,12 @@ assets/
   그대로 통과시킨다. 소유 관계는 그대로다 — 판정을 바꾸는 것은 여전히 검증기와 `quiz_review.py`
   이고, 이 값은 파일 경로가 초안에 적는 값이다. **앱도 `authored`를 확인 대상으로 보지 않는다**
   (`StatusBadge.needsCheck`).
+
+- **문제 수 범위는 화면 형식이 정한다: 쇼츠 3~5, 롱폼 10~30** (2026-12-03 사용자 확정, #145 ·
+  구현 #153). 형식은 `--format`으로 고르고 기본값은 `short`다. 범위는 퀴즈의 규칙이라
+  `config.SPEC`이 아니라 타입(`content_loader`)이 run 디렉터리 전에 본다. 롱폼을 LLM 경로에
+  열지 않은 것은 그 경로의 문제 수가 `quiz.question_count`(3~5)이기 때문이다 — 받아 주면 세로
+  문제 수로 가로 영상이 나온다.
 
 ### 9.2 미해결
 

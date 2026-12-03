@@ -32,7 +32,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from . import PACKAGE_LOGGER
-from .schemas.scenes import DURATION_DIGITS, validate_scenes, validate_scenes_final
+from .schemas.scenes import (
+    DEFAULT_FORMAT,
+    DURATION_DIGITS,
+    scenes_format,
+    validate_scenes,
+    validate_scenes_final,
+)
 
 if TYPE_CHECKING:
     from .config import Config
@@ -52,7 +58,11 @@ TARGET_RATIO = 2.0
 
 TOTAL_RANGE_SEC = (45.0, 60.0)
 """목표 총 길이 (PRD 6.3). config 키가 아니다 — 쇼츠 포맷의 규격이고, 이 범위를 벗어났을 때
-사람이 조정하는 것은 `quiz.question_count`나 문장 길이다."""
+사람이 조정하는 것은 `quiz.question_count`나 문장 길이다.
+
+**세로 쇼츠에만 건다** (#153). 롱폼의 목표(약 5~15분)는 경고하지 않는다 — 문제 수 10~30이
+그 범위를 정하고, 벗어났다고 사람이 고칠 것이 없다(쇼츠의 "목표 미달은 경고가 아니다"와 같은
+이유, PRD 14.1 "롱폼")."""
 
 FFMPEG_TIMEOUT_SEC = 300
 """합성 트랙 하나를 만드는 상한. 무음 위에 세그먼트를 얹는 작업이라 초 단위로 끝나며,
@@ -232,7 +242,8 @@ def finalize(
         _warn_if_off_target(index, scene, duration)
 
     placements, total_sec = _place(updated, run_dir=run_dir, timing=timing)
-    _warn_if_off_range(total_sec)
+    if scenes_format(updated) == DEFAULT_FORMAT:
+        _warn_if_off_range(total_sec)
 
     # 트랙을 만들기 전에 확정 상태를 확인한다. 계약을 어긴 장면 목록으로 만든 `voice.mp3`는
     # 어느 장면의 오디오인지 알 수 없는 파일이다.

@@ -25,7 +25,11 @@ YouTube Shorts Maker — 세로형 쇼츠 자동 생성 엔진 + 편집 앱.
   (같은 파일 → 16:9 롱폼)이고 리파인먼트를 마쳐 하위 이슈 #150 → #151 → #152 → #153 → #154로
   쪼갰다.** #150(`scenes.json`의 `format` 칸, 형식 → 캔버스·파일명 표
   `video_renderer.CANVASES`), #151(가로 배치 스펙, D1 확정 스펙 11장), #152(렌더, 배치 표
-  `overlay.LAYOUTS`)가 끝났고 다음은 #153(`--format long`)이다. **가로는 글자 크기·웨이트·
+  `overlay.LAYOUTS`), #153(`--format long`)이 끝났고 다음은 #154(한 파일 → 롱폼 + 쇼츠 여러
+  편)다. **형식은 장면 템플릿이 아니라 파이프라인이 `scenes.json`에 얹는다**
+  (`schemas.scenes.with_format`) — 템플릿을 다시 부르는 재생성은 기존 `scenes.json`의 형식을
+  다시 얹어야 하고, 빠뜨리면 롱폼 run이 세로로 돌아간다. 형식별 문제 수 표는
+  `quiz_file.QUESTION_RANGES`이고 쇼츠 45~60초 경고는 롱폼에 걸지 않는다. **가로는 글자 크기·웨이트·
   `borderw`를 세로 표에서 그대로 쓰고 좌표·컬럼(1520)·줄 수만 다르다** — 비율로 늘린 값이 아니다
   (`overlay._moved`가 세로 표에서 만든다).
   진행 표시 `문제 n / 총 M`의 n은 `question_id`가 아니라 영상 안의 순번이다. **출력 파일명을 문자열로 적지 말고 `render.output`을 읽는다.** 결정은 PRD 14.1 "롱폼"과 #145 본문이다.

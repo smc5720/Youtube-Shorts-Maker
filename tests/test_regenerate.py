@@ -292,6 +292,17 @@ def test_adding_and_removing_questions_changes_the_scene_list(run_dir: Path) -> 
     assert referenced == {f"audio/seg-{index:03d}.mp3" for index in (1, 3, 4, 6)}
 
 
+def test_regeneration_keeps_the_recorded_format(run_dir: Path) -> None:
+    """형식은 장면 템플릿이 만들지 않는다 (#153). 기존 `scenes.json`에서 다시 얹지 않으면
+    롱폼 run이 재생성에서 세로로 돌아간다."""
+    scenes = scenes_of(run_dir)
+    write_artifact(run_dir, SCENES_SCHEMA.name, {**scenes, "format": "long"})
+
+    run(run_dir)
+
+    assert scenes_of(run_dir)["format"] == "long"
+
+
 def test_regenerated_scenes_pass_final_validation(run_dir: Path) -> None:
     """`scenes.json`은 확정 상태로 남는다 — 프리뷰·렌더가 그것을 요구한다."""
     run(run_dir)

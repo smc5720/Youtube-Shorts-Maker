@@ -124,6 +124,30 @@ def scenes_format(scenes: Any) -> str:
     return str(scenes.get("format", DEFAULT_FORMAT))
 
 
+def with_format(scenes: Any, video_format: str) -> dict[str, Any]:
+    """장면 목록에 화면 형식을 남긴 사본 (#153). 칸 순서는 `type` 바로 뒤다.
+
+    **장면 템플릿이 아니라 파이프라인이 부른다.** 장면 구성은 형식과 무관하고(hook →
+    (question · countdown · answer)×N → cta), 형식을 템플릿 인자로 받으면 타입마다 같은 칸을
+    채우는 코드가 생긴다. 템플릿을 다시 부르는 재생성(#77)도 이것으로 기존 형식을 다시 얹는다 —
+    빠뜨리면 롱폼 run이 재생성에서 세로로 돌아간다.
+
+    Raises:
+        ValueError: `FORMATS`에 없는 형식일 때.
+    """
+    if video_format not in FORMATS:
+        raise ValueError(f"알 수 없는 화면 형식 {video_format!r}. 형식: {', '.join(FORMATS)}")
+    result: dict[str, Any] = {}
+    for key, value in scenes.items():
+        if key == "format":
+            continue
+        result[key] = value
+        if key == "type":
+            result["format"] = video_format
+    result.setdefault("format", video_format)
+    return result
+
+
 def _check_scene_roles(data: Any, errors: list[str]) -> None:
     """초안 단계에서 장면 템플릿이 채웠어야 하는 것."""
     for index, scene in enumerate(data["scenes"]):

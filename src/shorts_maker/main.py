@@ -24,6 +24,10 @@
 - **`--resume`은 그 배타 그룹의 네 번째다** (#36). 새 run 디렉터리를 만들지 않고 기존 것을
   이어 돌리므로 위 검증도 `run()`도 지나지 않는다 — 그쪽의 진입점은 `_resume`이고 판단은
   전부 `resume.py`에 있다.
+- **`--format long`은 `--quiz-file`과만 쓴다** (#153). LLM이 문제를 만드는 갈래는 문제 수가
+  `quiz.question_count`(3~5)이고 롱폼은 10~30문제다. 형식은 `scenes.json`의 `format` 칸으로
+  남기고(`with_format`), 그 뒤의 단계는 인자가 아니라 그 칸을 읽는다 — 이어 돌리기·재생성이
+  같은 형식으로 다시 그리는 근거가 그것이다.
 - 산출물 파일명은 타입 선언(`content_artifact`)에서 나온다. 여기 `quiz.json`을 적으면
   공통 파이프라인이 타입을 알게 되고 `tests/test_type_boundary.py`가 깨진다.
 - 산출물 검증은 생성기가 한다. 파이프라인은 타입 전용 스키마를 열 수 없다 (퀴즈 스펙 1.1).
@@ -74,7 +78,9 @@ from .schemas import (
     SCENES_SCHEMA,
     SOURCE_SCHEMA,
     SchemaError,
+    validate_scenes,
 )
+from .schemas.scenes import DEFAULT_FORMAT, FORMATS, with_format
 from .shorts_types import (
     DEFAULT_TYPE,
     AuthoredContent,
@@ -124,7 +130,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="shorts-maker",
         description=(
             "주제 한 줄·원문 파일·링크 중 하나를 입력받아 세로형 쇼츠를 생성한다. "
-            "문제를 다 쓴 파일은 --quiz-file로 넣으면 LLM 없이 그대로 만든다. "
+            "문제를 다 쓴 파일은 --quiz-file로 넣으면 LLM 없이 그대로 만들고, "
+            "--format long이면 가로 16:9 롱폼으로 만든다. "
             "실패한 실행은 --resume으로 이어 돌린다."
         ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
@@ -197,6 +204,17 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"run 디렉터리를 만들 상위 경로 (기본 {DEFAULT_OUTPUT_ROOT})",
     )
     parser.add_argument(
+        "--format",
+        dest="video_format",
+        choices=FORMATS,
+        # `--type`과 같은 이유로 SUPPRESS다 — 생성 전용 인자다 (`GENERATION_ONLY`).
+        default=argparse.SUPPRESS,
+        help=(
+            f"화면 형식. short는 세로 쇼츠(3~5문제), long은 가로 16:9 롱폼(10~30문제, "
+            f"--quiz-file 전용) (기본 {DEFAULT_FORMAT})"
+        ),
+    )
+    parser.add_argument(
         "--config",
         dest="config_path",
         type=Path,
@@ -256,6 +274,7 @@ def run(
         logger.info("run 시작 %s", context.started_at.isoformat(timespec="seconds"))
         logger.info("run 디렉터리 %s", context.run_dir)
         logger.info("타입 %s", shorts_type.name)
+        logger.info("화면 형식 %s", args.video_format)
         if authored is not None:
             logger.info("완성된 콘텐츠 파일 %s — LLM을 부르지 않는다", authored.path)
             logger.info("콘텐츠 항목 수는 파일이 정한다 — 설정의 항목 수는 이 run에 쓰이지 않는다")
@@ -335,7 +354,11 @@ def run(
         # 장면 분할. 여기부터 뒤는 타입을 모른다 — 공통 파이프라인이 읽는 것은
         # `scenes.json` 하나다 (퀴즈 스펙 1.1, PRD 7.4.1).
         try:
-            scenes = shorts_type.scene_template(content, config=config)
+            # 형식은 템플릿이 아니라 여기서 얹는다 (`with_format`). 장면 구성은 형식과 무관하다.
+            scenes = with_format(
+                shorts_type.scene_template(content, config=config), args.video_format
+            )
+            validate_scenes(scenes)
         except SchemaError as error:
             # 초안이 계약을 어겼다는 뜻이므로 원인은 타입의 장면 템플릿에 있다.
             logger.error("장면 구성 실패 — %s", error)
@@ -483,7 +506,9 @@ def _resolve_input(
         ContentFileError: 완성된 콘텐츠 파일이 타입의 형식을 어겼을 때 (#144).
     """
     if (content_file := getattr(args, "content_file", None)) is not None:
-        return shorts_type.load_content(content_file, config=config)
+        return shorts_type.load_content(
+            content_file, config=config, video_format=args.video_format
+        )
     if (topic := getattr(args, "topic", None)) is not None:
         return from_topic(topic)
     # 수집 시각은 여기서 잰다. run 시작 시각과 같은 값이 아니다 — run 디렉터리는 이
@@ -495,6 +520,7 @@ def _resolve_input(
 
 GENERATION_ONLY = {
     "shorts_type": "--type",
+    "video_format": "--format",
     "output_root": "--out",
     "config_path": "--config",
     "fail_on_flagged": "--fail-on-flagged",
@@ -515,6 +541,7 @@ def _fill_generation_defaults(args: argparse.Namespace) -> None:
     여러 곳에 생긴다.
     """
     args.shorts_type = getattr(args, "shorts_type", DEFAULT_TYPE)
+    args.video_format = getattr(args, "video_format", DEFAULT_FORMAT)
     args.output_root = getattr(args, "output_root", DEFAULT_OUTPUT_ROOT)
     args.fail_on_flagged = getattr(args, "fail_on_flagged", False)
 
@@ -601,6 +628,17 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_CONFIG_ERROR
 
     _fill_generation_defaults(args)
+
+    # 롱폼은 완성된 문제 파일에서만 만든다 (#153). LLM 갈래는 문제 수가 설정의 3~5이고, 그대로
+    # 진행하면 세로 문제 수로 가로 영상이 나온다 — 조용히 쇼츠로 바꾸는 것도 같은 이유로 하지
+    # 않는다. 설정을 읽기 전에 본다: 인자 조합만으로 정해지는 거부다.
+    if args.video_format != DEFAULT_FORMAT and not hasattr(args, "content_file"):
+        print(
+            f"--format {args.video_format}은 --quiz-file과 함께 쓴다. "
+            "--topic·--text-file·--url은 LLM이 3~5문제 쇼츠를 만드는 경로다.",
+            file=sys.stderr,
+        )
+        return EXIT_CONFIG_ERROR
 
     # 설정 검증을 run 디렉터리 생성보다 먼저 한다. 오타 하나 때문에 빈 run 디렉터리가
     # 쌓이면 검수할 산출물과 구분되지 않는다.

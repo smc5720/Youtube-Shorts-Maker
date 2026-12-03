@@ -523,6 +523,23 @@ def test_a_total_inside_the_range_says_nothing(
     assert "목표 범위" not in "\n".join(record.getMessage() for record in caplog.records)
 
 
+def test_a_long_form_total_outside_the_shorts_range_says_nothing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """롱폼(#153)에는 45~60초가 규격이 아니다. 목표(약 5~15분)도 경고하지 않는다."""
+    caplog.set_level("WARNING")
+
+    result = finalize(
+        {**synthesized(Narrated()), "format": "long"},
+        run_dir=tmp_path,
+        config=config(),
+        mix=Recorder(),
+    )
+
+    assert sum(durations(result)) < TOTAL_RANGE_SEC[0]
+    assert "목표 범위" not in "\n".join(record.getMessage() for record in caplog.records)
+
+
 # --- 설정 -------------------------------------------------------------------
 
 

@@ -65,7 +65,7 @@ from .run_context import (
     staging_path,
 )
 from .schemas.project import PROJECT_SCHEMA, load_project, validate_project
-from .schemas.scenes import SCENES_SCHEMA
+from .schemas.scenes import SCENES_SCHEMA, load_scenes, scenes_format, with_format
 from .shorts_types import ShortsType
 from .timeline import VOICE_TRACK, Placement
 from .tts import create_synthesizer
@@ -203,7 +203,12 @@ class _Run:
         project = load_project(self.run_dir / PROJECT_SCHEMA.name)
 
         self._step("scenes")
-        draft = self.shorts_type.scene_template(content, config=config)
+        # 형식은 템플릿이 만들지 않는다 — 기존 `scenes.json`에서 다시 얹는다 (#153). 빠뜨리면
+        # 롱폼 run이 재생성에서 세로 캔버스로 돌아간다.
+        previous = load_scenes(self.run_dir / SCENES_SCHEMA.name)
+        draft = with_format(
+            self.shorts_type.scene_template(content, config=config), scenes_format(previous)
+        )
 
         with_audio, synthesized = self._synthesize(draft, config=config)
 

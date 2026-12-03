@@ -16,7 +16,7 @@
 shorts_type = get_type(args.shorts_type)      # 미등록이면 UnknownShortsTypeError
 shorts_type.check_config(config)              # 타입이 요구하는 설정 조건 (run 디렉터리 전에)
 content = shorts_type.generator(topic=topic, config=config)
-authored = shorts_type.load_content(path, config=config)   # 완성된 콘텐츠 파일 (LLM 없음)
+authored = shorts_type.load_content(path, config=config, video_format="long")  # LLM 없음
 issues = shorts_type.review(content, config=config)   # 사람이 검수할 항목 (산출물 쓰기 전에)
 scenes = shorts_type.scene_template(content, config=config)
 if shorts_type.produces(SCRIPT_ARTIFACT):     # 퀴즈는 False — 없는 것이 정상이다
@@ -178,9 +178,15 @@ class ContentLoader(Protocol):
     디렉터리를 만들기 전에** 부른다 — 칸 하나가 빠진 파일 때문에 빈 run 디렉터리가 쌓이면
     검수할 산출물과 구분되지 않는다. 파일 형식은 타입이 소유한다: 어느 칸이 필수인지는 퀴즈의
     규칙이지 파이프라인의 문법이 아니다.
+
+    `video_format`은 화면 형식(`schemas/scenes.FORMATS`)이다 (#153). 형식마다 받을 수 있는
+    콘텐츠 양(퀴즈의 문제 수 3~5 / 10~30)도 타입의 규칙이므로 여기서 본다. 형식을
+    `scenes.json`에 남기는 것은 파이프라인이다 — 장면 구성은 형식과 무관하다.
     """
 
-    def __call__(self, path: Path, *, config: Config) -> AuthoredContent: ...
+    def __call__(
+        self, path: Path, *, config: Config, video_format: str
+    ) -> AuthoredContent: ...
 
 
 class SceneTemplate(Protocol):
@@ -264,8 +270,13 @@ class ShortsType:
             return []
         return self.content_review(content, config=config)
 
-    def load_content(self, path: Path, *, config: Config) -> AuthoredContent:
-        """완성된 콘텐츠 파일을 읽는다.
+    def load_content(
+        self, path: Path, *, config: Config, video_format: str = "short"
+    ) -> AuthoredContent:
+        """완성된 콘텐츠 파일을 읽는다. `video_format`은 `ContentLoader`를 본다.
+
+        기본값 `"short"`는 `schemas/scenes.DEFAULT_FORMAT`과 같은 값이다. 거기서 가져오지 못하는
+        것은 `schemas`가 이 모듈을 import하기 때문이다(`available_types`).
 
         Raises:
             ContentFileError: 파일을 읽을 수 없거나 형식을 어겼을 때, 또는 이 타입이 그 입력을
@@ -275,7 +286,7 @@ class ShortsType:
             raise ContentFileError(
                 [f"{self.name} 타입은 완성된 콘텐츠 파일 입력을 받지 않는다"], source=path
             )
-        return self.content_loader(path, config=config)
+        return self.content_loader(path, config=config, video_format=video_format)
 
     def artifacts(self) -> tuple[str, ...]:
         """이 타입이 만드는 타입 전용 산출물 전부."""
