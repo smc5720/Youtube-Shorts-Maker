@@ -1,5 +1,9 @@
 # 편집 앱
 
+> **얼림 (2026-12-03, PRD 14.1 "편집 앱").** 새 기능을 넣지 않고 테스트·스모크가 깨질 때만
+> 고친다. 롱폼(`format: long`) run을 여는 것은 범위 밖이다 — 고치는 자리는 문제 YAML 파일이고, 렌더 전
+> 화면 확인은 CLI `--frames`다.
+
 `outputs/run-*/`를 프로젝트로 열고 `project.json`을 고쳐 저장하는 앱이다.
 스택은 **Electron + React**, 백엔드는 앱이 자식으로 띄우는 **Python 프로세스 + stdio JSON
 Lines**다 — 결정과 근거는 [PRD 14.1](../docs/PRD.md), 화면 기준은
@@ -29,7 +33,7 @@ npm install
 npm start        # 빌드하고 앱을 띄운다
 npm run smoke    # 사람 없이 완료 조건을 밟고 app/smoke/results.json을 남긴다
 npm run typecheck
-npm run dist     # 배포본 (렌더러 빌드 → 백엔드 동결 → 패키징). 루트 README 참조
+npm run dist     # 배포본 (렌더러 빌드 → 백엔드 동결 → 패키징). 아래 "배포본"
 ```
 
 **`npm run smoke`는 배포본을 밟지 않는다** — `smoke/run.mjs`가 `node_modules`의 electron을
@@ -43,6 +47,41 @@ npm run dist     # 배포본 (렌더러 빌드 → 백엔드 동결 → 패키�
 
 **Windows에서 Electron의 stdout은 부모 셸에 붙지 않는다.** 앱이 빈 화면에서 멈췄다면 콘솔이
 아니라 로그 파일을 본다.
+
+## 배포본
+
+앱을 **Windows zip 하나**로 묶습니다. 받는 사람은 압축을 풀고 `Shorts Maker.exe`를 실행하면
+되고, **파이썬도 Node도 `claude` CLI도 설치하지 않습니다** — 앱은 이미 만들어진 run
+디렉터리를 여는 편집 도구라 생성 경로를 지나지 않습니다. **남는 전제는 FFmpeg / ffprobe가
+PATH에 있는 것 하나이고**, 없으면 첫 화면이 그 사실을 말합니다(열리기는 합니다).
+
+만드는 쪽에는 빌드 의존성이 하나 더 필요합니다.
+
+```bash
+pip install -e ".[dist]"      # PyInstaller
+cd app && npm install
+npm run dist                  # 렌더러 빌드 → 백엔드 동결 → 패키징
+```
+
+산출물은 이렇습니다.
+
+| 경로 | 내용 |
+| --- | --- |
+| `app/release/Shorts Maker-<버전>-win.zip` | 배포할 파일 (실측 157MB) |
+| `app/release/win-unpacked/` | 압축 전 그대로의 트리 (실측 381MB) |
+| `build/backend-dist/shorts-backend/` | 동결 백엔드만 (실측 27MB). `npm run build:backend`가 여기까지 |
+
+크기의 대부분은 Electron 런타임입니다. **FFmpeg는 동봉하지 않습니다** — 전체 빌드가 462MB로
+앱을 압도하고, 배포되는 빌드마다 GPL/LGPL 조건이 달라 "재배포 조건이 없는 에셋만 담는다"는
+기준(PRD 8장)을 다시 여는 일입니다.
+
+| 환경 변수 | 쓰임 |
+| --- | --- |
+| `SHORTS_PYTHON` | 백엔드를 동결할 인터프리터. 기본은 저장소의 `.venv` (앱을 띄울 때와 같은 규칙) |
+
+배포본은 백엔드를 `resources/backend/shorts-backend.exe`에서 찾고, 없으면 개발 경로(저장소의
+`.venv`)로 내려갑니다. 배포본이 파이썬을 찾아 나선다면 그 파일이 빠진 것이고, 앱 로그의
+`[backend] 실행` 줄이 어느 쪽을 썼는지 말합니다.
 
 ## 배치
 
