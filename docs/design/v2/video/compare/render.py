@@ -4,9 +4,10 @@
 Design Component 런타임이 하던 일(`{{hole}}` 치환, `<sc-if>`, `<sc-for>`)만 아래의 작은
 템플릿 엔진이 대신한다. 폰트는 시안의 업로드 URL 대신 번들 `assets/fonts/`를 쓴다.
 
-    .venv/Scripts/python docs/design/v2/video/compare/render.py
+    .venv/Scripts/python docs/design/v2/video/compare/render.py [step1|step2]
 
-결과: `compare/out/`에 PNG(절반 크기)와 `report.json`.
+결과: `compare/out/<단계>/`에 PNG(절반 크기)와 `report.json`, 문서가 쓰는 것만
+`compare/images/<단계>/`에 JPEG.
 """
 
 from __future__ import annotations
@@ -22,15 +23,27 @@ from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[4]
-DESIGN = HERE.parent / "claude-design" / "aurora-step1"
-OUT = HERE / "out"  # 전부 (커밋하지 않는다)
-IMAGES = HERE / "images"  # 문서가 가리키는 것만 JPEG로 (커밋한다)
-SELECTED = [
-    "asis-long-question", "centered-long-question", "centered-long-countdown",
-    "centered-long-reveal", "centered-long-answer", "centered-short-answer",
-    "centered-one-answer", "centered-max-question", "centered-max-answer",
-    "flow-q-in-0.30", "flow-cd-mid-7.90", "flow-reveal-9.55", "flow-caption-10.80",
-]
+# 단계별 시안. step1은 D1 좌표(x 80–920)로 그려져 가운데 변형을 따로 렌더하고,
+# step2는 처음부터 v2 좌표(x 160–920)다.
+STEPS = {
+    "step1": dict(
+        design="aurora-step1", variants=("asis", "centered"),
+        selected=[
+            "asis-long-question", "centered-long-question", "centered-long-countdown",
+            "centered-long-reveal", "centered-long-answer", "centered-short-answer",
+            "centered-one-answer", "centered-max-question", "centered-max-answer",
+            "flow-q-in-0.30", "flow-cd-mid-7.90", "flow-reveal-9.55", "flow-caption-10.80",
+        ],
+    ),
+    "step2": dict(
+        design="aurora-step2", variants=("asis",),
+        selected=[
+            "asis-long-question", "asis-long-countdown", "asis-long-answer", "asis-short-answer",
+            "asis-one-answer", "asis-max-countdown", "asis-max-answer",
+            "flow-reveal-9.45", "flow-reveal-9.55", "flow-reveal-9.90", "flow-caption-10.80",
+        ],
+    ),
+}
 FONTS = {
     "500": ROOT / "assets/fonts/Pretendard-Medium.otf",
     "700": ROOT / "assets/fonts/Pretendard-Bold.otf",
@@ -41,6 +54,14 @@ FONTS = {
 # (현행 D1은 80/160, 중심 500). 시안 원본은 현행 값으로 그려져 있다.
 SAFE = {"x0": 160, "x1": 920, "y0": 260, "y1": 1500}
 GOOGLE_Y1 = 1248
+
+# #108 4장의 결정성 스위치. 없으면 큰 radial-gradient가 직전에 찍은 시각에 따라 1단계씩
+# 달라진다(실측, 2단계 시안의 정답 글로우). GPU도 끈다 — #108의 disableHardwareAcceleration.
+CHROMIUM_ARGS = [
+    "--run-all-compositor-stages-before-draw", "--disable-threaded-animation",
+    "--disable-threaded-scrolling", "--disable-checker-imaging",
+    "--disable-new-content-rendering-timeout", "--disable-gpu",
+]
 
 LONG_Q = "대한민국에서 가장 높은 산으로 제주도 한가운데에 솟아 있는 산의 이름은?"
 LONG_E = "해발 1947미터로 남한에서 가장 높고 정상에는 백록담이라는 화구호가 있습니다"
@@ -118,8 +139,8 @@ MEASURE = r"""
     const ink = rects.reduce((a, r) => ({ left: Math.min(a.left, r.left), top: Math.min(a.top, r.top),
       right: Math.max(a.right, r.right), bottom: Math.max(a.bottom, r.bottom) }), { left: 1e9, top: 1e9, right: -1e9, bottom: -1e9 });
     out[el.dataset.role] = { lines: tops.size, text: box(ink), box: box(el.getBoundingClientRect()) };
-    const card = el.closest('[data-card]');
-    if (card) out[el.dataset.role].card = box(card.getBoundingClientRect());
+    // 감싼 상자: 질문·정답·해설은 카드, 숫자는 카운트다운 링
+    if (el.dataset.role !== 'progress') out[el.dataset.role].card = box(el.parentElement.getBoundingClientRect());
   }
   return out;
 }
@@ -147,10 +168,7 @@ def tag_roles(body: str) -> str:
     for hole, role in [("{{question}}", "question"), ("{{answer}}", "answer"),
                        ("{{explanation}}", "caption"), ("{{count}}", "count")]:
         body = re.sub(r"<(h1|p)( [^>]*)?>" + re.escape(hole), lambda m: f'<{m.group(1)} data-role="{role}"{m.group(2) or ""}>{hole}', body, count=1)
-    body = body.replace("<p style=\"position: absolute; left: 80px; top: 260px;", "<p data-role=\"progress\" style=\"position: absolute; left: 80px; top: 260px;", 1)
-    body = body.replace('<div style="position: absolute; left: 80px; bottom: 1100px;', '<div data-card="question" style="position: absolute; left: 80px; bottom: 1100px;', 1)
-    body = body.replace('<div style="position: absolute; left: 80px; top: 860px;', '<div data-card="answer" style="position: absolute; left: 80px; top: 860px;', 1)
-    return body
+    return re.sub(r"<p( [^>]*)>문제 <span", r'<p data-role="progress"\1>문제 <span', body, count=1)
 
 
 def centered(body: str) -> str:
@@ -162,9 +180,9 @@ def centered(body: str) -> str:
     return body.replace("left: 280px; top: 820px;", "left: 320px; top: 820px;")
 
 
-def scene_page(variant: str) -> str:
-    helmet, body, script = split((DESIGN / "VScene.dc.html").read_text(encoding="utf-8"))
-    body = tag_roles(body)  # 좌표를 바꾸기 전에 단다 — 표시는 원본 좌표 문자열로 찾는다
+def scene_page(design: Path, variant: str) -> str:
+    helmet, body, script = split((design / "VScene.dc.html").read_text(encoding="utf-8"))
+    body = tag_roles(body)
     if variant == "centered":
         body = centered(body)
     return (
@@ -175,17 +193,15 @@ def scene_page(variant: str) -> str:
     )
 
 
-def flow_page() -> str:
-    helmet, body, _ = split((DESIGN / "V-Flow.dc.html").read_text(encoding="utf-8"))
+def flow_page(design: Path) -> str:
+    helmet, body, _ = split((design / "V-Flow.dc.html").read_text(encoding="utf-8"))
     return (
         '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>'
         + font_faces() + helmet + f"</style></head><body>{body}</body></html>"
     )
 
 
-def check(m: dict, variant: str) -> list[str]:
-    # 시안 원본은 자기가 그려진 현행 기준(x0=80)으로, 가운데 변형은 v2 기준(x0=160)으로 잰다
-    safe = dict(SAFE, x0=80) if variant == "asis" else SAFE
+def check(m: dict, safe: dict) -> list[str]:
     issues = []
     for role, v in m.items():
         t = v["text"]
@@ -203,21 +219,41 @@ def check(m: dict, variant: str) -> list[str]:
     a = m.get("answer", {}).get("card")
     if q and a and a["y0"] < q["y1"]:
         issues.append("정답 카드가 질문 카드와 겹침")
+    ring = m.get("count", {}).get("card")
+    if q and ring and ring["y0"] < q["y1"] + 24:
+        issues.append(f"카운트다운 링 위끝 {ring['y0']}가 질문 카드 아래끝 {q['y1']}와 24px 안쪽")
     return issues
 
 
+# 장면 경계에서 카운트다운(링·숫자)과 정답 카드가 함께 보이는 프레임을 찾는다
+OVERLAP = r"""
+t => {
+  const op = (re) => Math.max(0, ...document.getAnimations().filter(a => re.test(a.animationName))
+    .map(a => parseFloat(getComputedStyle(a.effect.target).opacity)));
+  return { countdown: op(/^au-(ring|n\d)$/), answer: op(/^au-acard$/) };
+}
+"""
+
+
 def main() -> int:
-    OUT.mkdir(exist_ok=True)
+    step = sys.argv[1] if len(sys.argv) > 1 else "step2"
+    conf = STEPS[step]
+    design = HERE.parent / "claude-design" / conf["design"]
+    out = HERE / "out" / step  # 전부 (커밋하지 않는다)
+    images = HERE / "images" / step  # 문서가 가리키는 것만 (커밋한다)
+    out.mkdir(parents=True, exist_ok=True)
     report: dict = {"cases": {}, "flow": {}}
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         flow_html = Path(tmp) / "flow.html"
-        flow_html.write_text(flow_page(), encoding="utf-8")
-        browser = pw.chromium.launch()
+        flow_html.write_text(flow_page(design), encoding="utf-8")
+        browser = pw.chromium.launch(args=CHROMIUM_ARGS)
         # 문서용 이미지는 절반 크기로 찍는다. 측정은 CSS px라 배율과 무관하다.
         page = browser.new_page(viewport={"width": 1080, "height": 1920}, device_scale_factor=0.5)
-        for variant in ("asis", "centered"):
+        for variant in conf["variants"]:
+            # step1 원본은 자기가 그려진 D1 기준(x0=80)으로, 나머지는 v2 기준으로 잰다
+            safe = dict(SAFE, x0=80) if (step, variant) == ("step1", "asis") else SAFE
             scene_html = Path(tmp) / f"scene-{variant}.html"
-            scene_html.write_text(scene_page(variant), encoding="utf-8")
+            scene_html.write_text(scene_page(design, variant), encoding="utf-8")
             page.goto(scene_html.as_uri())
             page.evaluate("document.fonts.ready")
             for cname, texts in CASES.items():
@@ -226,18 +262,28 @@ def main() -> int:
                     page.evaluate("p => renderScene(p)", props)
                     page.evaluate("document.fonts.ready")
                     m = page.evaluate(MEASURE)
-                    report["cases"][f"{variant}/{cname}/{sname}"] = {"measure": m, "issues": check(m, variant)}
+                    report["cases"][f"{variant}/{cname}/{sname}"] = {"measure": m, "issues": check(m, safe)}
                     page.evaluate("p => renderScene(p)", dict(props, guides="true"))
-                    page.screenshot(path=str(OUT / f"{variant}-{cname}-{sname}.png"))
+                    page.screenshot(path=str(out / f"{variant}-{cname}-{sname}.png"))
         # 애니메이션 루프: Web Animations API로 시각을 고정해 찍는다 (#108 방식)
         page.goto(flow_html.as_uri())
         page.evaluate("document.fonts.ready")
-        seek = "t => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; } }"
+        # 시각을 고정한 뒤 rAF 두 번을 기다려 찍는다 (#108 4장)
+        seek = ("t => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; }"
+                " return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }")
         frames = {"q-in-0.30": 0.30, "q-hold-3.00": 3.00, "cd-start-6.50": 6.50, "cd-mid-7.90": 7.90,
-                  "reveal-9.55": 9.55, "reveal-9.90": 9.90, "caption-10.80": 10.80, "end-14.00": 14.00}
+                  "reveal-9.45": 9.45, "reveal-9.55": 9.55, "reveal-9.90": 9.90, "caption-10.80": 10.80,
+                  "end-14.00": 14.00}
         for name, t in frames.items():
             page.evaluate(seek, t * 1000)
-            page.screenshot(path=str(OUT / f"flow-{name}.png"))
+            page.screenshot(path=str(out / f"flow-{name}.png"))
+        overlap = []
+        for f in range(270, 300):  # 9.0–10.0초, 프레임 단위
+            page.evaluate(seek, f * 1000 / 30)
+            o = page.evaluate(OVERLAP)
+            if o["countdown"] > 0.02 and o["answer"] > 0.02:
+                overlap.append({"t": round(f / 30, 3), **o})
+        report["flow"]["countdown_answer_overlap_frames"] = overlap
         # 결정성·비용은 실제 출력 배율(1.0)로 잰다
         page = browser.new_page(viewport={"width": 1080, "height": 1920})
         page.goto(flow_html.as_uri())
@@ -258,10 +304,10 @@ def main() -> int:
         browser.close()
     from PIL import Image
 
-    IMAGES.mkdir(exist_ok=True)
-    for name in SELECTED:
-        Image.open(OUT / f"{name}.png").convert("RGB").save(IMAGES / f"{name}.jpg", quality=82)
-    (OUT / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    images.mkdir(parents=True, exist_ok=True)
+    for name in conf["selected"]:
+        Image.open(out / f"{name}.png").convert("RGB").save(images / f"{name}.jpg", quality=82)
+    (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     for k, v in report["cases"].items():
         print(k, {r: x["lines"] for r, x in v["measure"].items()}, *v["issues"], sep="\n  " if v["issues"] else " ")
     print(report["flow"])

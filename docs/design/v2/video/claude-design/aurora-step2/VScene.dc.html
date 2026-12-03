@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>세로 장면 컴포넌트 · Aurora</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:"Pretendard";font-weight:500;src:url(/_blob/548b5b2e62c4515e322a98820aa31dde) format("opentype")}
+@font-face{font-family:"Pretendard";font-weight:700;src:url(/_blob/5ba43ca4c3559243c38c54dcc6f137d1) format("opentype")}
+@font-face{font-family:"Pretendard";font-weight:800;src:url(/_blob/0946fc3370b967731010dc7f3933974c) format("opentype")}
+body{margin:0}
+
+</style>
+</helmet>
+<div style="position: relative; width: 1080px; height: 1920px; overflow: hidden; background: linear-gradient(180deg, #100D22 0%, #120F28 50%, #0C0A1B 100%); font-family: Pretendard, sans-serif; color: #FFFFFF; -webkit-font-smoothing: antialiased">
+<div aria-hidden="true" style="position: absolute; left: -260px; top: 260px; width: 1600px; height: 1600px; border-radius: 50%; background: radial-gradient(circle, rgba(110,86,200,0.16) 0%, rgba(110,86,200,0.05) 40%, rgba(110,86,200,0) 66%)"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; background: radial-gradient(ellipse 120% 70% at 50% 45%, rgba(0,0,0,0) 55%, rgba(4,3,12,0.55) 100%)"></div>
+<div style="position: absolute; left: 160px; top: 260px; width: 760px; display: flex; flex-direction: column; gap: 16px">
+<p style="margin: 0; text-align: center; font-size: 34px; line-height: 44px; font-weight: 700; color: #B9B2D6; font-variant-numeric: tabular-nums">문제 <span style="color: #FFFFFF; font-weight: 800">{{n}}</span> / 총 {{m}}</p>
+<div style="display: flex; gap: 8px">
+<sc-for list="{{ segs }}" as="s" hint-placeholder-count="3"><div style="flex: 1 1 0; height: 10px; border-radius: 5px; background: {{s.bg}}; box-shadow: {{s.glow}}"></div></sc-for>
+</div>
+</div>
+
+<sc-if value="{{ isAnswer }}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="position: absolute; left: -80px; top: 590px; width: 1240px; height: 1040px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,196,61,0.30) 0%, rgba(255,140,120,0.10) 55%, rgba(255,140,120,0) 100%); opacity: {{glowOpacity}}"></div>
+</sc-if>
+
+<div style="position: absolute; left: 160px; bottom: 1100px; width: 760px; box-sizing: border-box; padding: 44px; border-radius: 44px; background: linear-gradient(180deg, rgba(255,255,255,0.11), rgba(255,255,255,0.05)); border: 2px solid rgba(255,255,255,0.16); box-shadow: 0 40px 100px rgba(5,2,20,0.45), inset 0 1px 0 rgba(255,255,255,0.18); transform: {{qShift}}; opacity: {{qOpacity}}">
+<h1 style="margin: 0; text-align: center; text-wrap: balance; font-size: 64px; line-height: 84px; font-weight: 800; letter-spacing: -0.02em; word-break: keep-all; overflow-wrap: break-word; color: #FFFFFF">{{question}}</h1>
+</div>
+
+<sc-if value="{{ isCountdown }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 340px; top: 860px; width: 400px; height: 400px">
+<div aria-hidden="true" style="position: absolute; left: 20px; top: 20px; width: 360px; height: 360px; border-radius: 50%; background: radial-gradient(circle, rgba(46,230,214,0.24) 0%, rgba(124,77,255,0.10) 50%, rgba(124,77,255,0) 72%)"></div>
+<svg width="400" height="400" viewBox="0 0 400 400" aria-hidden="true" style="position: absolute; left: 0; top: 0; transform: rotate(-90deg); filter: drop-shadow(0 0 20px rgba(255,61,154,0.5))">
+<defs><linearGradient id="au-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2EE6D6"></stop><stop offset="1" stop-color="#FF3D9A"></stop></linearGradient></defs>
+<circle cx="200" cy="200" r="160" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="18"></circle>
+<circle cx="200" cy="200" r="160" fill="none" stroke="url(#au-ring)" stroke-width="18" stroke-linecap="round" stroke-dasharray="1005.3" stroke-dashoffset="{{dash}}"></circle>
+</svg>
+<p style="position: absolute; left: 0; top: 0; width: 400px; height: 400px; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 200px; line-height: 1; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: #FFFFFF; text-shadow: 0 0 40px rgba(46,230,214,0.45)">{{count}}</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ isAnswer }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 160px; top: 864px; width: 760px; box-sizing: border-box; padding: 44px; border-radius: 48px; border: 3px solid transparent; background: linear-gradient(#1A1036, #1A1036) padding-box, linear-gradient(135deg, #FFE68A 0%, #FFB938 45%, #FF6FA8 100%) border-box; box-shadow: 0 40px 100px rgba(5,2,20,0.5); display: flex; flex-direction: column; align-items: center; gap: 18px">
+<p style="margin: 0; padding: 6px 20px; border-radius: 999px; background: linear-gradient(135deg, #FFE68A 0%, #FFB938 45%, #FF6FA8 100%); color: #1A1036; font-size: 28px; line-height: 36px; font-weight: 800">정답</p>
+<p style="margin: 0; text-align: center; text-wrap: balance; font-weight: 800; letter-spacing: -0.03em; word-break: keep-all; background: linear-gradient(180deg, #FFF4B8 0%, #FFC43D 100%); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: {{aSize}}px; line-height: {{aLine}}px">{{answer}}</p>
+<sc-if value="{{ showCaption }}" hint-placeholder-val="{{ true }}">
+<p style="margin: 6px 0 0; text-align: center; text-wrap: balance; font-size: 40px; line-height: 60px; font-weight: 500; letter-spacing: -0.01em; word-break: keep-all; color: #D6D0EE">{{explanation}}</p>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ guides }}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="position: absolute; left: 160px; top: 260px; width: 760px; height: 1240px; box-sizing: border-box; border: 3px dashed #FF5A5A; pointer-events: none"></div>
+<div aria-hidden="true" style="position: absolute; left: 48px; top: 288px; width: 840px; height: 960px; box-sizing: border-box; border: 3px dashed #4EA8FF; pointer-events: none"></div>
+<div aria-hidden="true" style="position: absolute; left: 539px; top: 260px; width: 2px; height: 1240px; background: rgba(255,90,90,0.35); pointer-events: none"></div>
+<p aria-hidden="true" style="position: absolute; left: 160px; top: 1510px; margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; color: #FF5A5A">필수 텍스트 영역 x 160–920 · y 260–1500 · 중심 540</p>
+<p aria-hidden="true" style="position: absolute; left: 60px; top: 1254px; margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; color: #4EA8FF">Google 광고 영역 y ≤ 1248 (정답·숫자 권장)</p>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scene":{"editor":"enum","options":["question","countdown","answer"],"default":"answer"},"caption":{"editor":"boolean","default":true},"guides":{"editor":"boolean","default":true},"n":{"editor":null},"m":{"editor":null},"question":{"editor":null},"answer":{"editor":null},"explanation":{"editor":null},"count":{"editor":null},"bar":{"editor":null},"$preview":{"width":1080,"height":1920}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props;
+    const scene = p.scene ?? 'answer';
+    const flag = (v, d) => v === undefined || v === null ? d : (v === true || v === 'true' || v === 'on');
+    const answer = p.answer ?? '한라산';
+    const big = Array.from(answer).length <= 5;
+    const bar = Math.max(0, Math.min(1, parseFloat(p.bar ?? '1')));
+    const n = parseInt(p.n ?? '1', 10), m = parseInt(p.m ?? '3', 10);
+    const segs = [];
+    for (let i = 0; i < m; i++) segs.push({
+      bg: i < n ? 'linear-gradient(90deg, #2EE6D6, #FF3D9A)' : 'rgba(255,255,255,0.16)',
+      glow: i === n - 1 ? '0 0 18px rgba(255,61,154,0.8)' : 'none'
+    });
+    const cap = flag(p.caption, true);
+    return {
+      n: String(n), m: String(m), segs: segs,
+      question: p.question ?? '대한민국에서 가장 높은 산으로 제주도 한가운데에 솟아 있는 산의 이름은?',
+      answer: answer,
+      explanation: p.explanation ?? '해발 1947미터로 남한에서 가장 높고 정상에는 백록담이라는 화구호가 있습니다',
+      count: p.count ?? '3',
+      dash: (1005.3 * (1 - bar)).toFixed(1),
+      isCountdown: scene === 'countdown',
+      isAnswer: scene === 'answer',
+      showCaption: cap,
+      glowOpacity: cap ? '0.6' : '1',
+      guides: flag(p.guides, true),
+      qShift: scene === 'question' ? 'translateY(360px)' : 'none',
+      qOpacity: scene === 'answer' ? '0.7' : '1',
+      aSize: big ? 144 : 88,
+      aLine: big ? 156 : 104
+    };
+  }
+}
+</script>
+</body>
+</html>
