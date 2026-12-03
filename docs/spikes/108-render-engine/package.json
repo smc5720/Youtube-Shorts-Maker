@@ -1,0 +1,8 @@
+{
+  "name": "spike-108-render-engine",
+  "private": true,
+  "description": "스파이크 #108 하네스 — Electron 오프스크린 렌더(b1)와 Remotion(d)의 의존성. 앱(app/)과 분리한다.",
+  "devDependencies": {
+    "electron": "^43.0.0"
+  }
+}

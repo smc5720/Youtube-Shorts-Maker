@@ -1,0 +1,384 @@
+{
+  "candidates": {
+    "a": {
+      "candidate": "a",
+      "expected_frames": 1500,
+      "runs": [
+        {
+          "wall_sec": 12.62,
+          "frames": 1500,
+          "bytes": 1522151,
+          "detail": {
+            "candidate": "a",
+            "inputs": 16,
+            "graph_chars": 16183,
+            "total_sec": 12.56
+          }
+        },
+        {
+          "wall_sec": 11.98,
+          "frames": 1500,
+          "bytes": 1522151,
+          "detail": {
+            "candidate": "a",
+            "inputs": 16,
+            "graph_chars": 16183,
+            "total_sec": 11.94
+          }
+        }
+      ],
+      "determinism": {
+        "identical": true,
+        "differing_frames": 0,
+        "first_differing": []
+      },
+      "boundaries": {
+        "probes": 28,
+        "read": 28,
+        "mismatches": [],
+        "ok": true
+      },
+      "samples": [
+        "a-question.png",
+        "a-transition.png",
+        "a-countdown.png",
+        "a-answer-mid.png",
+        "a-answer.png"
+      ]
+    },
+    "b1": {
+      "candidate": "b1",
+      "expected_frames": 1500,
+      "runs": [
+        {
+          "wall_sec": 39.54,
+          "frames": 1500,
+          "bytes": 2222851,
+          "detail": {
+            "candidate": "b1",
+            "mode": "capture",
+            "frame_rate": 240,
+            "deterministic": true,
+            "workers": 4,
+            "animations": 49,
+            "frames": 1500,
+            "load_ms": 321,
+            "capture_ms": 26800,
+            "total_ms": 39292,
+            "ffmpeg_exit": 0,
+            "size_error": null,
+            "electron": "43.8.13",
+            "chrome": "150.0.7871.250"
+          }
+        },
+        {
+          "wall_sec": 38.43,
+          "frames": 1500,
+          "bytes": 2222851,
+          "detail": {
+            "candidate": "b1",
+            "mode": "capture",
+            "frame_rate": 240,
+            "deterministic": true,
+            "workers": 4,
+            "animations": 49,
+            "frames": 1500,
+            "load_ms": 309,
+            "capture_ms": 25985,
+            "total_ms": 38185,
+            "ffmpeg_exit": 0,
+            "size_error": null,
+            "electron": "43.8.13",
+            "chrome": "150.0.7871.250"
+          }
+        }
+      ],
+      "determinism": {
+        "identical": true,
+        "differing_frames": 0,
+        "first_differing": []
+      },
+      "boundaries": {
+        "probes": 28,
+        "read": 28,
+        "mismatches": [],
+        "ok": true
+      },
+      "samples": [
+        "b1-question.png",
+        "b1-transition.png",
+        "b1-countdown.png",
+        "b1-answer-mid.png",
+        "b1-answer.png"
+      ]
+    },
+    "b1-paint": {
+      "candidate": "b1-paint",
+      "expected_frames": 1500,
+      "runs": [
+        {
+          "wall_sec": 11.79,
+          "frames": 1500,
+          "bytes": 2056037,
+          "detail": {
+            "candidate": "b1",
+            "mode": "paint",
+            "frame_rate": 240,
+            "deterministic": false,
+            "workers": 1,
+            "animations": 49,
+            "frames": 1500,
+            "load_ms": 189,
+            "capture_ms": 1957,
+            "total_ms": 11578,
+            "ffmpeg_exit": 0,
+            "size_error": null,
+            "electron": "43.8.13",
+            "chrome": "150.0.7871.250"
+          }
+        },
+        {
+          "wall_sec": 11.94,
+          "frames": 1500,
+          "bytes": 2080133,
+          "detail": {
+            "candidate": "b1",
+            "mode": "paint",
+            "frame_rate": 240,
+            "deterministic": false,
+            "workers": 1,
+            "animations": 49,
+            "frames": 1500,
+            "load_ms": 177,
+            "capture_ms": 1976,
+            "total_ms": 11728,
+            "ffmpeg_exit": 0,
+            "size_error": null,
+            "electron": "43.8.13",
+            "chrome": "150.0.7871.250"
+          }
+        }
+      ],
+      "determinism": {
+        "identical": false,
+        "differing_frames": 1311,
+        "first_differing": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ]
+      },
+      "boundaries": {
+        "probes": 28,
+        "read": 28,
+        "mismatches": [
+          {
+            "frame": 121,
+            "expected": 1,
+            "got": 0,
+            "level": 8
+          },
+          {
+            "frame": 211,
+            "expected": 2,
+            "got": 1,
+            "level": 24
+          },
+          {
+            "frame": 300,
+            "expected": 3,
+            "got": 2,
+            "level": 40
+          },
+          {
+            "frame": 421,
+            "expected": 4,
+            "got": 3,
+            "level": 56
+          },
+          {
+            "frame": 511,
+            "expected": 5,
+            "got": 4,
+            "level": 72
+          },
+          {
+            "frame": 600,
+            "expected": 6,
+            "got": 5,
+            "level": 88
+          },
+          {
+            "frame": 721,
+            "expected": 7,
+            "got": 6,
+            "level": 104
+          },
+          {
+            "frame": 811,
+            "expected": 8,
+            "got": 7,
+            "level": 120
+          },
+          {
+            "frame": 900,
+            "expected": 9,
+            "got": 8,
+            "level": 136
+          },
+          {
+            "frame": 1021,
+            "expected": 10,
+            "got": 9,
+            "level": 153
+          },
+          {
+            "frame": 1111,
+            "expected": 11,
+            "got": 10,
+            "level": 168
+          },
+          {
+            "frame": 1200,
+            "expected": 12,
+            "got": 11,
+            "level": 184
+          },
+          {
+            "frame": 1321,
+            "expected": 13,
+            "got": 12,
+            "level": 200
+          },
+          {
+            "frame": 1411,
+            "expected": 14,
+            "got": 13,
+            "level": 217
+          }
+        ],
+        "ok": false
+      },
+      "samples": [
+        "b1-paint-question.png",
+        "b1-paint-transition.png",
+        "b1-paint-countdown.png",
+        "b1-paint-answer-mid.png",
+        "b1-paint-answer.png"
+      ]
+    },
+    "b2": {
+      "candidate": "b2",
+      "expected_frames": 1500,
+      "runs": [
+        {
+          "wall_sec": 62.38,
+          "frames": 1500,
+          "bytes": 2222851,
+          "detail": {
+            "candidate": "b2",
+            "workers": 4,
+            "image": "png",
+            "chromium": "159.0.8154.6",
+            "load_sec": 0.97,
+            "capture_sec": 60.7,
+            "total_sec": 62.29
+          }
+        },
+        {
+          "wall_sec": 72.7,
+          "frames": 1500,
+          "bytes": 2222851,
+          "detail": {
+            "candidate": "b2",
+            "workers": 4,
+            "image": "png",
+            "chromium": "159.0.8154.6",
+            "load_sec": 1.15,
+            "capture_sec": 70.93,
+            "total_sec": 72.7
+          }
+        }
+      ],
+      "determinism": {
+        "identical": true,
+        "differing_frames": 0,
+        "first_differing": []
+      },
+      "boundaries": {
+        "probes": 28,
+        "read": 28,
+        "mismatches": [],
+        "ok": true
+      },
+      "samples": [
+        "b2-question.png",
+        "b2-transition.png",
+        "b2-countdown.png",
+        "b2-answer-mid.png",
+        "b2-answer.png"
+      ]
+    },
+    "c": {
+      "candidate": "c",
+      "expected_frames": 1500,
+      "runs": [
+        {
+          "wall_sec": 53.65,
+          "frames": 1500,
+          "bytes": 1444146,
+          "detail": {
+            "candidate": "c",
+            "skia": "144.1",
+            "draw_sec": 50.39,
+            "total_sec": 53.34
+          }
+        },
+        {
+          "wall_sec": 51.69,
+          "frames": 1500,
+          "bytes": 1444146,
+          "detail": {
+            "candidate": "c",
+            "skia": "144.1",
+            "draw_sec": 48.73,
+            "total_sec": 51.55
+          }
+        }
+      ],
+      "determinism": {
+        "identical": true,
+        "differing_frames": 0,
+        "first_differing": []
+      },
+      "boundaries": {
+        "probes": 28,
+        "read": 28,
+        "mismatches": [],
+        "ok": true
+      },
+      "samples": [
+        "c-question.png",
+        "c-transition.png",
+        "c-countdown.png",
+        "c-answer-mid.png",
+        "c-answer.png"
+      ]
+    }
+  },
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "cpu": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+    "logical_cpus": 20,
+    "python": "3.13.17",
+    "ffmpeg": "ffmpeg version 9.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+    "measured_at": "2026-12-03"
+  }
+}
