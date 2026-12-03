@@ -47,7 +47,6 @@ from conftest import StubLLM
 from shorts_maker import narration
 from shorts_maker.captions import CAPTIONS_NAME
 from shorts_maker.llm import registry as llm_registry
-from shorts_maker.llm.claude_cli import PROVIDER_NAME as LLM_PROVIDER_NAME
 from shorts_maker.main import EXIT_FLAGGED, main
 from shorts_maker.run_context import LOG_FILENAME
 from shorts_maker.schemas import (
@@ -208,7 +207,8 @@ def smoke(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Smoke]:
 
     llm, tts = StubLLM(), ToneTTS()
     patch = pytest.MonkeyPatch()
-    patch.setitem(llm_registry.BUILTIN_PROVIDERS, LLM_PROVIDER_NAME, llm.factory)  # type: ignore[arg-type]
+    for name in tuple(llm_registry.BUILTIN_PROVIDERS):  # 기본값이 무엇이든 실제 호출이 없다 (#142)
+        patch.setitem(llm_registry.BUILTIN_PROVIDERS, name, llm.factory)  # type: ignore[arg-type]
     patch.setitem(tts_registry.BUILTIN_PROVIDERS, TTS_PROVIDER_NAME, tts.factory)  # type: ignore[arg-type]
     try:
         first_exit, first = _run(command, output_root)

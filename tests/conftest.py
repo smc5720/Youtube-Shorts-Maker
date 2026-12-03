@@ -25,7 +25,6 @@ import pytest
 from shorts_maker import source as source_module
 from shorts_maker.config import SPEC, Setting
 from shorts_maker.llm import registry
-from shorts_maker.llm.claude_cli import PROVIDER_NAME
 from shorts_maker.llm.provider import LLMResult
 from shorts_maker.tts import registry as tts_registry
 from shorts_maker.tts import speech as speech_module
@@ -70,7 +69,7 @@ class StubLLM:
 
     # --- LLMProvider ------------------------------------------------------
 
-    name = PROVIDER_NAME
+    name = "stub"
     model = "stub"
 
     def complete_json(
@@ -120,9 +119,14 @@ def from_schema(schema: Mapping[str, Any], name: str = "") -> Any:
 
 @pytest.fixture
 def stub_llm(monkeypatch: pytest.MonkeyPatch) -> Iterator[StubLLM]:
-    """등록된 provider를 `StubLLM`으로 바꾼다. 실제 claude CLI를 부르지 않는다."""
+    """등록된 provider를 **전부** `StubLLM`으로 바꾼다. 실제 provider를 부르지 않는다.
+
+    기본 provider 이름 하나만 바꾸면 기본값이 바뀌거나 provider가 늘어나는 순간 테스트가
+    실제 호출로 나간다 (#142).
+    """
     stub = StubLLM()
-    monkeypatch.setitem(registry.BUILTIN_PROVIDERS, PROVIDER_NAME, stub.factory)  # type: ignore[arg-type]
+    for name in tuple(registry.BUILTIN_PROVIDERS):
+        monkeypatch.setitem(registry.BUILTIN_PROVIDERS, name, stub.factory)  # type: ignore[arg-type]
     yield stub
 
 
