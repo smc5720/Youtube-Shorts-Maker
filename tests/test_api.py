@@ -782,6 +782,20 @@ def test_render_reports_the_cause_when_ffmpeg_fails(
     assert "Invalid argument" not in error["message"]
 
 
+def test_a_format_without_a_layout_comes_back_as_its_own_code(run_dir: Path) -> None:
+    """#150 — `render` 코드의 "FFmpeg를 확인하라"는 틀린 처방이라 원인 종류를 따로 낸다."""
+    scenes = FINAL_SCENES | {"format": "long"}
+    write_artifact(run_dir, SCENES_SCHEMA.name, scenes)
+    body = project.build(scenes, config=load_config(search_from=run_dir), run_dir=run_dir)
+
+    error = error_of(render_call(run_dir, body)[0])
+    assert error["code"] == "unsupported_format"
+    assert "long" in error["message"]
+
+    preview = error_of(call("preview", run_dir=str(run_dir), project=body, scene_index=0))
+    assert preview["code"] == "unsupported_format"
+
+
 def test_a_failure_without_raw_output_has_no_raw_field(
     run_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

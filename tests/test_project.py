@@ -57,6 +57,23 @@ def test_the_render_section_is_the_format_spec(tmp_path: Path) -> None:
     assert content["render"]["fps"] == 30
 
 
+@pytest.mark.parametrize(
+    ("fmt", "size", "output"),
+    [(None, (1080, 1920), "final_short.mp4"), ("short", (1080, 1920), "final_short.mp4"),
+     ("long", (1920, 1080), "final_long.mp4")],
+)
+def test_the_canvas_and_output_follow_the_scenes_format(
+    tmp_path: Path, fmt: str | None, size: tuple[int, int], output: str
+) -> None:
+    """#150 — 형식은 `scenes.json`이 들고, 캔버스와 파일명은 렌더러의 표에서 온다."""
+    scenes = FINAL_SCENES if fmt is None else FINAL_SCENES | {"format": fmt}
+
+    render = project.build(scenes, config=config_of(tmp_path), run_dir=tmp_path)["render"]
+
+    assert (render["width"], render["height"]) == size
+    assert render["output"] == output
+
+
 def test_the_overlay_settings_ride_through_the_project(tmp_path: Path) -> None:
     """**렌더러가 config를 다시 열지 않는다** (#20). 자막 스타일·폰트·cta 문구가 여기 없으면
     앱(#29)이 편집한 프로젝트와 CLI 렌더가 갈린다 (PRD 7.10)."""

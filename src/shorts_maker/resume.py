@@ -20,7 +20,7 @@
 ## 어디까지 이어 돌릴 수 있는가
 
 파이프라인의 순서는 `콘텐츠 → scenes.json(초안) → metadata.json → 세그먼트 →
-타임라인 확정(+ voice.mp3) → captions.srt → project.json → final_short.mp4`다. 앞의 셋은
+타임라인 확정(+ voice.mp3) → captions.srt → project.json → 최종 mp4`다. 앞의 셋은
 모델이 만들므로, **이어 돌리기가 실제로 살리는 실패 지점은 세그먼트 합성부터 뒤**다. 그래서
 `scenes.json`과 `metadata.json`이 요구 산출물이고, 그보다 앞에서 멈춘 run은 이어 돌릴 것이
 아니라 다시 만들 것이다 — 무엇이 없어서 멈추는지 말해 준다 (`ResumeError`).
@@ -94,11 +94,11 @@ class Report:
     """실제로 합성한 세그먼트 수. 나머지는 파일을 다시 재서 그대로 썼다 (#15)."""
 
     output: Path
-    """`final_short.mp4`의 경로. 이번에 만들었든 그대로 썼든 이 자리에 있다."""
+    """최종 mp4(`render.output`)의 경로. 이번에 만들었든 그대로 썼든 이 자리에 있다."""
 
 
 def resume(run_dir: Path, *, force: Sequence[str] = ()) -> Report:
-    """`run_dir`의 없는 산출물만 만들어 `final_short.mp4`까지 간다.
+    """`run_dir`의 없는 산출물만 만들어 최종 mp4까지 간다.
 
     Args:
         run_dir: 이어 돌릴 run 디렉터리. 읽는 것도 쓰는 것도 여기뿐이다.
@@ -269,7 +269,7 @@ class _Run:
             LOGGER.info("%s이 이미 있고 낡지 않았다 — 렌더를 건너뛴다", output.name)
             return output
 
-        LOGGER.info("렌더 중 — 1080x1920 30fps 인코딩은 수십 초가 걸린다")
+        LOGGER.info("렌더 중 — %s 인코딩은 수십 초가 걸린다", video_renderer.describe(data))
         output = video_renderer.render(data, scenes, run_dir=self.run_dir)
         self.remade.append(output.name)
         LOGGER.info("%s 생성 완료", output.name)

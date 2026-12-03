@@ -39,6 +39,7 @@ from shorts_maker.schemas.core import (
     text,
 )
 from shorts_maker.schemas.quiz import QUIZ_SCHEMA, content_json_schema
+from shorts_maker.schemas.scenes import DEFAULT_FORMAT, scenes_format
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 QUIZ_SPEC = REPO_ROOT / "docs" / "types" / "quiz.md"
@@ -517,6 +518,32 @@ def test_scenes_rejects_misspelled_narrate_flag() -> None:
     scene["narate"] = scene.pop("narrate")
 
     assert_reports(failures(validate_scenes, data), "scenes[1].narate")
+
+
+def test_scenes_without_a_format_read_as_short() -> None:
+    """#150 — `format` 칸이 생기기 전에 만든 run 디렉터리가 그대로 열려야 한다."""
+    data = final_scenes()
+    assert "format" not in data
+
+    validate_scenes_final(data)
+    assert scenes_format(data) == DEFAULT_FORMAT == "short"
+
+
+@pytest.mark.parametrize("fmt", ["short", "long"])
+def test_scenes_accept_both_formats(fmt: str) -> None:
+    data = final_scenes()
+    data["format"] = fmt
+
+    validate_scenes_final(data)
+    assert scenes_format(data) == fmt
+
+
+def test_scenes_reject_an_unknown_format() -> None:
+    data = draft_scenes()
+    data["format"] = "wide"
+
+    message = assert_reports(failures(validate_scenes, data), "format")
+    assert "short | long" in message
 
 
 def test_scenes_rejects_empty_scene_list() -> None:

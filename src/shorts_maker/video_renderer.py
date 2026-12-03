@@ -1,4 +1,4 @@
-"""확정 `scenes.json` + `project.json` → `final_short.mp4` (PRD 6.3·7.7, 이슈 #19).
+"""확정 `scenes.json` + `project.json` → 최종 mp4 (PRD 6.3·7.7, 이슈 #19).
 
 MoviePy를 쓰지 않고 FFmpeg 명령을 직접 만든다 (PRD 14.1). **오버레이(#20~#23)가 여기에
 얹히는 골격이다** — 이 모듈이 정하는 것은 캔버스 규격, 배경, 오디오 트랙, 그리고 장면
@@ -46,20 +46,57 @@ from .schemas.project import (
     MOTION_NONE,
     MOTION_STRENGTH_MAX,
 )
-from .schemas.scenes import validate_scenes_final
+from .schemas.scenes import FORMATS, scenes_format, validate_scenes_final
 
 LOGGER = logging.getLogger(f"{PACKAGE_LOGGER}.video_renderer")
 
-CANVAS_WIDTH = 1080
-CANVAS_HEIGHT = 1920
-FPS = 30
-OUTPUT_NAME = "final_short.mp4"
-"""영상 규격과 출력 파일명 (PRD 6.3, 6.2 표).
+@dataclass(frozen=True)
+class Canvas:
+    """화면 형식 하나의 캔버스 크기와 출력 파일명."""
 
-`project.json`의 `render` 섹션에 그대로 들어가고(`project.build`), 렌더는 그 파일에서 읽은
-값을 쓴다. 여기 상수는 초기 상태의 값이지 렌더가 강제하는 값이 아니다 — 앱이 해상도를 바꾸면
-바뀐 값으로 렌더된다.
+    width: int
+    height: int
+    output: str
+
+
+CANVASES: dict[str, Canvas] = {
+    "short": Canvas(1080, 1920, "final_short.mp4"),
+    "long": Canvas(1920, 1080, "final_long.mp4"),
+}
+"""형식 → 캔버스·파일명 (PRD 6.2 표·6.3·14.1 "롱폼", 이슈 #150).
+
+**이 표가 그 대응의 유일한 자리다.** 출력 파일명을 문자열로 적는 코드를 다른 곳에 두지 않는다 —
+파일명은 `project.json`의 `render.output`을 지나 읽는다. 키는 `schemas/scenes.FORMATS`와 같아야
+하고(아래 확인), 형식이 무엇인지는 `scenes.json`이 든다(`scenes_format`).
+
+값은 `project.json`의 `render` 섹션에 옮겨 담기고(`project.build`) 렌더는 그 파일에서 읽는다.
+초기 상태의 값이지 렌더가 강제하는 값이 아니다 — 앱이 해상도를 바꾸면 바뀐 값으로 렌더된다.
 """
+
+if set(CANVASES) != set(FORMATS):  # pragma: no cover - 계약과 표가 갈렸을 때만 걸린다
+    raise RuntimeError(f"CANVASES의 키 {sorted(CANVASES)}가 형식 {sorted(FORMATS)}와 다르다")
+
+RENDERABLE_FORMATS = ("short",)
+"""배치(좌표·폰트 크기)가 있는 형식. `long`의 가로 배치는 #152가 채운다 — 그 전에 렌더하면
+세로 좌표가 가로 캔버스에 그려지므로 `UnsupportedFormatError`로 멈춘다."""
+
+FPS = 30
+
+CANVAS_WIDTH = CANVASES["short"].width
+CANVAS_HEIGHT = CANVASES["short"].height
+OUTPUT_NAME = CANVASES["short"].output
+"""세로 쇼츠의 값. 형식을 따지지 않는 테스트·호출부의 편의이고 새 값이 아니다."""
+
+
+def describe(project: Mapping[str, Any]) -> str:
+    """로그에 적는 출력 규격 한 줄 (`1080x1920 30fps`). `project.json`에서 읽는다."""
+    spec = project.get("render", {})
+    return f"{spec.get('width')}x{spec.get('height')} {spec.get('fps')}fps"
+
+
+def canvas_for(scenes: Mapping[str, Any]) -> Canvas:
+    """`scenes.json`의 형식 → 캔버스. `format`이 없으면 세로 쇼츠다."""
+    return CANVASES[scenes_format(scenes)]
 
 FFMPEG_TIMEOUT_SEC = 900
 """60초 영상 하나를 인코딩하는 상한. 넘겼다면 기다릴 것이 아니라 환경 문제다
@@ -133,6 +170,28 @@ class RenderError(Exception):
         super().__init__(message)
         self.raw = raw
         """ffmpeg stderr처럼 그대로 복사해야 쓸모가 있는 값. 없으면 빈 문자열이다."""
+
+
+class UnsupportedFormatError(RenderError):
+    """스키마는 받지만 렌더러에 아직 배치가 없는 형식이다 (#150).
+
+    따로 둔 이유는 앱이 원인 종류로 갈라 그리기 때문이다 — 백엔드는 이것을 `render`가 아니라
+    `unsupported_format` 코드로 낸다. FFmpeg 설치를 확인하라는 안내가 붙으면 틀린 처방이다.
+    """
+
+
+def require_renderable(scenes: Mapping[str, Any]) -> None:
+    """배치가 없는 형식이면 인코딩·프리뷰 전에 멈춘다.
+
+    Raises:
+        UnsupportedFormatError: `RENDERABLE_FORMATS`에 없는 형식일 때.
+    """
+    fmt = scenes_format(scenes)
+    if fmt not in RENDERABLE_FORMATS:
+        raise UnsupportedFormatError(
+            f"화면 형식 {fmt!r}는 아직 렌더하지 않는다 — 가로 배치가 없다(#152). "
+            f"렌더하는 형식: {', '.join(RENDERABLE_FORMATS)}"
+        )
 
 
 def background_kind(value: str) -> str:
@@ -362,7 +421,7 @@ def kill_active() -> int:
     """돌고 있는 ffmpeg를 죽이고 그 개수를 돌려준다 (#30).
 
     **앱 백엔드가 종료될 때 필요하다.** 렌더는 daemon 스레드에서 돌아 stdin EOF로 백엔드가
-    끝날 때 그 스레드는 그냥 사라지는데, **자식 ffmpeg는 남아 `final_short.mp4`를 계속 쓴다** —
+    끝날 때 그 스레드는 그냥 사라지는데, **자식 ffmpeg는 남아 최종 mp4를 계속 쓴다** —
     사용자가 앱을 닫은 뒤에 완성되는 파일이고, 그것을 앱이 만들었다고 말할 방법도 없다.
     호출부는 `api.serve`의 `atexit`이다.
 
@@ -370,7 +429,7 @@ def kill_active() -> int:
     닫혀 ffmpeg도 끝난다.
 
     **죽인 렌더의 임시 파일도 치운다** (#36). 최종 파일은 성공했을 때만 놓이므로 여기서
-    잘린 `final_short.mp4`가 생기지는 않지만, 앱을 렌더 중에 닫는 것은 정상 사용이라
+    잘린 최종 mp4가 생기지는 않지만, 앱을 렌더 중에 닫는 것은 정상 사용이라
     치우지 않으면 run 디렉터리에 임시 파일이 쌓인다.
     """
     with _ACTIVE_LOCK:
@@ -401,10 +460,10 @@ def render(
     run_dir: Path,
     on_progress: ProgressHook | None = None,
 ) -> Path:
-    """`final_short.mp4`를 만들고 그 경로를 돌려준다.
+    """최종 mp4(`render.output`)를 만들고 그 경로를 돌려준다.
 
     **제자리에 쓰지 않는다** (#36). 임시 파일에 인코딩하고 성공했을 때만 바꿔 끼우므로,
-    실패하거나 도중에 죽어도 잘린 `final_short.mp4`가 남지 않는다 — 이전 성공본이 있으면
+    실패하거나 도중에 죽어도 잘린 mp4가 남지 않는다 — 이전 성공본이 있으면
     그것이 그대로 남는다. 잘린 파일은 성공한 결과물과 구분되지 않아서 이 규칙이 필요하다.
 
     Args:
@@ -418,10 +477,12 @@ def render(
 
     Raises:
         RenderError: 배경을 해석할 수 없거나 FFmpeg가 없거나 실패했을 때.
+        UnsupportedFormatError: 배치가 없는 화면 형식일 때 (#150).
         SchemaError: 장면 목록이 확정 상태가 아닐 때.
     """
     # 입구에서 확정 검증을 한다. 이 함수는 CLI 말고도 앱 백엔드와 테스트가 직접 부른다.
     validate_scenes_final(scenes)
+    require_renderable(scenes)
     # **검증 다음이다** (#82). 사람이 얹은 길이는 낭독보다 짧을 수 있고 그것은 확정 검증이
     # 거부하는 값이다 — 그래서 `scenes.json`이 아니라 `project.json`에 산다 (PRD 14.1).
     scenes = apply_scene_overrides(project, scenes)
@@ -890,9 +951,11 @@ def preview(
 
     Raises:
         RenderError: 장면 인덱스가 범위를 벗어났거나 FFmpeg가 없거나 실패했을 때.
+        UnsupportedFormatError: 배치가 없는 화면 형식일 때 (#150).
         SchemaError: 장면 목록이 확정 상태가 아닐 때.
     """
     validate_scenes_final(scenes)
+    require_renderable(scenes)
     # 최종 렌더와 같은 자리다 (#82). 여기서 얹지 않으면 사람이 길이를 고쳐도 프레임의 장면
     # 경계가 옛 값에 머문다 — 편집이 프리뷰에 반영되지 않는다.
     scenes = apply_scene_overrides(project, scenes)
