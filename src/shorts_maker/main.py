@@ -5,7 +5,7 @@
 불러 그 산출물을 쓰고, 검수가 필요한 항목을 경고한 뒤, 타입의 장면 템플릿으로 `scenes.json`
 초안을 쓰고, 그 초안에서 `metadata.json`을 만들고, 낭독 장면의 세그먼트 오디오를 합성한 뒤
 그 실측 길이로 타임라인을 확정해 `voice.mp3`와 `captions.srt`를 만들고, `project.json`을
-남긴 다음 `final_short.mp4`까지 렌더하는 것**이다. 화면에 그리는 오버레이는 #20~#23이
+남긴 다음 최종 mp4까지 렌더하는 것**이다. 화면에 그리는 오버레이는 #20~#23이
 붙인다.
 
 - 검수 경고는 "콘텐츠 검증이 끝나고 파이프라인이 계속 진행하는 지점"에 있다. 렌더가 뒤에
@@ -422,7 +422,7 @@ def run(
         logger.info("%s 생성 완료 — 큐 %d개", captions_path.name, len(cues))
 
         # 렌더러의 입력 계약이다 (PRD 7.10). **렌더보다 먼저 쓴다** — `project.json`은 항상
-        # 생성되고 `final_short.mp4`는 렌더 성공 시에만 생성되므로(PRD 6.2 표), 렌더가
+        # 생성되고 최종 mp4는 렌더 성공 시에만 생성되므로(PRD 6.2 표), 렌더가
         # 실패한 run에도 값을 고쳐 다시 돌릴 파일이 남아야 한다.
         try:
             project_data = project.build(
@@ -438,7 +438,9 @@ def run(
             project_data["background"]["value"],
         )
 
-        logger.info("렌더 중 — 1080x1920 30fps 인코딩은 수십 초가 걸린다")
+        logger.info(
+            "렌더 중 — %s 인코딩은 수십 초가 걸린다", video_renderer.describe(project_data)
+        )
         try:
             output = video_renderer.render(
                 project_data, scenes, run_dir=context.run_dir

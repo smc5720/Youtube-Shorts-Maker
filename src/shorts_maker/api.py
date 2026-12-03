@@ -67,7 +67,7 @@ from .schemas.scenes import SCENES_SCHEMA, load_scenes
 from .shorts_types import ShortsType, ShortsTypeError, get_type
 from .timeline import TimelineError
 from .tts import TTSError
-from .video_renderer import RenderError
+from .video_renderer import RenderError, UnsupportedFormatError
 
 PROTOCOL_VERSION = 1
 """프로토콜 형식 버전. `ready` 이벤트에 실어 보낸다.
@@ -463,8 +463,17 @@ def method_preview(params: dict[str, Any]) -> Any:
     }
 
 
+def _unsupported_format(error: UnsupportedFormatError) -> ApiError:
+    """배치가 없는 화면 형식 (#150). `render` 코드의 "FFmpeg를 확인하라"는 틀린 처방이라 따로 낸다."""
+    return ApiError(
+        "unsupported_format",
+        str(error),
+        ["이 run은 아직 렌더할 수 없는 화면 형식이다 — 가로 배치(#152)가 들어온 뒤에 렌더한다"],
+    )
+
+
 def method_render(params: dict[str, Any], notify: Notifier) -> Any:
-    """최종 `final_short.mp4`를 만든다 (PRD 7.9, 이슈 #30).
+    """최종 mp4(`render.output`)를 만든다 (PRD 7.9, 이슈 #30).
 
     **프리뷰와 같은 입력 규칙이다** — 프로젝트를 앱에서 받고(파일을 다시 읽으면 화면에서 본
     것과 결과가 갈린다) 저장과 같은 검증을 지난다. 그래서 **저장하지 않은 편집도 렌더에
@@ -474,7 +483,7 @@ def method_render(params: dict[str, Any], notify: Notifier) -> Any:
     있고 그 판단은 앱이 한다 — 백엔드가 막으면 CLI 렌더(경고 후 진행, 종료 코드 0)와 규칙이
     갈린다 (퀴즈 스펙 5.2).
 
-    **동시에 둘을 돌리지 않는다.** 같은 `final_short.mp4`를 두 ffmpeg가 쓰면 결과가 어느
+    **동시에 둘을 돌리지 않는다.** 같은 mp4를 두 ffmpeg가 쓰면 결과가 어느
     쪽인지 알 수 없고, 앱의 버튼 잠금은 창이 여럿이거나 스모크가 직접 부를 때 성립하지 않는다.
 
     진행 알림은 ffmpeg가 내는 주기(기본 0.5초)를 그대로 따른다 — 따로 조절하지 않는 이유는
@@ -524,6 +533,8 @@ def method_render(params: dict[str, Any], notify: Notifier) -> Any:
             output = video_renderer.render(
                 project, scenes, run_dir=run_dir, on_progress=report
             )
+        except UnsupportedFormatError as error:
+            raise _unsupported_format(error) from error
         except RenderError as error:
             raise ApiError(
                 "render",
@@ -696,7 +707,7 @@ _REGENERATE_LOCK = threading.Lock()
 """재생성도 한 번에 하나다 (`method_regenerate`, #77).
 
 **렌더 락과 갈라 둔다.** 둘이 쓰는 파일이 겹치지 않고(이쪽은 `scenes.json`·`voice.mp3`·
-`captions.srt`·`project.json`, 그쪽은 `final_short.mp4`), 서로를 막으면 렌더 중에 재생성을
+`captions.srt`·`project.json`, 그쪽은 최종 mp4), 서로를 막으면 렌더 중에 재생성을
 시작하려던 사용자가 이유를 알 수 없는 거절을 받는다 — 잠기는 것은 편집이고 그 판정은 앱에 있다
 (`App.patchProject`)."""
 
@@ -770,6 +781,9 @@ def _preview_cache(
             frames = video_renderer.preview(
                 project, scenes, run_dir=run_dir, out_dir=target
             )
+        except UnsupportedFormatError as error:
+            shutil.rmtree(target, ignore_errors=True)
+            raise _unsupported_format(error) from error
         except RenderError as error:
             shutil.rmtree(target, ignore_errors=True)
             raise ApiError(
@@ -894,7 +908,7 @@ def serve(stdin: TextIO | None = None, stdout: TextIO | None = None) -> None:
 
     # **렌더 중에 백엔드가 끝나면 ffmpeg가 남는다** (#30). 렌더 스레드는 daemon이라 stdin EOF로
     # 이 함수가 돌아올 때 그냥 사라지지만, 자식 ffmpeg는 계속 돌아 사용자가 앱을 닫은 뒤에
-    # `final_short.mp4`를 완성한다. `atexit`인 것은 정상 종료(EOF)에서 확실히 지나는 자리이기
+    # 최종 mp4를 완성한다. `atexit`인 것은 정상 종료(EOF)에서 확실히 지나는 자리이기
     # 때문이고, 강제 종료로 남은 것까지 지키지는 못한다 (프리뷰 임시 디렉터리와 같은 선이다).
     atexit.register(video_renderer.kill_active)
 

@@ -4,7 +4,7 @@
 값을 정하는 경로가 둘이 되고, 앱(#26)이 `project.json`을 편집해도 CLI 렌더가 그 편집을
 무시한다. 그래서 config → `project.json` → 렌더러 한 방향만 둔다.
 
-- **렌더보다 먼저 쓴다.** `project.json`은 항상 생성되고 `final_short.mp4`는 렌더 성공 시에만
+- **렌더보다 먼저 쓴다.** `project.json`은 항상 생성되고 최종 mp4는 렌더 성공 시에만
   생성된다 (PRD 6.2 표). 렌더가 실패한 run에도 이 파일이 남아야 사람이 값을 고쳐 다시 돌릴
   수 있다.
 - **편집 상태로 여는 것은 `review` 하나다** (#28) — 사람의 검수 기록이라 렌더러가 읽지 않고
@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 from .schemas.project import SCHEMA_VERSION, validate_project
 from .schemas.scenes import SCENES_SCHEMA, validate_scenes_final
 from .timeline import VOICE_TRACK
-from .video_renderer import CANVAS_HEIGHT, CANVAS_WIDTH, FPS, OUTPUT_NAME
+from .video_renderer import FPS, canvas_for
 
 if TYPE_CHECKING:
     from .config import Config
@@ -58,6 +58,8 @@ def build(scenes: Mapping[str, Any], *, config: Config, run_dir: Path) -> dict[s
         SchemaError: 입력이 확정 상태가 아니거나 결과가 스키마를 만족하지 않을 때.
     """
     validate_scenes_final(scenes)
+    # 형식은 `scenes.json`이 든다 (#150). 여기서 옮겨 담아야 렌더가 형식을 다시 묻지 않는다.
+    canvas = canvas_for(scenes)
 
     project = {
         "schema_version": SCHEMA_VERSION,
@@ -100,12 +102,12 @@ def build(scenes: Mapping[str, Any], *, config: Config, run_dir: Path) -> dict[s
             # 값을 비워 두면 앱이 무엇을 보여 줄지 파일마다 갈린다.
             "voice_volume": float(config.get("audio.voice_volume")),
         },
-        # 6.3의 영상 규격. 값의 단일 진실 공급원은 렌더러이고 여기는 옮겨 담는다.
+        # 6.3의 영상 규격. 값의 단일 진실 공급원은 렌더러의 형식 표이고 여기는 옮겨 담는다.
         "render": {
-            "width": CANVAS_WIDTH,
-            "height": CANVAS_HEIGHT,
+            "width": canvas.width,
+            "height": canvas.height,
             "fps": FPS,
-            "output": OUTPUT_NAME,
+            "output": canvas.output,
             # 번인 오버레이가 읽는 값 (#20). 배경과 같은 이유로 여기를 지난다 — 렌더러가
             # config를 다시 열면 앱이 편집한 프로젝트와 CLI 렌더가 갈린다.
             "caption_style": str(config.get("render.caption_style")),

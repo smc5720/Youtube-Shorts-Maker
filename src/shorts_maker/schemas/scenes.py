@@ -30,6 +30,17 @@ from .core import Object, Schema, choices_from, flag, integer, items, number, te
 SCHEMA_VERSION = 1
 KNOWN_VERSIONS = (1,)
 
+FORMATS = ("short", "long")
+"""화면 형식 (PRD 14.1 "롱폼", 이슈 #150). `short`는 세로 쇼츠, `long`은 가로 16:9 롱폼이다.
+
+**형식은 CLI 인자가 아니라 이 파일이 든다.** 이어 돌리기(#36)·재생성(#77)·앱 프리뷰는 run
+디렉터리만 보고 다시 그리므로, 형식이 인자에만 있으면 다시 그릴 때 세로로 돌아간다. 형식 →
+캔버스 크기·출력 파일명은 렌더러의 표 하나가 정한다(`video_renderer.CANVASES`).
+"""
+
+DEFAULT_FORMAT = "short"
+"""`format` 칸이 없을 때의 값. 칸이 생기기 전에 만든 run 디렉터리가 그대로 열려야 한다."""
+
 ROLES = ("hook", "question", "countdown", "answer", "cta")
 """렌더러가 분기하는 유일한 값. 이 장면이 어떤 콘텐츠에서 나왔는지는 담지 않는다."""
 
@@ -100,9 +111,17 @@ _ROOT = Object(
         "schema_version": integer(minimum=1),
         # 후보는 레지스트리가 정한다. 등록된 타입이 만든 파일을 스키마가 반려하면 안 된다.
         "type": choices_from(available_types, label="등록된 타입"),
+        # 없으면 `DEFAULT_FORMAT`이다. 읽는 자리는 `scenes_format` 하나다.
+        "format": text(required=False, choices=FORMATS),
         "scenes": items(_SCENE, min_items=1),
     }
 )
+
+
+def scenes_format(scenes: Any) -> str:
+    """`scenes.json`의 화면 형식. **칸이 없으면 `short`다** — `.get`을 부르는 쪽마다 기본값을
+    적으면 기본값이 바뀔 때 한쪽만 바뀐다."""
+    return str(scenes.get("format", DEFAULT_FORMAT))
 
 
 def _check_scene_roles(data: Any, errors: list[str]) -> None:

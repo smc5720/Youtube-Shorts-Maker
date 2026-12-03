@@ -62,7 +62,7 @@ YouTube Shorts Maker는 주제·긴 원문·기사 전문·링크를 입력받�
 | `audio/segments.json` | 공통 | 세그먼트가 있을 때. **계약 파일이 아니다** — 재실행이 무엇을 다시 쓸지 판단하는 기록이며(7.5.2) 지우면 다음 실행이 전부 다시 합성한다 |
 | `voice.mp3` | 공통 | 세그먼트가 있을 때 |
 | `captions.srt` / `metadata.json` / `project.json` | 공통 | 항상 |
-| `final_short.mp4` | 공통 | 렌더 성공 시 |
+| `final_short.mp4` / `final_long.mp4` | 공통 | 렌더 성공 시. 이름은 `scenes.json`의 `format`(`short` / `long`)이 정한다 (14.1 "롱폼") |
 | `quiz.json` | 타입 전용 | `--type quiz` |
 | `script.txt` | 타입 전용 | 내레이션 대본을 쓰는 타입만. **퀴즈는 생성하지 않는다** — 낭독 대상이 `quiz.json`의 질문·정답 필드다 |
 | `summary.json` | 입력 경로 전용 | 원문 요약(7.2)을 거칠 때만. **퀴즈 타입과 `--topic` 입력은 생성하지 않는다** |
@@ -123,6 +123,9 @@ TTS·자막에 적합하도록 짧게 쓴다. 과장·허위·검증 불가 주�
   `scenes.json` 필드로 옮겨 담는다.
 - 타입 전용 렌더 요소(카운트다운, 정답 강조)도 `role`로만 구분한다. 렌더러는 `role`을 보고
   분기하되 그 `role`이 어떤 콘텐츠에서 나왔는지는 모른다.
+- 화면 형식도 이 파일이 든다 — 최상위 `format`(`short` / `long`, 없으면 `short`). 이어 돌리기·
+  재생성·프리뷰가 run 디렉터리만 보고 다시 그리기 때문이다. 형식 → 캔버스·출력 파일명은
+  `video_renderer.CANVASES` 한 자리가 정한다 (#150).
 
 이 경계가 깨지면 두 번째 타입을 추가할 때 공통 파이프라인 전체를 고쳐야 한다. 강제는
 `tests/test_type_boundary.py`가 한다. 상세는 [퀴즈 스펙 1장](types/quiz.md).

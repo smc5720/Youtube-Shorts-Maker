@@ -1492,7 +1492,7 @@ async function render (host) {
   const result = (await state()).render
   record('완료 카드가 선다', done, JSON.stringify(result))
   record('출력 경로가 run 디렉터리 루트를 가리킨다',
-    done && result.result.output_path === path.join(RUN, 'final_short.mp4'),
+    done && result.result.output_path === path.join(RUN, readProject(RUN).render.output),
     done && result.result.output_path)
   record('완료 카드가 그 경로를 그대로 그린다',
     (await evaluate('(() => { const n = document.querySelector(\'[data-testid="render-output"]\');'
@@ -1544,7 +1544,7 @@ async function render (host) {
  * 렌더 도중 앱을 강제 종료한다 (#30).
  *
  * **렌더 스레드는 daemon이라 백엔드가 끝날 때 그냥 사라진다** — 자식 ffmpeg는 남아 사용자가
- * 앱을 닫은 뒤에 `final_short.mp4`를 완성한다. 죽는지 확인하는 것은 이쪽(`run.mjs`)이고
+ * 앱을 닫은 뒤에 최종 mp4를 완성한다. 죽는지 확인하는 것은 이쪽(`run.mjs`)이고
  * 여기서는 렌더가 실제로 돌고 있는 상태를 만들어 pid를 넘긴다.
  */
 async function renderKill ({ evaluate, quote, record, backendInfo, finish }) {
