@@ -1,41 +1,66 @@
 # Youtube-Shorts-Maker
 
-유튜브 쇼츠 제작을 위한 자동 생성 엔진과 세로 영상 편집 앱.
+완성된 퀴즈 문제 파일 하나로 **세로 쇼츠(1080×1920)와 가로 롱폼(1920×1080)** 을 만드는 CLI.
 
-주제·원문 파일·링크 중 하나를 입력하면 콘텐츠 생성 → 검증 → 장면 구성 → 음성(TTS) →
-자막 → 렌더를 거쳐 **1080×1920 세로 영상(MP4)** 초안이 나옵니다. 사용자는 앱에서 그 초안을
-열어 문제·자막·장면 길이·배경을 고친 뒤 최종 영상을 내보냅니다.
+문제·정답·해설·업로드 메타데이터를 YAML 파일에 적어 넣으면, LLM을 부르지 않고 음성(TTS) →
+타임라인 → 자막 → 렌더를 거쳐 MP4가 나옵니다. 파일은 사람이 써도 되고 Claude Code에게 시켜도
+됩니다. 쓰는 사람은 **Claude Code 사용자**를 전제로 합니다(PRD 14.1 "제품 방향").
+
+## 바로 써 보기
+
+문제 파일을 하나 씁니다. 형식은 [퀴즈 스펙 3.4](docs/types/quiz.md), 전체 예시는
+[`examples/quiz.yaml`](examples/quiz.yaml)입니다.
+
+```yaml
+hook: 상식 고수만 다 맞히는 퀴즈
+cta: 몇 개 맞혔는지 댓글로!
+questions:                    # 쇼츠 3~5문제 / 롱폼 10~30문제
+  - question: 태양계에서 가장 큰 행성은?
+    answer: 목성
+    explanation: 지름이 지구의 약 11배다
+  # …
+metadata:                     # 업로드할 때 붙여넣을 값. 전부 필수
+  titles: [상식 퀴즈 3문제, 이거 다 알면 상식왕, 3초 안에 맞혀 보세요]
+  description: 행성, 한글, 물의 끓는점까지 상식 퀴즈 세 문제.
+  tags: [상식, 퀴즈]
+```
+
+그다음 명령 한 줄입니다.
+
+```bash
+shorts-maker --quiz-file examples/quiz.yaml                 # 쇼츠 → final_short.mp4
+shorts-maker --quiz-file 문제30개.yaml --format long        # 롱폼 → final_long.mp4
+shorts-maker --quiz-file 문제11개.yaml --format all         # 롱폼 1편 + 쇼츠 여러 편
+shorts-maker --frames outputs/run-20261203-101500           # 장면별 정지 프레임 PNG로 확인
+```
+
+결과는 `outputs/run-{timestamp}/`에 남습니다. 고칠 것이 있으면 **YAML 파일을 고쳐 다시
+실행합니다** — 새 run 디렉터리가 생기고 이전 결과는 그대로 남습니다. Claude Code에게
+"`examples/quiz.yaml` 형식으로 ○○ 퀴즈 4문제를 써 줘"라고 시켜 파일을 만들고, `--frames`의
+PNG를 읽혀 글자가 넘치지 않는지 확인하게 할 수 있습니다.
 
 ## 파이프라인
 
 ```
-입력(주제 / 원문 파일 / 링크)
-  → 콘텐츠 생성(LLM) → 블라인드 검증 → 장면 구성 → 메타데이터
-  → 음성 합성(TTS) → 실측 길이로 타임라인 확정 → 자막
-  → 렌더 → final_short.mp4        ← 여기서 앱으로 열어 편집·재렌더
+문제 파일(YAML) ─┐
+주제 한 줄 ──────┴→ (주제일 때만) LLM 생성 → 블라인드 검증
+  → 장면 구성 → 메타데이터 → 음성 합성(TTS) → 실측 길이로 타임라인 확정 → 자막
+  → 렌더 → final_short.mp4 / final_long.mp4
 ```
 
-CLI 한 번으로 `final_short.mp4`까지 나오고, 앱은 **이미 만들어진 run 디렉터리를 여는 편집
-도구**입니다 — 앱이 처음부터 생성하지는 않습니다.
-
-## MVP 방향
-
-1차 목표는 YouTube 자동 업로드가 **아니라**, 위 파이프라인으로 영상 초안을 만들고 앱에서
-편집·내보내기하는 것입니다. 업로드 자동화는 YouTube Data API 정책과 OAuth 구성을 별도
-검토하는 것까지가 현재 범위이고, 구현 착수를 전제하지 않습니다.
+LLM은 **로컬 `claude` CLI만** 씁니다(API 키 경로는 없습니다). 문제 파일 입력은 LLM을 부르지
+않으므로 `claude` CLI가 없어도 됩니다. 업로드는 사람이 합니다 — 자동화는 구현하지 않기로
+했습니다(PRD 14.1 "업로드 자동화").
 
 ## 준비물
 
 | 필요한 것 | 왜 |
 | --- | --- |
 | Python 3.11 이상 | 개발 환경은 3.13에서 확인 |
-| **FFmpeg / ffprobe** (PATH) | 음성 길이 실측과 영상 인코딩. 파이썬 래퍼 없이 명령을 직접 부릅니다 |
-| `claude` CLI (로그인 상태) | 기본 콘텐츠 생성·검증 provider. `llm.providers.claude_cli.binary`로 바꿉니다 |
+| **FFmpeg / ffprobe** (PATH) | 음성 길이 실측과 영상 인코딩. 파이썬 래퍼 없이 명령을 직접 부릅니다. **롱폼(문제가 많은 가로)은 7.0 이상** |
 | 네트워크 | 기본 TTS(Edge TTS)가 외부로 나갑니다 |
-| Node.js (앱만) | Electron 43 · Vite 8을 돌릴 수 있는 버전 |
-
-위 표는 **저장소에서 실행할 때** 필요한 것입니다. 앱만 쓴다면 [배포본](#배포본-만들기)으로
-받아 FFmpeg 하나만 있으면 됩니다 — 파이썬도 Node도 `claude` CLI도 필요하지 않습니다.
+| `claude` CLI (로그인 상태) | `--topic` 경로만. `llm.providers.claude_cli.binary`로 바꿉니다 |
+| Node.js | 얼린 편집 앱을 띄울 때만 ([편집 앱](#편집-앱-얼림)) |
 
 ## 설치
 
@@ -47,22 +72,6 @@ pip install -e ".[dev]"
 
 실행만 할 것이라면 `pip install -e .`입니다.
 
-## 5분 사용 흐름
-
-```bash
-# 1. 주제 하나로 초안 만들기
-shorts-maker --topic "세계 지리 상식 퀴즈"
-
-# 2. 나온 run 디렉터리 확인 (outputs/run-20260820-101500/ 형태)
-ls outputs
-
-# 3. 앱으로 열어 편집하고 최종 렌더
-cd app && npm install && npm start
-```
-
-앱에서 `Ctrl+O`로 그 run 디렉터리를 열고, 문제·장면을 고친 뒤 **재생성 → 렌더**를 실행하면
-같은 run 디렉터리의 `final_short.mp4`가 갱신됩니다.
-
 ## CLI
 
 `shorts-maker` 또는 `python -m shorts_maker`로 부릅니다. 실행마다
@@ -72,7 +81,7 @@ cd app && npm install && npm start
 `config.used.yaml`은 기록이지 입력이 아닙니다 — 고쳐도 그 run이 다시 돌지 않습니다. 대신
 그대로 복사해 `--config`로 넘기면 같은 설정으로 새 run을 만들 수 있습니다.
 
-### 입력 여섯 갈래 — 정확히 하나가 필수
+### 입력 네 갈래 — 정확히 하나가 필수
 
 **완성된 문제 파일** — 문제·정답·해설·업로드 제목/설명/태그를 다 쓴 YAML 파일을 넣으면
 **LLM을 부르지 않고** 그대로 영상을 만듭니다. 적은 글자가 그대로 화면·낭독·`metadata.json`이
@@ -110,7 +119,7 @@ shorts-maker --topic "세계 지리 상식 퀴즈"
 
 **이어 돌리기** — 실행이 도중에 실패했다면 그 run 디렉터리를 이어서 돌립니다. 없는 산출물만
 만들고 있는 것은 그대로 쓰므로, 렌더만 실패했다면 LLM 호출도 음성 합성도 다시 하지 않습니다.
-설정은 그 run의 `config.used.yaml`에서 오고, 사람이 앱에서 고친 `project.json`은 손대지
+설정은 그 run의 `config.used.yaml`에서 오고, 이미 있는 `project.json`은 다시 만들지
 않습니다.
 
 ```bash
@@ -121,7 +130,7 @@ shorts-maker --resume outputs/run-20260820-101500 --force render   # 영상이 �
 **모델은 부르지 않습니다.** 그래서 `config.used.yaml`·`scenes.json`·`metadata.json` 중
 하나라도 없는 run(콘텐츠 생성이나 메타데이터 단계에서 멈춘 run)은 이어 돌릴 수 없고, 무엇이
 없는지 알려주며 멈춥니다 — 그때는 새로 실행합니다. 콘텐츠를 **고쳐서** 반영하려는 것이라면
-이어 돌리기가 아니라 앱의 재생성입니다.
+이어 돌리기가 아니라 YAML 파일을 고쳐 새로 실행하는 것입니다.
 
 **정지 프레임** — 만든 run 디렉터리의 장면마다 한가운데 프레임을 PNG로 뽑습니다. 렌더하지
 않고 FFmpeg 프로세스 하나로 장면 전부를 만들며(수 초), 최종 영상과 같은 배경·오버레이로 그립니다.
@@ -179,15 +188,16 @@ shorts-maker --frames outputs/run-20260820-101500/short-01  # --format all은 �
 | `audio/segments.json` | 같은 run 안에서 사람이 교체한 세그먼트를 지키는 재사용 기록 |
 | `voice.mp3` | 세그먼트를 타임라인 위에 배치한 낭독 트랙 |
 | `captions.srt` | 외부 재생기용 자막 트랙 (화면 번인과는 다른 층) |
-| `project.json` | 사람이 앱에서 얹는 편집(`render.scene_overrides` · `review`)이 사는 자리 |
-| `final_short.mp4` | 1080×1920 · h264 · yuv420p · 30fps, 오디오 aac 한 스트림 |
+| `project.json` | 렌더 설정과, 얼린 편집 앱이 얹는 편집(`render.scene_overrides` · `review`)이 사는 자리 |
+| `final_short.mp4` | 쇼츠. 1080×1920 · h264 · yuv420p · 30fps, 오디오 aac 한 스트림 |
+| `final_long.mp4` | 롱폼(`--format long`). 1920×1080, 나머지 규격은 쇼츠와 같음 |
 | `frames/scene-*.png` | 장면별 정지 프레임. **`--frames`를 실행했을 때만** |
 
 `script.txt`·`summary.json`은 **타입에 따라 생기지 않으며, 없는 것이 실패가 아닙니다** — 퀴즈
 타입은 만들지 않습니다.
 
-화면에는 후킹 → 질문 → 카운트다운(숫자와 진행 바) → 정답 확대·색 전환 → 해설 자막 → CTA가
-번인되고, 카운트다운 비프와 정답 효과음이 함께 믹스됩니다.
+화면에는 후킹 → 질문 → 카운트다운(숫자와 진행 바) → 정답 공개(주관식은 정답 확대·색 전환,
+보기 선택형은 정답 보기 강조) → 해설 자막 → CTA가 번인되고, 카운트다운 비프와 정답 효과음이 함께 믹스됩니다.
 
 ## 설정
 
@@ -217,87 +227,30 @@ cp config.example.yaml config.yaml
 | 배경음악 깔기 | `audio.music`(경로) · `audio.music_volume` · `audio.music_duck` |
 | 배경에 zoom/pan 걸기 | `render.motion.kind` · `render.motion.strength` |
 
-**배경음악과 배경 모션은 config에만 있습니다** — 앱에 고르는 칸이 없습니다. 둘 다 기본이
-꺼짐이고, 음악은 기본 제공하지 않으므로 경로를 직접 적어야 하며 그 경로와 라이선스 확인
+**배경음악과 배경 모션은 둘 다 기본이 꺼짐입니다.** 음악은 기본 제공하지 않으므로 경로를 직접 적어야 하며 그 경로와 라이선스 확인
 책임이 `run.log`에 남습니다. 모션은 이미지·영상 배경에만 붙습니다(프리셋·단색 배경은 어느
 값을 줘도 프레임이 같아 필터가 붙지 않습니다).
 
-## 편집 앱
+## 편집 앱 (얼림)
 
-`app/`에 Electron + React 앱이 있습니다. **이미 있는 run 디렉터리를 열어 편집하는 도구**이고,
-저장소에서 띄울 때는 루트에 `.venv`와 파이썬 의존성이 있어야 백엔드가 뜹니다(배포본은 백엔드를
-동봉하므로 필요하지 않습니다 — [배포본 만들기](#배포본-만들기)). FFmpeg는 없어도 앱이 뜨고,
-없다는 사실을 첫 화면에서 말합니다.
+`app/`에 Electron + React 편집 앱이 있지만 **2026-12-03에 얼렸습니다**(PRD 14.1 "편집 앱").
+코드는 남아 있고 테스트·스모크가 깨질 때만 고칩니다 — **새 기능은 넣지 않으며 롱폼 run을
+여는 것도 범위 밖입니다.** 고치는 자리는 YAML 파일이고, 렌더 전 화면 확인은 `--frames`입니다.
+
+띄우는 방법(저장소 루트에 `.venv`가 있어야 백엔드가 뜹니다):
 
 ```bash
 cd app
 npm install
 npm start          # 빌드하고 앱을 띄운다
+npm run dist       # Windows zip 배포본 (pip install -e ".[dist]" 필요, FFmpeg는 동봉하지 않음)
 ```
 
-사용 흐름은 이렇습니다.
-
-1. **열기** — `Ctrl+O`로 `outputs/run-*/`를 고릅니다. 스키마를 어긴 디렉터리는 열리지 않고,
-   그때 이미 열려 있던 프로젝트는 그대로 남습니다.
-2. **장면 화면** — 장면 목록 · 세로형 프리뷰 · 속성 패널 3분할입니다. 장면을 고르면 대표
-   프레임이 뜨고(3~5ms), 값을 고치면 프레임을 다시 만들어 2~3초 기다립니다. 속성 패널에서
-   장면 길이 · 자막 문구 · 텍스트 오버레이 · 자막 스타일 · 배경 · 볼륨을 고칩니다.
-   자막 스타일 · 배경 · 볼륨은 **장면별이 아니라 프로젝트 전역**입니다.
-3. **문제 편집 화면** — 질문·정답·해설·난이도·카운트다운을 고치고, 순서를 바꾸고, 문제를
-   더하거나 지웁니다. 이 화면에는 **프리뷰가 없습니다** — 콘텐츠를 고쳐도 `scenes.json`은
-   그대로라 그림이 바뀌지 않습니다.
-4. **재생성** — 낭독 문구를 고치거나 문제 순서·개수를 바꾸면 앱은 낡았다고 **표시만** 하고,
-   장면·오디오·자막을 다시 만드는 것은 재생성 버튼입니다. 낡음은 두 종류입니다(자막만 /
-   음성까지).
-5. **렌더** — 확인이 필요한 문제(`flagged`·`unverified`)가 있으면 체크박스 하나가 시작을
-   막습니다. 낡음·짧은 장면 길이·저장하지 않은 변경은 같은 카드에 서지만 렌더를 막지
-   않습니다. **렌더는 앱이 들고 있는 프로젝트로 도므로 저장하지 않은 편집도 결과에
-   들어갑니다.** 한 번에 하나만 돌고, 두 번째 요청은 백엔드가 거절합니다.
-6. **저장** — `Ctrl+S`. 사람이 얹은 편집은 전부 `project.json`에 들어가고 `scenes.json`은
-   앱이 쓰지 않습니다. 저장하지 않고 창을 닫으면 확인을 묻습니다.
-
-| 환경 변수 | 쓰임 |
-| --- | --- |
-| `SHORTS_PYTHON` | 백엔드를 띄울 인터프리터. 기본은 저장소의 `.venv` |
-| `SHORTS_APP_LOG` | 앱 로그 파일. 기본은 `userData/app.log` |
-
-**Windows에서 Electron의 stdout은 부모 셸에 붙지 않습니다.** 앱이 빈 화면에서 멈췄다면
-콘솔이 아니라 로그 파일을 봅니다. 배치와 경계는 [`app/README.md`](app/README.md)에 있습니다.
-
-## 배포본 만들기
-
-앱을 **Windows zip 하나**로 묶습니다. 받는 사람은 압축을 풀고 `Shorts Maker.exe`를 실행하면
-되고, **파이썬도 Node도 `claude` CLI도 설치하지 않습니다** — 앱은 이미 만들어진 run
-디렉터리를 여는 편집 도구라 생성 경로를 지나지 않습니다. **남는 전제는 FFmpeg / ffprobe가
-PATH에 있는 것 하나이고**, 없으면 첫 화면이 그 사실을 말합니다(열리기는 합니다).
-
-만드는 쪽에는 빌드 의존성이 하나 더 필요합니다.
-
-```bash
-pip install -e ".[dist]"      # PyInstaller
-cd app && npm install
-npm run dist                  # 렌더러 빌드 → 백엔드 동결 → 패키징
-```
-
-산출물은 이렇습니다.
-
-| 경로 | 내용 |
-| --- | --- |
-| `app/release/Shorts Maker-<버전>-win.zip` | 배포할 파일 (실측 157MB) |
-| `app/release/win-unpacked/` | 압축 전 그대로의 트리 (실측 381MB) |
-| `build/backend-dist/shorts-backend/` | 동결 백엔드만 (실측 27MB). `npm run build:backend`가 여기까지 |
-
-크기의 대부분은 Electron 런타임입니다. **FFmpeg는 동봉하지 않습니다** — 전체 빌드가 462MB로
-앱을 압도하고, 배포되는 빌드마다 GPL/LGPL 조건이 달라 "재배포 조건이 없는 에셋만 담는다"는
-기준(PRD 8장)을 다시 여는 일입니다.
-
-| 환경 변수 | 쓰임 |
-| --- | --- |
-| `SHORTS_PYTHON` | 백엔드를 동결할 인터프리터. 기본은 저장소의 `.venv` (앱을 띄울 때와 같은 규칙) |
-
-배포본은 백엔드를 `resources/backend/shorts-backend.exe`에서 찾고, 없으면 개발 경로(저장소의
-`.venv`)로 내려갑니다. 배포본이 파이썬을 찾아 나선다면 그 파일이 빠진 것이고, 앱 로그의
-`[backend] 실행` 줄이 어느 쪽을 썼는지 말합니다.
+`Ctrl+O`로 쇼츠 run 디렉터리를 열어 장면 길이·자막 문구·오버레이·문제를 고치고 재생성 →
+렌더하면 같은 run의 `final_short.mp4`가 갱신됩니다. 사람이 얹은 편집은 `project.json`에
+들어갑니다. 앱이 빈 화면에서 멈췄다면 `SHORTS_APP_LOG`(기본 `userData/app.log`)를 봅니다 —
+Windows에서 Electron의 stdout은 부모 셸에 붙지 않습니다. 배치·경계·배포본 구조는
+[`app/README.md`](app/README.md)에 있습니다.
 
 ## 테스트
 
@@ -306,32 +259,33 @@ venv의 인터프리터로 돌립니다.
 ```bash
 .venv/Scripts/python.exe -m pytest                          # 전체
 .venv/Scripts/python.exe -m pytest tests/test_e2e_smoke.py  # 전 구간만 (약 30초, 렌더 3회)
-cd app && npm run smoke && npm run typecheck                # 앱
+cd app && npm run smoke && npm run typecheck                # 얼린 앱
 ```
 
-전 구간 스모크(`tests/test_e2e_smoke.py`)는 주제 하나로 `final_short.mp4`까지 지납니다. LLM과
-TTS만 픽스처로 바꾸고 FFmpeg와 `ffprobe`는 진짜를 쓰므로 네트워크 없이 돌고, FFmpeg가 없는
+전 구간 스모크(`tests/test_e2e_smoke.py`)는 주제 한 줄·문제 파일·`--format all`로
+`final_short.mp4`·`final_long.mp4`까지 지납니다. LLM과 TTS만 픽스처로 바꾸고 FFmpeg와 `ffprobe`는 진짜를 쓰므로 네트워크 없이 돌고, FFmpeg가 없는
 환경에서는 그 파일만 건너뜁니다. 앱 스모크의 프리뷰·렌더 시나리오도 FFmpeg를 요구합니다.
 
 ### 로컬 실전 모드
 
 픽스처 모드가 지나지 않는 것 — **모델이 낸 문제의 품질, 실제 음성, 화면에 그려진 결과** — 은
-사람이 봅니다. 실제 provider로 한 번 돌립니다(`claude` CLI 로그인 + 네트워크 필요).
+사람이 봅니다. 실제 provider로 한 번 돌립니다(네트워크 필요, `--topic`은 `claude` CLI 로그인도).
 
 ```bash
+shorts-maker --quiz-file examples/quiz.yaml --verbose
 shorts-maker --topic "세계 지리 상식" --verbose
 ```
 
 | 대상 | 확인할 것 |
 | --- | --- |
-| 산출물 | 위 산출물 표의 파일이 모두 있는가. `script.txt`·`summary.json`은 이 경로에서 **생기지 않아야** 합니다 |
+| 산출물 | 위 산출물 표의 파일이 모두 있는가(`frames/`·`final_long.mp4` 제외). `script.txt`·`summary.json`은 이 경로에서 **생기지 않아야** 합니다 |
 | 규격 | `ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,pix_fmt -of default=nw=1 outputs/run-*/final_short.mp4` → 1080×1920 / `h264` / `yuv420p` / `30/1`, 오디오는 `aac` 한 스트림 |
 | 화면 | 후킹 → 질문(`Q1/N`) → 카운트다운 숫자와 진행 바 → 정답 확대·색 전환 → 해설 자막 → CTA 두 줄이 순서대로 나오는가. 글자가 안전 영역을 벗어나거나 줄바꿈이 어색하지 않은가 |
 | 소리 | 낭독이 후킹·질문·정답·CTA 장면 시작과 맞는가, 카운트다운 비프가 초마다 들리는가, 정답 효과음이 정답 장면 앞머리에 오는가, 음량이 튀지 않는가 |
 | 자막 | `captions.srt`를 재생기에 얹었을 때 타임코드가 화면과 맞는가 |
-| 검수 | 콘솔의 `검수 필요` 경고와 `quiz.json`의 `verify.status`·`source`. **flagged가 있어도 영상은 나오고 종료 코드는 0입니다** — 멈추려면 `--fail-on-flagged`(종료 코드 4)를 붙입니다 |
+| 검수 | (`--topic`만) 콘솔의 `검수 필요` 경고와 `quiz.json`의 `verify.status`·`source`. 문제 파일은 `authored`로 검수 대상이 아닙니다. **flagged가 있어도 영상은 나오고 종료 코드는 0입니다** — 멈추려면 `--fail-on-flagged`(종료 코드 4)를 붙입니다 |
 
-내용이 마음에 들지 않으면 같은 명령을 다시 실행합니다. 새 run 디렉터리가 생기고 이전
+내용이 마음에 들지 않으면 파일을 고쳐(또는 같은 주제로) 다시 실행합니다. 새 run 디렉터리가 생기고 이전
 결과는 그대로 남습니다.
 
 ## 문제가 생겼을 때
@@ -341,17 +295,18 @@ shorts-maker --topic "세계 지리 상식" --verbose
 | 실행이 시작도 못 하고 멈춘다 (종료 코드 3) | 설정 오류입니다. 콘솔이 문제 키를 모아서 보여줍니다 |
 | `ffmpeg`/`ffprobe`를 찾을 수 없다고 한다 | FFmpeg가 PATH에 있는지 확인합니다 |
 | 렌더만 실패했다 | `--resume`으로 이어 돌립니다. LLM·TTS를 다시 부르지 않습니다 |
-| 앱이 빈 화면에서 멈췄다 | `SHORTS_APP_LOG`(기본 `userData/app.log`)를 봅니다 |
-| 앱에서 고쳤는데 영상이 그대로다 | 재생성을 실행했는지, 그다음 렌더를 돌렸는지 봅니다 |
+| 문제 파일이 거부된다 (종료 코드 3) | 콘솔이 "문제 2 answer: …"처럼 위치를 말합니다. 글자 수·줄 수 상한은 퀴즈 스펙 3.4 |
+| 롱폼 렌더가 `-/filter_complex`에서 실패한다 | FFmpeg가 7.0 미만입니다. 문제가 많은 가로 그래프는 파일로 넘깁니다 |
 | 무엇이 왜 없는지 모르겠다 | 그 run의 `run.log`가 답합니다 |
 
 ## 문서
 
 - [PRD](docs/PRD.md) — 기획과 확정 결정 (14장이 결정 목록)
 - [기여 가이드](CONTRIBUTING.md) — 이슈 기반 작업 방식, 라벨 체계, 이슈 리파인먼트 절차
-- [퀴즈 타입 스펙](docs/types/quiz.md) — 상식/지식 퀴즈 쇼츠 (LLM 자동 생성, 주관식 정답 공개형)
+- [퀴즈 타입 스펙](docs/types/quiz.md) — 상식/지식 퀴즈 (문제 파일 형식 3.4, 주관식·보기 선택형)
 - [D1 영상 디자인 스펙](docs/design/d1-video-design-spec.md) — 화면 좌표·크기·색·타이밍
-- [D2 앱 UI 스펙](docs/design/d2-app-design-spec.md) — 토큰·레이아웃·상태 표기
+- [영상 디자인 v2 브리프](docs/design/v2/video-brief.md) — 다음 디자인의 요구사항 (시안·스펙이 아니다)
+- [D2 앱 UI 스펙](docs/design/d2-app-design-spec.md) — 얼린 앱의 토큰·레이아웃·상태 표기
 - [`app/README.md`](app/README.md) — 앱의 배치와 경계
 - `docs/spikes/` — 결정의 근거가 된 실측 기록
 
