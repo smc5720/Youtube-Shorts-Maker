@@ -50,8 +50,8 @@ SCRIPT_ARTIFACT = "script.txt"
 SUMMARY_ARTIFACT = "summary.json"
 """타입이 생성 여부를 결정하는 선택적 산출물 (PRD 6.2 표).
 
-`source.json`은 여기 없다 — 입력 경로(`--url` / `--text-file`)가 결정하므로 타입의 성질이
-아니다. 공통 산출물(`scenes.json` 등)도 없다 — 타입과 무관하게 항상 생성된다.
+`source.json`은 여기 없다 — 입력 경로가 결정하던 산출물이고 그 경로는 #129에서 지웠다.
+공통 산출물(`scenes.json` 등)도 없다 — 타입과 무관하게 항상 생성된다.
 """
 
 

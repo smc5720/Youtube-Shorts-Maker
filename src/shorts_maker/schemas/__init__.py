@@ -1,7 +1,7 @@
-"""산출물 JSON 스키마 — `quiz.json` / `scenes.json` / `project.json` / `metadata.json` /
-`source.json`의 단일 진실 공급원.
+"""산출물 JSON 스키마 — `quiz.json` / `scenes.json` / `project.json` / `metadata.json`의
+단일 진실 공급원.
 
-다섯 파일은 생성 모듈과 렌더러, 편집 앱이 공유하는 계약이다. 필드명과 열거값은 문서가 아니라
+네 파일은 생성 모듈과 렌더러, 편집 앱이 공유하는 계약이다. 필드명과 열거값은 문서가 아니라
 **이 패키지가 확정한다** — 문서(퀴즈 스펙 3장, PRD 7.1, 7.5.2, 7.8, 7.10)는 여기 정의된
 이름을 설명한다.
 
@@ -48,12 +48,6 @@ from .scenes import (
     validate_scenes,
     validate_scenes_final,
 )
-from .source import (
-    SOURCE_KINDS,
-    SOURCE_SCHEMA,
-    load_source,
-    validate_source,
-)
 
 __all__ = [
     "AUDIO_FIELDS",
@@ -65,8 +59,6 @@ __all__ = [
     "ROLES",
     "SCENES_FINAL_SCHEMA",
     "SCENES_SCHEMA",
-    "SOURCE_KINDS",
-    "SOURCE_SCHEMA",
     "TITLE_COUNT",
     "VERIFY_STATUSES",
     "Schema",
@@ -75,12 +67,10 @@ __all__ = [
     "load_project",
     "load_quiz",
     "load_scenes",
-    "load_source",
     "segment_path",
     "validate_metadata",
     "validate_project",
     "validate_quiz",
     "validate_scenes",
     "validate_scenes_final",
-    "validate_source",
 ]

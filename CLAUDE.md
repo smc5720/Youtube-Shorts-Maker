@@ -50,14 +50,16 @@ YouTube Shorts Maker — 세로형 쇼츠 자동 생성 엔진 + 편집 앱.
   깨질 때만 고친다 — **새 기능(롱폼 열기 포함)을 앱에 넣지 말 것.** 고치는 자리는 YAML 파일이고, 렌더
   전 화면 확인은 CLI 정지 프레임(#163)으로 옮긴다. 앱 때문에 있는 장치(`scene_overrides`,
   `PREVIEW_BLIND_SECTIONS` 등)도 앱과 함께 그대로 둔다 — 덜어내기 이슈(#127·#128)는 닫았다.
-- **`--text-file`은 `--quiz-file`이 아니다.** 이름이 비슷하지만 원문(참고 글)을 받아 LLM이 문제를
-  만드는 경로다(#94).
+- **원문 파일·링크 입력(`--text-file`·`--url`)은 지웠다** (#129, PRD 14.1 "원문·링크 입력").
+  `source.py`·`source.json`·`source` extra(trafilatura)도 함께 없다. **`metadata.json`의 `source`
+  칸은 남겼다** — 늘 `null`이지만 지우면 그 경로로 만든 옛 run이 스키마 위반으로 열리지 않는다.
+  #32(요약·대본)는 `not planned`로 닫았다. 다시 여는 조건은 본문을 실제로 읽는 생성기다.
 
 아래는 방향 전환 이전까지의 기록이다.
 
 **Phase 0~4 완료.** CLI 한 번에 `config.used.yaml` · `quiz.json` · `scenes.json` ·
 `metadata.json` · `audio/seg-*.mp3` · `voice.mp3` · `captions.srt` · `project.json` ·
-`final_short.mp4`가 나오고(`--text-file`·`--url` 경로는 `source.json`도), 앱은 열기·저장·장면
+`final_short.mp4`가 나오고, 앱은 열기·저장·장면
 목록·프리뷰·문제 편집·속성 편집·최종 렌더·재생성까지 한다. **지금은 Phase 5다** — 범용 입력
 경로(#94·#95)가 붙어 세 갈래가 모두 살고, 링크 입력의 출처가 `metadata.json`에 남고(#100),
 `--resume`으로 실패한 run을 이어 돌린다(#36). 이미지·영상 배경에 zoom/pan이 걸리고(#34, 기본은
@@ -65,9 +67,7 @@ YouTube Shorts Maker — 세로형 쇼츠 자동 생성 엔진 + 편집 앱.
 **앱에 고르는 칸이 없어 경로는 config 하나다**). 배포본이 `npm run dist` 하나로 나온다(#106,
 Windows zip — **FFmpeg는 여전히 동봉하지 않는다**). Phase 5에서 남은 것은 #32와 #37이다.
 
-- **#32(`blocked`)는 선행이 없어 막혀 있다** — 요약·대본을 읽는 쪽이 없다. 원문을 소비하는
-  쇼츠 타입 이슈가 먼저 생겨야 하고(저장소에 없다) `summary.json`·`script.txt`의 모양은 그쪽이
-  정한다. 소비자 없이 두 모듈을 먼저 만드는 것은 PRD 12가 피한 배치다.
+- **#32는 닫혔다**(`not planned`, 2026-12-03) — 본문을 받는 입력 경로를 #129에서 지웠다.
 - **#37(`ready`)은 #147 밖이다.** 업로드 자동화 검토는 PRD 12의 마지막
   항목이고 3장이 MVP 비목표로 둔 것이라, **스파이크 결론이 곧 구현 착수를 뜻하지 않는다** —
   #33처럼 "하지 않는다 + 다시 여는 조건"으로 끝나는 것도 정상 종료다. 산출물은
@@ -150,17 +150,8 @@ Windows zip — **FFmpeg는 여전히 동봉하지 않는다**). Phase 5에서 �
 - **`--json-schema`로 넘기는 JSON Schema는 산출물 스키마에서 파생한다**
   (`Rule.to_json_schema()` / `Object.without()`). 프롬프트 쪽에 필드 이름을 손으로 적으면
   계약이 두 곳에 생긴다. 검증은 여전히 `Rule.check`가 한다 — 파생 결과로 검증하지 말 것. (#9)
-- **산출물은 타입·입력 경로에 따라 다르다.** `script.txt`·`summary.json`·`source.json`은
-  퀴즈 + `--topic` 경로에서 생성되지 않고, 없는 것이 실패가 아니다. (PRD 6.2)
-- **본문 추출기 import는 함수 안에 있어야 한다** (`source.load_extractor`). trafilatura는
-  `source` extra라 없을 수 있고, 있어도 `import`가 810ms다 — 모듈 최상단으로 옮기면 없는
-  환경에서 `--topic`이 죽고 있는 환경에서는 모든 실행이 그 시간을 낸다. **`dev` extra에도
-  들어 있는 이유는 추출 품질이 테스트 대상이기 때문이다** — 대역으로 바꾸면 동어반복이 된다.
-- **링크 거부는 세 신호뿐이다** — HTTP 상태 · `Content-Type` · 본문 길이. "유료인가 로그인
-  벽인가"를 판별하는 코드를 더하면 정상 기사를 함께 버린다(로그인 안내문 800자 > 정상 단신
-  735자, 스파이크 #31 3장). 임계값의 목적은 안내문 걸러내기가 아니라 **빈 본문 걸러내기**다.
-- **`source.json`의 `url`은 사용자가 친 주소가 아니라 리다이렉트가 도착한 곳이다.** 단축
-  링크를 넣고 값이 다르다고 버그로 고치면 그 칸이 출처를 가리키지 않게 된다. (#95)
+- **산출물은 타입에 따라 다르다.** `script.txt`·`summary.json`은 퀴즈 타입에서 생성되지 않고,
+  없는 것이 실패가 아니다. (PRD 6.2)
 - **최종 mp4는 임시 파일에 렌더하고 바꿔 끼운다** (`video_renderer.render` → `build_command`의
   `destination`). **이어 돌리기(#36)의 판단이 이것에 의존한다** — 잘린 mp4가 남으면 "산출물이
   있으니 건너뛴다"가 그 파일을 최종 결과로 넘긴다. 함정은 테스트 대역이다: **목적지 파일을
@@ -327,9 +318,6 @@ Lines**다(HTTP 서버가 아니다). 결정문은 PRD 14.1, 실측은 `docs/spi
   동적 import되는 타입 패키지는 hidden import가 필요한데 **그 목록을 손으로 적지 않는다** —
   스펙이 `shorts_types.BUILTIN_TYPES`에서 읽는다(`packaging/shorts-backend.spec`). 누락은
   동결본이 그 타입을 **읽기 전용으로** 여는 형태로 드러난다. (#106)
-- **`trafilatura`를 `excludes`에 두지 않으면 동결본에 들어온다.** `source.load_extractor`의
-  import가 함수 안에 있어도 PyInstaller는 바이트코드를 훑어 찾아낸다 — 함수 안에 둔 이유가
-  기동 시간이었으므로 동결 크기는 별개로 막아야 한다(약 55MB). (#106)
 - **백엔드는 콘솔 서브시스템으로 동결하고 창은 `spawn`의 `windowsHide`가 숨긴다.**
   `console=False`로 만들면 `api._use_utf8`의 `sys.stdout.reconfigure`가 `None`에서 터질 수
   있다 — 창을 없애는 자리가 빌드가 아니라 띄우는 쪽인 것이 그래서다. (#106)
