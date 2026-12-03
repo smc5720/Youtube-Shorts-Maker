@@ -11,22 +11,15 @@ import io
 import json
 import re
 import sys
-import urllib.error
-from email.message import Message
 from pathlib import Path
 
 import pytest
 
 from conftest import (
-    ARTICLE_HEADLINE,
-    ARTICLE_URL,
     STUB_SEGMENT_SEC,
     StubFFmpeg,
-    StubHTTP,
     StubLLM,
     StubTTS,
-    article_page,
-    needs_extractor,
 )
 
 from shorts_maker.captions import CAPTIONS_NAME, timecode
@@ -43,11 +36,9 @@ from shorts_maker.schemas import (
     METADATA_SCHEMA,
     PROJECT_SCHEMA,
     SCENES_SCHEMA,
-    SOURCE_SCHEMA,
     load_metadata,
     load_project,
     load_scenes,
-    load_source,
 )
 from shorts_maker.shorts_types import DEFAULT_TYPE, available_types, get_type
 from shorts_maker.tts import TTSError
@@ -133,8 +124,7 @@ def test_help_lists_arguments_and_defaults(capsys: pytest.CaptureFixture[str]) -
     help_text = capsys.readouterr().out
     for flag in (
         "--topic",
-        "--text-file",
-        "--url",
+        "--quiz-file",
         "--resume",
         "--type",
         "--out",
@@ -152,16 +142,16 @@ def test_help_lists_arguments_and_defaults(capsys: pytest.CaptureFixture[str]) -
     assert "default: None" not in help_text
 
 
-def test_missing_input_exits_with_code_two_naming_the_three_paths(
+def test_missing_input_exits_with_code_two_naming_the_input_paths(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """입력 세 갈래 중 정확히 하나가 필수다 (#94). 인자 오류는 argparse의 코드 2다."""
+    """입력 갈래 중 정확히 하나가 필수다 (#94). 인자 오류는 argparse의 코드 2다."""
     with pytest.raises(SystemExit) as exit_info:
         main([])
 
     assert exit_info.value.code == 2
     stderr = capsys.readouterr().err
-    for flag in ("--topic", "--text-file", "--url"):
+    for flag in ("--topic", "--quiz-file", "--resume"):
         assert flag in stderr
 
 
@@ -295,103 +285,31 @@ def test_failed_run_still_records_the_config(tmp_path: Path, stub_llm: StubLLM) 
     assert load_run_config(run_dir).data == defaults()
 
 
-# --- 원문 파일 입력과 입력 기록 (#94) ---------------------------------------
-
-ARTICLE_TITLE = "폭염 속 전력 수요 사상 최고"
-ARTICLE_BODY = "20일 전력거래소는 최대 전력 수요가 사상 최고치를 기록했다고 밝혔다."
-ARTICLE = f"{ARTICLE_TITLE}\n\n{ARTICLE_BODY}\n"
-
-SHORTENED_URL = "https://ex.am/aB3d"
-"""사용자가 치는 단축 링크. 도착하는 곳은 `ARTICLE_URL`이고, 출처는 도착한 쪽이다 (#95)."""
-
-
-def write_article(directory: Path, text: str = ARTICLE) -> Path:
-    path = directory / "기사.txt"
-    path.write_text(text, encoding="utf-8")
-    return path
-
-
-def test_text_file_run_writes_the_source_record(tmp_path: Path) -> None:
-    """입력 종류·파일 경로·글자 수·제목·수집 시각이 남는다 (PRD 7.1)."""
-    article = write_article(tmp_path)
-    output_root = tmp_path / "out"
-
-    exit_code = main(["--text-file", str(article), "--out", str(output_root)])
-
-    assert exit_code == 0
-    record = load_source(run_dirs(output_root)[0] / SOURCE_SCHEMA.name)
-    assert record["kind"] == "text_file"
-    assert record["path"] == article.as_posix()
-    assert record["title"] == ARTICLE_TITLE
-    assert record["char_count"] == len(ARTICLE)
-    assert record["collected_at"]
+# --- 입력 갈래 (#94, #129) --------------------------------------------------
 
 
 def test_a_topic_run_writes_no_source_record(tmp_path: Path) -> None:
-    """`--topic` 경로에는 출처가 없다. 없는 것이 실패가 아니다 (PRD 6.2 표)."""
+    """원문 입력 경로를 지웠으므로(#129) `source.json`을 만드는 갈래가 없다."""
     main(["--topic", "주제", "--out", str(tmp_path)])
 
-    assert not (run_dirs(tmp_path)[0] / SOURCE_SCHEMA.name).exists()
+    assert not (run_dirs(tmp_path)[0] / "source.json").exists()
 
 
-def test_the_source_record_comes_after_the_config_record(tmp_path: Path) -> None:
-    """자리는 `config.used.yaml` 다음, 콘텐츠 생성보다 앞이다 (#94)."""
-    output_root = tmp_path / "out"
-
-    main(["--text-file", str(write_article(tmp_path)), "--out", str(output_root)])
-
-    log_text = (run_dirs(output_root)[0] / LOG_FILENAME).read_text(encoding="utf-8")
-    order = [
-        log_text.index(f"{name} 생성 완료")
-        for name in (
-            RUN_CONFIG_FILENAME,
-            SOURCE_SCHEMA.name,
-            get_type(DEFAULT_TYPE).content_artifact,
-        )
-    ]
-    assert order == sorted(order)
-
-
-def test_a_failed_run_still_keeps_the_source_record(
-    tmp_path: Path, stub_llm: StubLLM
+@pytest.mark.parametrize(
+    "removed", [["--text-file", "기사.txt"], ["--url", "https://example.com"]]
+)
+def test_the_removed_source_inputs_are_unknown_arguments(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], removed: list[str]
 ) -> None:
-    """어느 단계에서 멈춰도 "무엇을 입력으로 받았는지"가 남아야 한다 (#92와 같은 이유)."""
-    stub_llm.reply(*[LLMError("실패")] * 3)
+    """원문 파일·링크 입력은 지웠다 (#129). 조용히 `--topic`처럼 받지 않고 인자 오류다."""
     output_root = tmp_path / "out"
 
-    exit_code = main(["--text-file", str(write_article(tmp_path)), "--out", str(output_root)])
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--topic", "주제", *removed, "--out", str(output_root)])
 
-    assert exit_code == EXIT_RUNTIME_ERROR
-    run_dir = run_dirs(output_root)[0]
-    assert not (run_dir / get_type(DEFAULT_TYPE).content_artifact).exists()
-    assert load_source(run_dir / SOURCE_SCHEMA.name)["title"] == ARTICLE_TITLE
-
-
-def test_the_generator_gets_the_title_and_not_the_body(
-    tmp_path: Path, stub_llm: StubLLM
-) -> None:
-    """`ContentGenerator` 계약은 그대로다 — `topic` 자리에 제목이 간다 (PRD 14.1).
-
-    본문을 소비하는 것은 요약·대본(#32)이고 그 경로를 쓰는 타입이 아직 없다.
-    """
-    main(["--text-file", str(write_article(tmp_path)), "--out", str(tmp_path / "out")])
-
-    prompt = stub_llm.calls[0]["prompt"]
-    assert ARTICLE_TITLE in prompt
-    assert ARTICLE_BODY not in prompt
-
-
-def test_the_run_log_says_the_body_did_not_reach_the_generator(tmp_path: Path) -> None:
-    """조용히 버리면 "기사를 줬는데 왜 이 문제가 나왔지"의 답이 없다 (#94)."""
-    output_root = tmp_path / "out"
-
-    main(["--text-file", str(write_article(tmp_path)), "--out", str(output_root)])
-
-    log_text = (run_dirs(output_root)[0] / LOG_FILENAME).read_text(encoding="utf-8")
-
-    assert f"{SOURCE_SCHEMA.name} 생성 완료" in log_text
-    assert "원문을 콘텐츠 생성에 쓰지 않는다" in log_text
-    assert f"{len(ARTICLE)}자" in log_text
+    assert exit_info.value.code == 2
+    assert removed[0] in capsys.readouterr().err
+    assert not output_root.exists()
 
 
 def test_two_inputs_together_exit_with_code_two(
@@ -405,117 +323,16 @@ def test_two_inputs_together_exit_with_code_two(
             [
                 "--topic",
                 "주제",
-                "--text-file",
-                str(write_article(tmp_path)),
+                "--quiz-file",
+                str(tmp_path / "quiz.yaml"),
                 "--out",
                 str(output_root),
             ]
         )
 
     assert exit_info.value.code == 2
-    assert "--text-file" in capsys.readouterr().err
+    assert "--quiz-file" in capsys.readouterr().err
     assert not output_root.exists()
-
-
-@pytest.mark.parametrize(
-    ("body", "expected"),
-    [
-        ("", "비어 있다"),
-        ("   \n\n", "비어 있다"),
-        ("가" * 100, "source.max_chars"),
-    ],
-    ids=("empty", "whitespace", "over-limit"),
-)
-def test_a_rejected_text_file_stops_before_the_run_dir(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], stub_llm: StubLLM,
-    body: str, expected: str,
-) -> None:
-    """설정 오류와 같은 종료 코드다. 빈 run 디렉터리를 남기지 않는다."""
-    config_path = tmp_path / "config.yaml"
-    config_path.write_text("source:\n  max_chars: 20\n", encoding="utf-8")
-    output_root = tmp_path / "out"
-
-    exit_code = main(
-        [
-            "--text-file",
-            str(write_article(tmp_path, body)),
-            "--out",
-            str(output_root),
-            "--config",
-            str(config_path),
-        ]
-    )
-
-    assert exit_code == EXIT_CONFIG_ERROR
-    assert expected in capsys.readouterr().err
-    assert not output_root.exists()
-    assert stub_llm.call_count == 0
-
-
-def test_a_missing_text_file_stops_before_the_run_dir(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    output_root = tmp_path / "out"
-
-    exit_code = main(
-        ["--text-file", str(tmp_path / "없다.txt"), "--out", str(output_root)]
-    )
-
-    assert exit_code == EXIT_CONFIG_ERROR
-    assert "찾을 수 없다" in capsys.readouterr().err
-    assert not output_root.exists()
-
-
-@needs_extractor
-def test_url_run_writes_the_source_record(tmp_path: Path, stub_http: StubHTTP) -> None:
-    """제목·본문·URL·접근 시각이 남는다 (#95, PRD 7.1). 위치 필드는 `url` 쪽이다."""
-    stub_http.body = article_page()
-    output_root = tmp_path / "out"
-
-    exit_code = main(["--url", ARTICLE_URL, "--out", str(output_root)])
-
-    assert exit_code == 0
-    record = load_source(run_dirs(output_root)[0] / SOURCE_SCHEMA.name)
-    assert record["kind"] == "url"
-    assert record["url"] == ARTICLE_URL
-    assert record["path"] is None
-    assert record["title"] == ARTICLE_HEADLINE
-    assert record["collected_at"]
-
-
-@needs_extractor
-def test_the_url_run_puts_the_page_on_the_console(
-    tmp_path: Path, stub_http: StubHTTP
-) -> None:
-    """추출 글자 수와 제목을 사람이 본다 — 통과한 페이지를 가르는 것은 사람이다 (#95)."""
-    stub_http.body = article_page()
-    output_root = tmp_path / "out"
-
-    main(["--url", ARTICLE_URL, "--out", str(output_root)])
-
-    log_text = (run_dirs(output_root)[0] / LOG_FILENAME).read_text(encoding="utf-8")
-    record = load_source(run_dirs(output_root)[0] / SOURCE_SCHEMA.name)
-    assert ARTICLE_URL in log_text
-    assert ARTICLE_HEADLINE in log_text
-    assert f"{record['char_count']}자" in log_text
-
-
-def test_a_rejected_url_stops_before_the_run_dir(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], stub_http: StubHTTP,
-    stub_llm: StubLLM,
-) -> None:
-    """거부는 설정 오류와 같은 종료 코드다. 빈 run 디렉터리도 LLM 호출도 남기지 않는다."""
-    stub_http.error = urllib.error.HTTPError(ARTICLE_URL, 403, "Forbidden", Message(), None)
-    output_root = tmp_path / "out"
-
-    exit_code = main(["--url", ARTICLE_URL, "--out", str(output_root)])
-
-    assert exit_code == EXIT_CONFIG_ERROR
-    stderr = capsys.readouterr().err
-    assert "403" in stderr
-    assert "--text-file" in stderr  # 대안을 안내한다
-    assert not output_root.exists()
-    assert stub_llm.call_count == 0
 
 
 def test_unreadable_output_root_exits_nonzero(
@@ -650,7 +467,8 @@ def test_the_scene_template_leaves_the_narrated_durations_to_the_measurement(
 
     for scene in scenes_artifact(run_dirs(tmp_path)[0])["scenes"]:
         if scene.get("narrate"):
-            assert scene["target_duration"] == 3.0
+            # 목표치는 역할마다 다르다 — 후킹 2.5, CTA 3.0, 질문·정답 3.0 (#134).
+            assert scene["target_duration"] == (2.5 if scene["role"] == "hook" else 3.0)
             assert scene["duration"] != scene["target_duration"]
 
 
@@ -675,37 +493,6 @@ def test_run_writes_the_metadata(tmp_path: Path) -> None:
     assert metadata["type"] == DEFAULT_TYPE
     # `--topic` 경로에는 출처가 없다. 없는 것이 실패가 아니다 (PRD 6.2 표).
     assert metadata["source"] is None
-
-
-@needs_extractor
-def test_the_url_run_records_the_arrival_url_as_the_source(
-    tmp_path: Path, stub_http: StubHTTP
-) -> None:
-    """링크 입력은 `metadata.json`의 `source`를 채운다 — 값은 `source.json`의 `url`과
-    같으므로 **사용자가 친 주소가 아니라 리다이렉트가 도착한 곳**이다 (#100, #95)."""
-    stub_http.body = article_page()
-    stub_http.final_url = ARTICLE_URL
-    output_root = tmp_path / "out"
-
-    exit_code = main(["--url", SHORTENED_URL, "--out", str(output_root)])
-
-    assert exit_code == 0
-    run_dir = run_dirs(output_root)[0]
-    metadata = load_metadata(run_dir / METADATA_SCHEMA.name)
-    assert metadata["source"] == load_source(run_dir / SOURCE_SCHEMA.name)["url"]
-    assert metadata["source"] == ARTICLE_URL != SHORTENED_URL
-
-
-def test_the_text_file_run_leaves_the_metadata_source_null(tmp_path: Path) -> None:
-    """로컬 파일 경로는 업로드 설명에 붙일 출처가 아니다 (PRD 14.1). 그 칸을 채우는 것은
-    링크 입력이고, `source.json`에는 경로가 남아 있다 (#100)."""
-    output_root = tmp_path / "out"
-
-    main(["--text-file", str(write_article(tmp_path)), "--out", str(output_root)])
-
-    run_dir = run_dirs(output_root)[0]
-    assert load_metadata(run_dir / METADATA_SCHEMA.name)["source"] is None
-    assert load_source(run_dir / SOURCE_SCHEMA.name)["path"]
 
 
 def test_run_log_records_the_metadata_artifact(tmp_path: Path) -> None:
@@ -891,7 +678,7 @@ def test_flagged_content_still_produces_the_segments(
     fixed_run(stub_llm, given="아마존강")
 
     assert main(["--topic", "주제", "--out", str(tmp_path)]) == 0
-    assert stub_tts.call_count == 2  # 낭독 장면 2개(문제 하나짜리 응답 세트)
+    assert stub_tts.call_count == 4  # 후킹 + 질문·정답 + CTA (문제 하나짜리 응답 세트)
 
 
 def test_fail_on_flagged_still_leaves_this_runs_artifacts(
@@ -930,7 +717,7 @@ def test_run_writes_one_segment_per_narrated_scene(tmp_path: Path) -> None:
     scenes = scenes_artifact(run_dir)["scenes"]
     narrated = [index for index, scene in enumerate(scenes) if scene.get("narrate")]
 
-    assert len(narrated) == 8  # 기본 4문제 → 질문·정답 각 4개
+    assert len(narrated) == 10  # 기본 4문제 → 후킹 + 질문·정답 각 4개 + CTA (#134)
     assert segment_files(run_dir) == [f"seg-{index:03d}.mp3" for index in narrated]
     for index in narrated:
         assert scenes[index]["audio"] == f"audio/seg-{index:03d}.mp3"
@@ -951,8 +738,8 @@ def test_run_log_records_the_segment_count_and_total_narration(tmp_path: Path) -
 
     log_text = (run_dirs(tmp_path)[0] / LOG_FILENAME).read_text(encoding="utf-8")
 
-    assert "세그먼트 8개 생성 완료" in log_text  # 기본 4문제 → 질문·정답 각 4개
-    assert f"총 낭독 {8 * STUB_SEGMENT_SEC:.2f}초" in log_text
+    assert "세그먼트 10개 생성 완료" in log_text  # 기본 4문제 → 후킹 + 질문·정답 각 4개 + CTA
+    assert f"총 낭독 {10 * STUB_SEGMENT_SEC:.2f}초" in log_text
 
 
 def test_synthesis_failure_exits_nonzero_and_names_the_stage_in_the_log(
@@ -1117,8 +904,8 @@ def test_the_captions_match_the_finalized_timeline(tmp_path: Path) -> None:
 
     spans = re.findall(r"(\S+) --> (\S+)", captions_artifact(run_dir))
     # 낭독 장면의 큐는 오프셋에서 열고, 마지막 큐는 확정 총 길이에서 닫힌다 (cta가 마지막
-    # 장면이고 문구가 있다).
-    assert [start for start, _ in spans[1:]][: len(starts)] == [
+    # 장면이고 문구가 있다). 후킹도 낭독 장면이라 첫 큐부터 오프셋이다 (#134).
+    assert [start for start, _ in spans][: len(starts)] == [
         timecode(offset) for offset in starts
     ]
     assert spans[-1][1] == timecode(total)

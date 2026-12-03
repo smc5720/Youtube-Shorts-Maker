@@ -45,8 +45,7 @@ python -m venv .venv
 pip install -e ".[dev]"
 ```
 
-`[dev]`에는 링크 입력용 추출기(`trafilatura`)가 함께 들어 있습니다. 실행만 할 것이라면
-`pip install -e .`(기본) 또는 `pip install -e ".[source]"`(링크 입력 포함)입니다.
+실행만 할 것이라면 `pip install -e .`입니다.
 
 ## 5분 사용 흐름
 
@@ -109,32 +108,6 @@ shorts-maker --quiz-file 문제11개.yaml --format all    # 롱폼 1편 + 쇼츠
 shorts-maker --topic "세계 지리 상식 퀴즈"
 ```
 
-**원문 파일** — 첫 비어 있지 않은 줄이 제목이 되고, 받은 원문 전체는 그 run의
-`source.json`에 남습니다.
-
-```bash
-shorts-maker --text-file 기사.txt
-```
-
-**링크** — 이 경로에는 **추출기가 따로 필요합니다**. 패키지 12개에 약 55MB라 기본 설치에
-넣지 않았고, 없는 상태로 `--url`을 주면 run 디렉터리를 만들기 전에 설치 방법을 안내하며
-멈춥니다.
-
-```bash
-pip install -e ".[source]"    # 위에서 [dev]로 설치했다면 이미 들어 있습니다
-shorts-maker --url "https://news.example.com/article/1"
-```
-
-받아들이는 것은 **로그인 없이 열리는 정적 HTML 페이지**입니다. 유료·로그인·JS 렌더링
-페이지는 지원하지 않고, 그때는 HTTP 상태·`Content-Type`·추출된 본문 길이 셋 중 하나에 걸려
-거부되며 `--text-file`을 안내합니다. 통과한 페이지는 제목과 글자 수가 콘솔에 나오고 본문
-전체가 `source.json`에, 도착한 주소가 `metadata.json`의 `source`에 남습니다 — 본문이
-본문인지 보는 것은 사람입니다.
-
-> **`--text-file`·`--url`은 지금 원문을 기록만 합니다.** 콘텐츠 생성기에 가는 것은 제목이고
-> 본문은 `source.json`에만 남습니다 — 본문을 소비하는 요약·대본 단계가 아직 없어서이며,
-> 그 사실이 `run.log`에 남습니다.
-
 **이어 돌리기** — 실행이 도중에 실패했다면 그 run 디렉터리를 이어서 돌립니다. 없는 산출물만
 만들고 있는 것은 그대로 쓰므로, 렌더만 실패했다면 LLM 호출도 음성 합성도 다시 하지 않습니다.
 설정은 그 run의 `config.used.yaml`에서 오고, 사람이 앱에서 고친 `project.json`은 손대지
@@ -166,12 +139,10 @@ shorts-maker --frames outputs/run-20260820-101500/short-01  # --format all은 �
 
 | 인자 | 기본값 | 설명 |
 | --- | --- | --- |
-| `--quiz-file` | (여섯 중 하나 필수) | 문제·정답·해설·메타데이터를 다 쓴 YAML 파일. LLM을 부르지 않음 |
-| `--topic` | (여섯 중 하나 필수) | 쇼츠로 만들 주제 한 줄 |
-| `--text-file` | (여섯 중 하나 필수) | 원문 텍스트 파일. 첫 비어 있지 않은 줄이 제목이 됨 |
-| `--url` | (여섯 중 하나 필수) | 본문을 추출할 링크. `[source]` extra 필요 |
-| `--resume` | (여섯 중 하나 필수) | 이어서 돌릴 기존 run 디렉터리 |
-| `--frames` | (여섯 중 하나 필수) | 기존 run 디렉터리의 장면별 정지 프레임을 `frames/`에 PNG로 뽑음 |
+| `--quiz-file` | (넷 중 하나 필수) | 문제·정답·해설·메타데이터를 다 쓴 YAML 파일. LLM을 부르지 않음 |
+| `--topic` | (넷 중 하나 필수) | 쇼츠로 만들 주제 한 줄 |
+| `--resume` | (넷 중 하나 필수) | 이어서 돌릴 기존 run 디렉터리 |
+| `--frames` | (넷 중 하나 필수) | 기존 run 디렉터리의 장면별 정지 프레임을 `frames/`에 PNG로 뽑음 |
 | `--type` | `quiz` | 쇼츠 타입 |
 | `--format` | `short` | 화면 형식. `short` 세로 쇼츠(3~5문제) / `long` 가로 16:9 롱폼(10~30문제, `--quiz-file` 전용) / `all` 한 파일에서 롱폼 + 쇼츠 여러 편(3~30문제, `--quiz-file` 전용) |
 | `--out` | `outputs` | run 디렉터리를 만들 상위 경로 |
@@ -203,18 +174,17 @@ shorts-maker --frames outputs/run-20260820-101500/short-01  # --format all은 �
 | `config.used.yaml` | 실제로 쓴 설정 전체. **유일하게 JSON이 아닌 산출물** |
 | `quiz.json` | 문제 세트와 블라인드 검증 결과(`verify.status` · `confidence`) — 퀴즈 타입 |
 | `scenes.json` | 장면 목록과 확정된 길이·타임라인. **공통 파이프라인이 읽는 유일한 콘텐츠 계약** |
-| `metadata.json` | 업로드용 제목·설명·태그 후보 (링크 입력이면 `source`에 출처) |
+| `metadata.json` | 업로드용 제목·설명·태그 후보 |
 | `audio/seg-*.mp3` | 낭독 장면별 세그먼트 오디오 |
 | `audio/segments.json` | 같은 run 안에서 사람이 교체한 세그먼트를 지키는 재사용 기록 |
 | `voice.mp3` | 세그먼트를 타임라인 위에 배치한 낭독 트랙 |
 | `captions.srt` | 외부 재생기용 자막 트랙 (화면 번인과는 다른 층) |
 | `project.json` | 사람이 앱에서 얹는 편집(`render.scene_overrides` · `review`)이 사는 자리 |
 | `final_short.mp4` | 1080×1920 · h264 · yuv420p · 30fps, 오디오 aac 한 스트림 |
-| `source.json` | 받은 원문 전체와 출처. **`--text-file`·`--url` 경로만** |
 | `frames/scene-*.png` | 장면별 정지 프레임. **`--frames`를 실행했을 때만** |
 
-`script.txt`·`summary.json`·`source.json`은 **타입과 입력 경로에 따라 생기지 않으며, 없는
-것이 실패가 아닙니다** — 퀴즈 + `--topic` 경로에서는 만들지 않습니다.
+`script.txt`·`summary.json`은 **타입에 따라 생기지 않으며, 없는 것이 실패가 아닙니다** — 퀴즈
+타입은 만들지 않습니다.
 
 화면에는 후킹 → 질문 → 카운트다운(숫자와 진행 바) → 정답 확대·색 전환 → 해설 자막 → CTA가
 번인되고, 카운트다운 비프와 정답 효과음이 함께 믹스됩니다.
@@ -354,10 +324,10 @@ shorts-maker --topic "세계 지리 상식" --verbose
 
 | 대상 | 확인할 것 |
 | --- | --- |
-| 산출물 | 위 산출물 표의 파일이 모두 있는가. `script.txt`·`summary.json`·`source.json`은 이 경로에서 **생기지 않아야** 합니다 |
+| 산출물 | 위 산출물 표의 파일이 모두 있는가. `script.txt`·`summary.json`은 이 경로에서 **생기지 않아야** 합니다 |
 | 규격 | `ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,pix_fmt -of default=nw=1 outputs/run-*/final_short.mp4` → 1080×1920 / `h264` / `yuv420p` / `30/1`, 오디오는 `aac` 한 스트림 |
 | 화면 | 후킹 → 질문(`Q1/N`) → 카운트다운 숫자와 진행 바 → 정답 확대·색 전환 → 해설 자막 → CTA 두 줄이 순서대로 나오는가. 글자가 안전 영역을 벗어나거나 줄바꿈이 어색하지 않은가 |
-| 소리 | 낭독이 질문·정답 장면 시작과 맞는가, 카운트다운 비프가 초마다 들리는가, 정답 효과음이 정답 장면 앞머리에 오는가, 음량이 튀지 않는가 |
+| 소리 | 낭독이 후킹·질문·정답·CTA 장면 시작과 맞는가, 카운트다운 비프가 초마다 들리는가, 정답 효과음이 정답 장면 앞머리에 오는가, 음량이 튀지 않는가 |
 | 자막 | `captions.srt`를 재생기에 얹었을 때 타임코드가 화면과 맞는가 |
 | 검수 | 콘솔의 `검수 필요` 경고와 `quiz.json`의 `verify.status`·`source`. **flagged가 있어도 영상은 나오고 종료 코드는 0입니다** — 멈추려면 `--fail-on-flagged`(종료 코드 4)를 붙입니다 |
 
@@ -371,7 +341,6 @@ shorts-maker --topic "세계 지리 상식" --verbose
 | 실행이 시작도 못 하고 멈춘다 (종료 코드 3) | 설정 오류입니다. 콘솔이 문제 키를 모아서 보여줍니다 |
 | `ffmpeg`/`ffprobe`를 찾을 수 없다고 한다 | FFmpeg가 PATH에 있는지 확인합니다 |
 | 렌더만 실패했다 | `--resume`으로 이어 돌립니다. LLM·TTS를 다시 부르지 않습니다 |
-| `--url`이 거부됐다 | 로그인·유료·JS 렌더링 페이지입니다. 본문을 파일로 저장해 `--text-file`로 줍니다 |
 | 앱이 빈 화면에서 멈췄다 | `SHORTS_APP_LOG`(기본 `userData/app.log`)를 봅니다 |
 | 앱에서 고쳤는데 영상이 그대로다 | 재생성을 실행했는지, 그다음 렌더를 돌렸는지 봅니다 |
 | 무엇이 왜 없는지 모르겠다 | 그 run의 `run.log`가 답합니다 |

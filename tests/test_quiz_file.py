@@ -413,7 +413,7 @@ def test_cli_short_range_is_unchanged(
 
 @pytest.mark.parametrize(
     "source",
-    [["--topic", "주제"], ["--text-file", "원문.txt"], ["--url", "https://example.com"]],
+    [["--topic", "주제"]],
 )
 def test_cli_format_long_is_refused_on_the_llm_paths(
     tmp_path: Path, stub_llm: StubLLM, source: list[str], capsys: pytest.CaptureFixture[str]

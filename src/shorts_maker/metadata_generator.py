@@ -67,16 +67,11 @@ def build_prompt(*, scene_lines: str, title_max_len: int, tag_max_count: int) ->
     )
 
 
-def generate(
-    scenes: Mapping[str, Any], *, config: Config, source: str | None = None
-) -> dict[str, Any]:
+def generate(scenes: Mapping[str, Any], *, config: Config) -> dict[str, Any]:
     """장면 목록에서 `metadata.json` 내용을 만든다.
 
     Args:
         scenes: `scenes.json` 내용. 초안 상태여도 된다.
-        source: `source` 필드에 남길 출처. 값을 고르는 것은 입력 경로
-            (`source.SourceInput.attribution`)이고 이 모듈은 그것을 옮겨 담기만 한다 —
-            여기서 `source.json`을 열지 않는다. 기본값 `None`은 "출처가 없는 입력이었다"다.
 
     Raises:
         LLMError: 모델이 요구를 만족하는 출력을 내지 못했을 때 (재시도 후에도).
@@ -102,7 +97,7 @@ def generate(
         ),
     )
 
-    content = _assemble(result.data, scenes=scenes, source=source)
+    content = _assemble(result.data, scenes=scenes)
     _check_limits(content, title_max_len=title_max_len, tag_max_count=tag_max_count)
     validate_metadata(content)
     return content
@@ -124,7 +119,7 @@ def describe_scenes(scenes: Mapping[str, Any]) -> str:
 
 
 def _assemble(
-    data: Mapping[str, Any], *, scenes: Mapping[str, Any], source: str | None
+    data: Mapping[str, Any], *, scenes: Mapping[str, Any]
 ) -> dict[str, Any]:
     """모델이 낸 부분 결과에 코드가 정하는 필드를 채워 `metadata.json` 내용을 만든다."""
     return {
@@ -135,9 +130,9 @@ def _assemble(
         "titles": data["titles"],
         "description": data["description"],
         "tags": data["tags"],
-        # 링크 입력에서만 값이 있다 (#100). `--topic`·`--text-file`의 `null`은 "빠뜨림"이
-        # 아니라 "출처 없음"이며, 로컬 경로는 업로드 설명에 붙일 출처가 아니다 (PRD 14.1).
-        "source": source,
+        # 값을 채우던 링크 입력(#100)은 #129에서 지웠다. 칸은 남긴다 — 그 경로로 만든 옛 run이
+        # 계속 열리고, `null`은 "빠뜨림"이 아니라 "출처 없음"이다 (PRD 14.1).
+        "source": None,
     }
 
 

@@ -2,10 +2,9 @@
 
 세 가지가 이 모듈의 형태를 정한다.
 
-- **`duration`과 `target_duration`은 장면마다 다르게 채운다.** 낭독 장면(`question`,
-  `answer`)은 목표치만 넣고 확정 길이를 비운다 — 실측 오디오 길이로 확정하는 것은 #16의
-  몫이다 (PRD 7.5.1). 비낭독 장면(`hook`, `countdown`, `cta`)은 반대로 여기서 확정값까지
-  넣는다. TTS는 `narrate: true` 장면만 건드리므로, 비워 두면 채워 줄 주체가 없어
+- **`duration`과 `target_duration`은 장면마다 다르게 채운다.** 낭독 장면(`hook`, `question`,
+  `answer`, `cta`)은 목표치만 넣고 확정 길이를 비운다 — 실측 오디오 길이로 확정하는 것은 #16의
+  몫이다 (PRD 7.5.1). 비낭독 장면(`countdown`)은 반대로 여기서 확정값까지 넣는다. TTS는 `narrate: true` 장면만 건드리므로, 비워 두면 채워 줄 주체가 없어
   `validate_scenes_final`이 실패한다.
 - **타입 전용 정보를 통과 필드로 옮겨 담는 자리가 여기다.** `countdown_sec` → `seconds`,
   `explanation` → `caption`, 문제 `id` → `question_id`, `question` → `heading`,
@@ -29,16 +28,14 @@ from ...schemas.scenes import SCHEMA_VERSION, validate_scenes
 if TYPE_CHECKING:
     from ...config import Config
 
-HOOK_DURATION = 2.5
-CTA_DURATION = 3.0
-"""낭독이 없는 앞뒤 장면의 고정 길이 (퀴즈 스펙 2장 표).
+HOOK_TARGET = 2.5
+CTA_TARGET = 3.0
+"""앞뒤 장면의 목표 길이 (퀴즈 스펙 2장 표).
 
-현재 TTS 범위가 질문·정답뿐이라 이 둘에는 실측할 오디오가 없다. **config 키를 새로 열지
-않는다** — 바꿔야 할 이유가 생기면 그때 연다. 낭독을 추가하기로 결정하면 두 장면은
-`narrate: true`가 되고 길이 규칙은 `narrate` 하나로 갈린다 (PRD 7.5.1).
-
-두 값은 3.0 / 4.0에서 내려왔다. D1 시안이 이 길이로 프레임 레이아웃을 검증했고, 4문제
-예산에 여유가 생긴다 (D1 확정 스펙 3장).
+**확정 길이가 아니다.** 두 장면은 낭독 장면이라(#134 — 쇼츠에서 가장 많이 떠나는 첫 구간이
+무음이었다) 길이는 질문·정답과 같이 실측 오디오 + 패딩으로 정해진다(PRD 7.5.1). 낭독하는 것은
+`text` 하나다 — 후킹 문장, CTA는 첫 줄(`cta`)이고 고정 두 줄(`render.cta_punch`·`cta_tail`)은
+화면에만 있다. 값은 예전 고정 길이(D1 확정 스펙 3장)를 목표치로 옮긴 것이다.
 """
 
 NARRATION_TARGET = 3.0
@@ -67,8 +64,8 @@ def build(content: Mapping[str, Any], *, config: Config) -> dict[str, Any]:
     문제 하나가 서로 인접한 서브 장면 3개가 되고, 세 장면 모두에 그 문제의 `question_id`가
     붙는다. `hook`·`cta`는 어느 문제에서도 나오지 않았으므로 붙이지 않는다.
 
-    **설정을 읽지 않는다.** 길이는 스펙이 정한 고정값이거나(`hook`·`cta`) 콘텐츠가 들고
-    있는 값(`countdown_sec`)이고, 나머지는 실측이 정한다. 인자를 받는 것은 장면 템플릿
+    **설정을 읽지 않는다.** 고정 길이는 콘텐츠가 들고 있는 값(`countdown_sec`) 하나이고,
+    나머지는 실측이 정한다. 인자를 받는 것은 장면 템플릿
     축의 계약이기 때문이다 (`shorts_types.SceneTemplate`).
 
     Raises:
@@ -82,12 +79,15 @@ def build(content: Mapping[str, Any], *, config: Config) -> dict[str, Any]:
             "role": "hook",
             "kicker": _kicker(content["category"]),
             "text": content["hook"],
-            "duration": HOOK_DURATION,
+            "narrate": True,
+            "target_duration": HOOK_TARGET,
         }
     ]
     for question in content["questions"]:
         scenes.extend(_question_block(question))
-    scenes.append({"role": "cta", "text": content["cta"], "duration": CTA_DURATION})
+    scenes.append(
+        {"role": "cta", "text": content["cta"], "narrate": True, "target_duration": CTA_TARGET}
+    )
 
     data = {"schema_version": SCHEMA_VERSION, "type": TYPE, "scenes": scenes}
     # 자기 산출물을 검증한다. 여기서 통과하지 못한 초안은 TTS·자막·렌더가 전부 잘못된

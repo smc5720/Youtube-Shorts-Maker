@@ -18,10 +18,11 @@
 - **`--quiz-file`은 LLM을 부르지 않는 갈래다** (#144). 사람이 완성한 콘텐츠와 메타데이터를
   타입이 읽고(`ShortsType.load_content`), 생성기·메타데이터 생성기 자리를 그 내용이 대신한다.
   파일 형식은 타입이 소유하므로 여기는 플래그 이름 말고 칸 이름을 모른다.
-- 입력 세 갈래는 **배타 그룹**이고 정확히 하나가 필수다. 무엇이 들어왔는지를 하나의 값으로
-  합치는 것은 `source.py`이며, 파이프라인이 받는 것은 `SourceInput` 하나다 (#94, #95).
-  가져오기·추출·거부도 그쪽에 있다 — 여기는 어느 갈래였는지만 본다.
-- **`--resume`은 그 배타 그룹의 네 번째다** (#36). 새 run 디렉터리를 만들지 않고 기존 것을
+- 입력 두 갈래(`--topic` / `--quiz-file`)는 **배타 그룹**이고 정확히 하나가 필수다.
+  원문 파일·링크 입력(`--text-file`·`--url`, #94·#95)은 #129에서 지웠다 — 생성기에 가는 것이
+  제목뿐이라 "기사로 만든 퀴즈"가 아니었다. 다시 여는 조건은 본문을 실제로 읽는 생성기다
+  (PRD 14.1).
+- **`--resume`은 그 배타 그룹의 세 번째다** (#36). 새 run 디렉터리를 만들지 않고 기존 것을
   이어 돌리므로 위 검증도 `run()`도 지나지 않는다 — 그쪽의 진입점은 `_resume`이고 판단은
   전부 `resume.py`에 있다.
 - **`--format long`은 `--quiz-file`과만 쓴다** (#153). LLM이 문제를 만드는 갈래는 문제 수가
@@ -83,7 +84,6 @@ from .schemas import (
     METADATA_SCHEMA,
     PROJECT_SCHEMA,
     SCENES_SCHEMA,
-    SOURCE_SCHEMA,
     SchemaError,
     validate_scenes,
 )
@@ -99,7 +99,6 @@ from .shorts_types import (
     available_types,
     get_type,
 )
-from .source import SourceError, SourceInput, from_text_file, from_topic, from_url
 from .timeline import TimelineError
 from .tts import TTSError, create_synthesizer, validate_tts_provider
 from .video_renderer import RenderError
@@ -141,7 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="shorts-maker",
         description=(
-            "주제 한 줄·원문 파일·링크 중 하나를 입력받아 세로형 쇼츠를 생성한다. "
+            "주제 한 줄을 입력받아 LLM으로 세로형 쇼츠를 생성한다. "
             "문제를 다 쓴 파일은 --quiz-file로 넣으면 LLM 없이 그대로 만들고, "
             "--format long이면 가로 16:9 롱폼으로, --format all이면 롱폼과 쇼츠 여러 편을 "
             "한 번에 만든다. "
@@ -150,13 +149,13 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    # 입력 세 갈래 (PRD 6.1). **정확히 하나가 필수다** — 둘을 함께 주면 어느 것이 콘텐츠의
+    # 입력 갈래 (PRD 6.1). **정확히 하나가 필수다** — 둘을 함께 주면 어느 것이 콘텐츠의
     # 근거인지 말할 수 없고, 하나도 주지 않으면 만들 것이 없다. argparse가 종료 코드 2로
     # 막으므로 아래 검증 어디에도 "입력이 없다" 분기가 없다.
     #
-    # 세 인자 모두 SUPPRESS를 쓴다. 하나만 값을 가지므로 나머지는 **속성 자체가 없고**,
+    # 모든 인자가 SUPPRESS를 쓴다. 하나만 값을 가지므로 나머지는 **속성 자체가 없고**,
     # 그것이 곧 "이 갈래가 아니다"의 표현이다 (`_resolve_input`). None을 기본값으로 두면
-    # --help에 의미 없는 "(default: None)"이 세 줄 붙는다.
+    # --help에 의미 없는 "(default: None)"이 줄마다 붙는다.
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument(
         "--topic",
@@ -164,22 +163,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=argparse.SUPPRESS,
         help="쇼츠로 만들 주제 한 줄",
     )
-    inputs.add_argument(
-        "--text-file",
-        dest="text_file",
-        type=Path,
-        default=argparse.SUPPRESS,
-        metavar="경로",
-        help="원문 텍스트 파일. 첫 비어 있지 않은 줄이 제목이 된다",
-    )
-    inputs.add_argument(
-        "--url",
-        default=argparse.SUPPRESS,
-        metavar="링크",
-        help="본문을 추출할 링크. trafilatura가 필요하다 (pip install 'youtube-shorts-maker[source]')",
-    )
-    # 완성된 문제 파일 (#144). `--text-file`과 이름이 비슷하지만 그쪽은 LLM이 문제를 만들
-    # 원문이고, 이쪽은 문제·정답·해설·업로드 메타데이터가 다 적힌 파일이다.
+    # 완성된 문제 파일 (#144). 문제·정답·해설·업로드 메타데이터가 다 적힌 파일이다.
     inputs.add_argument(
         "--quiz-file",
         dest="content_file",
@@ -188,7 +172,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="경로",
         help="문제·정답·해설·메타데이터를 다 쓴 YAML 파일. LLM을 부르지 않는다 (형식: docs/types/quiz.md)",
     )
-    # **네 번째 입력이다** (#36). 앞의 셋과 배타인 이유는 이쪽이 만들 것을 이미 가진 run
+    # **세 번째 입력이다** (#36). 앞의 둘과 배타인 이유는 이쪽이 만들 것을 이미 가진 run
     # 디렉터리를 가리키기 때문이다 — 함께 주면 새로 만들 것인지 이어 돌릴 것인지 말할 수 없다.
     inputs.add_argument(
         "--resume",
@@ -198,7 +182,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="경로",
         help="이어서 돌릴 기존 run 디렉터리. 없는 산출물만 만들고 모델은 부르지 않는다",
     )
-    # **다섯 번째 입력이다** (#163). `--resume`처럼 기존 run 디렉터리를 가리키고 아무것도 새로
+    # **네 번째 입력이다** (#163). `--resume`처럼 기존 run 디렉터리를 가리키고 아무것도 새로
     # 만들지 않는다 — 장면별 정지 프레임 PNG만 그 안의 `frames/`에 쓴다.
     inputs.add_argument(
         "--frames",
@@ -285,7 +269,7 @@ def run(
     args: argparse.Namespace,
     config: Config,
     shorts_type: ShortsType,
-    source: SourceInput | AuthoredContent,
+    source: str | AuthoredContent,
     *,
     context: RunContext | None = None,
     video_format: str | None = None,
@@ -294,7 +278,7 @@ def run(
 ) -> tuple[RunContext, list[ContentIssue], Path]:
     """run 디렉터리를 만들고 실행 정보를 로그에 남긴다. 검수 필요 항목과 최종 mp4를 돌려준다.
 
-    `source`가 `AuthoredContent`면 콘텐츠와 메타데이터가 이미 완성돼 있다 (#144) — 생성기와
+    `source`는 `--topic`의 주제 한 줄이거나 완성된 콘텐츠다. `AuthoredContent`면 콘텐츠와 메타데이터가 이미 완성돼 있다 (#144) — 생성기와
     메타데이터 생성기 자리를 그 내용이 대신하고, 나머지 단계는 같은 길을 지난다.
 
     `context`·`video_format`은 한 파일을 나눈 실행(#154)이 준다 — 편마다 하위 디렉터리와 형식이
@@ -320,7 +304,7 @@ def run(
             logger.info("완성된 콘텐츠 파일 %s — LLM을 부르지 않는다", authored.path)
             logger.info("콘텐츠 항목 수는 파일이 정한다 — 설정의 항목 수는 이 run에 쓰이지 않는다")
         else:
-            logger.info("주제 %s", source.topic)
+            logger.info("주제 %s", source)
         logger.debug("콘텐츠 생성기 %s", _callable_name(shorts_type.generator))
         logger.debug("장면 템플릿 %s", _callable_name(shorts_type.scene_template))
         # 타입 전용 산출물 목록을 남긴다. 나중에 "왜 script.txt가 없지"를 run.log로 답한다.
@@ -345,38 +329,13 @@ def run(
         )
         logger.info("%s 생성 완료", recorded.name)
 
-        # 입력 기록 (#94). **설정 기록 다음, 콘텐츠 생성보다 앞이다** — 어느 단계에서
-        # 실패하든 "무엇을 입력으로 받았는지"가 남아야 한다. `--topic` 경로에는 기록이 없고
-        # 없는 것이 실패가 아니다 (PRD 6.2 표).
-        if authored is None and source.record is not None:
-            written = write_artifact(context.run_dir, SOURCE_SCHEMA.name, source.record)
-            logger.info(
-                # 출처를 함께 낸다. 링크 경로에서 이 값은 **리다이렉트가 도착한 URL**이라
-                # 사용자가 친 주소와 다를 수 있고, 통과한 페이지를 보는 것은 사람이다 (#95).
-                "%s 생성 완료 — %s %s, 원문 %d자, 제목 %s",
-                written.name,
-                source.record["kind"],
-                source.record["path"] or source.record["url"],
-                source.record["char_count"],
-                source.record["title"],
-            )
-            if not shorts_type.produces_summary:
-                # 조용히 버리면 "기사를 줬는데 왜 이 문제가 나왔지"의 답이 없다 (#94).
-                # 본문을 소비하는 것은 요약·대본(#32)이고 그 경로를 쓰는 타입이 아직 없다.
-                logger.info(
-                    "%s 타입은 원문을 콘텐츠 생성에 쓰지 않는다 — 생성기에 가는 것은 제목뿐이고 "
-                    "본문은 %s에만 남는다",
-                    shorts_type.name,
-                    written.name,
-                )
-
         if authored is not None:
             # 파일은 run 디렉터리를 만들기 전에 이미 검증했다 (`main`).
             content = authored.content
         else:
             logger.info("콘텐츠 생성 중 — 모델 호출은 수십 초가 걸린다")
             try:
-                content = shorts_type.generator(topic=source.topic, config=config)
+                content = shorts_type.generator(topic=source, config=config)
             except (LLMError, SchemaError) as error:
                 # run.log에 원인을 남기고 넘긴다. 콘솔 메시지는 main이 낸다.
                 logger.error("콘텐츠 생성 실패 — %s", error)
@@ -418,11 +377,7 @@ def run(
         else:
             logger.info("메타데이터 생성 중")
             try:
-                # 출처는 입력이 정한다 — 링크 경로만 값이 있고 `source.json`의 `url`과 같은
-                # 값이다 (#100). 여기서 그 파일을 다시 읽지 않는다.
-                metadata = metadata_generator.generate(
-                    scenes, config=config, source=source.attribution
-                )
+                metadata = metadata_generator.generate(scenes, config=config)
             except (LLMError, SchemaError) as error:
                 logger.error("메타데이터 생성 실패 — %s", error)
                 raise
@@ -536,14 +491,13 @@ def _warn_about(
 
 def _resolve_input(
     args: argparse.Namespace, config: Config, shorts_type: ShortsType
-) -> SourceInput | AuthoredContent | AuthoredSplit:
-    """CLI 인자를 파이프라인이 받는 입력 하나로 바꾼다 (#94).
+) -> str | AuthoredContent | AuthoredSplit:
+    """CLI 인자를 파이프라인이 받는 입력 하나로 바꾼다 (#94, #144).
 
     **"입력이 없다" 갈래가 없다.** argparse의 배타 그룹이 정확히 하나를 보장하므로(종료 코드
     2) 여기서 볼 것은 어느 갈래였는지뿐이고, 값이 없는 갈래는 속성 자체가 없다.
 
     Raises:
-        SourceError: 원문을 읽을 수 없거나, 링크에서 본문을 얻지 못했을 때.
         ContentFileError: 완성된 콘텐츠 파일이 타입의 형식을 어겼을 때 (#144).
     """
     if (content_file := getattr(args, "content_file", None)) is not None:
@@ -552,13 +506,7 @@ def _resolve_input(
         return shorts_type.load_content(
             content_file, config=config, video_format=args.video_format
         )
-    if (topic := getattr(args, "topic", None)) is not None:
-        return from_topic(topic)
-    # 수집 시각은 여기서 잰다. run 시작 시각과 같은 값이 아니다 — run 디렉터리는 이
-    # 검증을 통과한 뒤에 만들어지고, 기록이 말하는 것은 원문을 읽은 시각이다.
-    if (text_file := getattr(args, "text_file", None)) is not None:
-        return from_text_file(text_file, config=config, now=datetime.now())
-    return from_url(args.url, config=config, now=datetime.now())
+    return args.topic
 
 
 GENERATION_ONLY = {
@@ -716,7 +664,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.video_format != DEFAULT_FORMAT and not hasattr(args, "content_file"):
         print(
             f"--format {args.video_format}은 --quiz-file과 함께 쓴다. "
-            "--topic·--text-file·--url은 LLM이 3~5문제 쇼츠를 만드는 경로다.",
+            "--topic은 LLM이 3~5문제 쇼츠를 만드는 경로다.",
             file=sys.stderr,
         )
         return EXIT_CONFIG_ERROR
@@ -761,12 +709,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"TTS provider 오류:\n{error}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
 
-    # 입력도 같은 자리에서 본다 (#94). 없는 파일·빈 파일·상한 초과는 산출물을 하나도 만들
+    # 입력도 같은 자리에서 본다 (#94, #144). 없는 파일·형식 위반은 산출물을 하나도 만들
     # 수 없으므로 빈 run 디렉터리를 남기지 않는다. `SchemaError`가 여기 있는 것은 방어선이다
-    # — 만든 기록이 계약을 어겼다면 `source.py`의 결함이고, 스택트레이스보다 원인 문구가 낫다.
+    # — 타입이 만든 콘텐츠가 계약을 어겼다면 타입의 결함이고, 스택트레이스보다 원인 문구가 낫다.
     try:
         source = _resolve_input(args, config, shorts_type)
-    except (SourceError, ContentFileError, SchemaError) as error:
+    except (ContentFileError, SchemaError) as error:
         print(f"입력 오류:\n{error}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
 
@@ -793,7 +741,7 @@ def _execute(
     args: argparse.Namespace,
     config: Config,
     shorts_type: ShortsType,
-    source: SourceInput | AuthoredContent,
+    source: str | AuthoredContent,
     *,
     context: RunContext | None = None,
     video_format: str | None = None,
