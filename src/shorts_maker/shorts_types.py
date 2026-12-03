@@ -16,6 +16,7 @@
 shorts_type = get_type(args.shorts_type)      # 미등록이면 UnknownShortsTypeError
 shorts_type.check_config(config)              # 타입이 요구하는 설정 조건 (run 디렉터리 전에)
 content = shorts_type.generator(topic=topic, config=config)
+authored = shorts_type.load_content(path, config=config)   # 완성된 콘텐츠 파일 (LLM 없음)
 issues = shorts_type.review(content, config=config)   # 사람이 검수할 항목 (산출물 쓰기 전에)
 scenes = shorts_type.scene_template(content, config=config)
 if shorts_type.produces(SCRIPT_ARTIFACT):     # 퀴즈는 False — 없는 것이 정상이다
@@ -28,6 +29,7 @@ from __future__ import annotations
 import importlib
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
@@ -136,6 +138,51 @@ class ContentReview(Protocol):
     def __call__(self, content: dict[str, Any], *, config: Config) -> list[ContentIssue]: ...
 
 
+class ContentFileError(Exception):
+    """사람이 완성한 콘텐츠 파일을 받을 수 없다 (#144).
+
+    **위반을 전부 모아 한 번에 던진다.** 문제 다섯 개짜리 파일에서 첫 오류만 말하면 고칠 때마다
+    한 번씩 다시 돌려야 한다. 각 줄이 어느 부분의 어느 칸인지를 말하는 것은 타입의 몫이다 —
+    파이프라인은 줄을 옮겨 출력할 뿐 칸 이름을 모른다 (`ContentIssue`와 같은 경계).
+    """
+
+    def __init__(self, messages: list[str], *, source: Path | None = None) -> None:
+        self.messages = list(messages)
+        self.source = source
+        body = "\n".join(self.messages)
+        super().__init__(f"{source}:\n{body}" if source is not None else body)
+
+
+@dataclass(frozen=True)
+class AuthoredContent:
+    """사람이 완성해 넣은 콘텐츠와 업로드 메타데이터 (#144).
+
+    **메타데이터가 같이 온다.** 이 경로는 LLM을 부르지 않으므로 `metadata_generator`가 돌
+    자리가 없고, 제목·설명·태그도 사람이 파일에 적는다 (2026-12-03 확정).
+    """
+
+    path: Path
+    """읽은 파일. run.log에 남긴다."""
+
+    content: dict[str, Any]
+    """콘텐츠 스키마(`ShortsType.content_schema`)를 통과한 내용."""
+
+    metadata: dict[str, Any]
+    """`metadata.json` 스키마를 통과한 내용."""
+
+
+class ContentLoader(Protocol):
+    """완성된 콘텐츠 파일 → `AuthoredContent`. 위반은 `ContentFileError`로 던진다.
+
+    **생성 축이 아니다.** `config_check`와 같은 성격의 선언이고, 파이프라인은 이것을 **run
+    디렉터리를 만들기 전에** 부른다 — 칸 하나가 빠진 파일 때문에 빈 run 디렉터리가 쌓이면
+    검수할 산출물과 구분되지 않는다. 파일 형식은 타입이 소유한다: 어느 칸이 필수인지는 퀴즈의
+    규칙이지 파이프라인의 문법이 아니다.
+    """
+
+    def __call__(self, path: Path, *, config: Config) -> AuthoredContent: ...
+
+
 class SceneTemplate(Protocol):
     """콘텐츠 → `scenes.json` 초안.
 
@@ -176,6 +223,9 @@ class ShortsType:
     content_review: ContentReview | None = None
     """콘텐츠 검수 판정. 검수 기준이 없는 타입은 선언하지 않는다."""
 
+    content_loader: ContentLoader | None = None
+    """사람이 완성한 콘텐츠 파일을 읽는다 (#144). 그 입력을 받지 않는 타입은 선언하지 않는다."""
+
     produces_script: bool = False
     """`script.txt`를 만드는가. 내레이션 대본을 쓰는 타입만 참이다."""
 
@@ -213,6 +263,19 @@ class ShortsType:
         if self.content_review is None:
             return []
         return self.content_review(content, config=config)
+
+    def load_content(self, path: Path, *, config: Config) -> AuthoredContent:
+        """완성된 콘텐츠 파일을 읽는다.
+
+        Raises:
+            ContentFileError: 파일을 읽을 수 없거나 형식을 어겼을 때, 또는 이 타입이 그 입력을
+                받지 않을 때.
+        """
+        if self.content_loader is None:
+            raise ContentFileError(
+                [f"{self.name} 타입은 완성된 콘텐츠 파일 입력을 받지 않는다"], source=path
+            )
+        return self.content_loader(path, config=config)
 
     def artifacts(self) -> tuple[str, ...]:
         """이 타입이 만드는 타입 전용 산출물 전부."""

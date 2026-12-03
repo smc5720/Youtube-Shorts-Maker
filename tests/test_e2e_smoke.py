@@ -16,10 +16,11 @@ PRD 13장 성공 기준의 첫 항목("하나의 주제 입력으로 `final_shor
   duration 확정이 실측 경로를 지나지 않는다. 여기서 재는 값은 전부 진짜여야 한다.
   그래서 FFmpeg가 없는 환경에서는 실패가 아니라 skip이다.
 
-**실행은 세 번뿐이고 확인은 그 결과에 대해서 한다.** 27초 남짓한 1080x1920 인코딩이 실행당
+**실행은 네 번뿐이고 확인은 그 결과에 대해서 한다.** 27초 남짓한 1080x1920 인코딩이 실행당
 붙으므로 테스트마다 파이프라인을 다시 돌리면 이 파일 하나가 분 단위로 늘어난다. 모듈 스코프
-픽스처가 (1) 같은 입력 2회 연속 + (2) `--fail-on-flagged` 1회를 돌리고, 각 테스트는 그
-산출물을 읽는다.
+픽스처가 (1) 같은 입력 2회 연속 + (2) `--fail-on-flagged` 1회 + (3) 완성된 문제 파일
+(`--quiz-file`, #144) 1회를 돌리고, 각 테스트는 그 산출물을 읽는다. (3)은 `--fail-on-flagged`를
+붙여 돈다 — 사람이 쓴 문제가 게이트에 걸리지 않는다는 것까지 실행 하나로 본다.
 
 `quiz.question_count`를 타입 하한인 3으로 내리는 것도 같은 이유다 — 검사 대상은 영상 길이가
 아니라 경로다. `tts.cache_dir`도 함께 옮긴다. 기본값 `.cache/tts`는 실행 디렉터리 기준이라
@@ -77,6 +78,8 @@ pytestmark = pytest.mark.skipif(
 )
 
 TOPIC = "세계 지리 상식"
+EXAMPLE_QUIZ_FILE = Path(__file__).resolve().parent.parent / "examples" / "quiz.yaml"
+"""저장소의 예시 파일 (#144). 문서가 가리키는 파일 그대로 돈다 — 예시가 낡으면 여기서 깨진다."""
 QUESTION_COUNT = 3
 """퀴즈 타입의 문제 수 하한 (`quiz_generator.MIN_QUESTIONS`). 여기서 값을 낮추는 이유는
 인코딩 시간이고, 확인 대상은 길이가 아니라 경로다."""
@@ -171,6 +174,14 @@ class Smoke:
 
     tts_calls: tuple[str, ...]
 
+    authored: Path
+    """`--quiz-file`로 돈 4회차의 run 디렉터리 (#144)."""
+
+    authored_exit: int
+
+    authored_llm_calls: int
+    """4회차 동안 늘어난 LLM 호출 수. 이 경로의 약속이 0이다."""
+
 
 def run_dirs(output_root: Path) -> list[Path]:
     return sorted(path for path in output_root.iterdir() if path.is_dir())
@@ -218,6 +229,14 @@ def smoke(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Smoke]:
         # 같은 입력을 검수 게이트만 켜서 한 번 더. 갈리는 것이 종료 코드뿐인지 보려면
         # 앞 두 실행과 같은 입력이어야 한다.
         gated_exit, gated = _run([*command, "--fail-on-flagged"], output_root)
+        # 완성된 문제 파일 (#144). 대역은 그대로 둔다 — 호출 수를 세는 것이 확인 대상이다.
+        calls_before = llm.call_count
+        authored_exit, authored = _run(
+            ["--quiz-file", str(EXAMPLE_QUIZ_FILE), "--out", str(output_root),
+             "--config", str(config_path), "--fail-on-flagged"],
+            output_root,
+        )
+        authored_llm_calls = llm.call_count - calls_before
     finally:
         patch.undo()
 
@@ -228,6 +247,9 @@ def smoke(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Smoke]:
         gated_exit=gated_exit,
         snapshot=snapshot,
         tts_calls=tuple(tts.calls),
+        authored=authored,
+        authored_exit=authored_exit,
+        authored_llm_calls=authored_llm_calls,
     )
 
 
@@ -488,4 +510,37 @@ def test_a_run_missing_only_its_video_is_resumed(smoke: Smoke) -> None:
     duration = float(
         probe(run_dir / OUTPUT_NAME, "format=duration")["format"]["duration"]
     )
+    assert duration == pytest.approx(align(scenes).total_sec, abs=1 / FPS)
+
+
+# --- 완성된 문제 파일 (#144) ---------------------------------------------------
+
+
+def test_the_quiz_file_produces_the_video_without_the_llm(smoke: Smoke) -> None:
+    """#144 완료 조건 — 예시 파일 하나로 CLI 한 번이면 영상이 나오고 LLM 호출이 0회다.
+
+    **`--fail-on-flagged`를 붙여 돌았다.** 종료 코드 0이 사람이 쓴 문제가 "검증 안 됨"으로
+    flagged가 되지 않았다는 증거이기도 하다.
+    """
+    assert smoke.authored_exit == 0
+    assert smoke.authored_llm_calls == 0
+    assert (smoke.authored / OUTPUT_NAME).is_file()
+    assert not flagged_questions(smoke.authored)
+
+
+def test_the_quiz_file_run_has_the_same_artifacts_as_a_topic_run(smoke: Smoke) -> None:
+    """입력이 달라도 그 뒤는 같은 파이프라인이다 — 산출물 집합이 같아야 한다.
+
+    `source.json`은 없다. 그것은 원문을 기록하는 파일이고 이 입력은 원문이 아니다.
+    """
+    assert set(fingerprint(smoke.authored)) == set(smoke.snapshot)
+    assert not (smoke.authored / "source.json").exists()
+
+
+def test_the_quiz_file_video_length_matches_its_timeline(smoke: Smoke) -> None:
+    scenes = load_scenes(smoke.authored / SCENES_SCHEMA.name, finalized=True)
+    duration = float(
+        probe(smoke.authored / OUTPUT_NAME, "format=duration")["format"]["duration"]
+    )
+
     assert duration == pytest.approx(align(scenes).total_sec, abs=1 / FPS)

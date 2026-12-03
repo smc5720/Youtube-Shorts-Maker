@@ -13,8 +13,14 @@ import type { ReactElement } from 'react'
 import type { Content } from '../protocol'
 import { quiz } from './quiz'
 
-/** 확정 스펙 4장의 세 상태. 색·아이콘·문구 셋으로 갈린다. */
-export type VerifyStatus = 'verified' | 'flagged' | 'unverified'
+/**
+ * 확정 스펙 4장의 세 상태 + `authored`(#144).
+ *
+ * `authored`는 사람이 완성해 넣은 문제다 — 검증 결과가 아니라 "검증 대상이 아니다"이고, 확인
+ * 대상도 아니다. 그래서 배지·확인 카드·렌더 경고 어디에도 나오지 않는다
+ * (`components/StatusBadge.needsCheck`).
+ */
+export type VerifyStatus = 'verified' | 'flagged' | 'unverified' | 'authored'
 
 /** 편집 단위 하나를 셸이 읽는 모양. */
 export interface ContentItem {

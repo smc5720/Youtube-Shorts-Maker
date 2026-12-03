@@ -14,13 +14,14 @@ import { Icon } from '../components/Icon'
 // **낡음 카드는 셸이 소유한다** (#83) — 두 종류의 색·모양·문구가 타입의 지식이 아니고,
 // 속성 패널(S2)과 이 폼이 같은 것을 그려야 한다 (확정 스펙 7.3).
 import { StaleCard } from '../components/Stale'
-import { StatusBadge } from '../components/StatusBadge'
+import { needsCheck, StatusBadge } from '../components/StatusBadge'
 import { NumberInput, Segmented, TextArea, TextInput } from '../components/controls'
 import type { ContentItem, ContentModule, EditorProps, VerifyStatus } from './index'
 
 interface Verify {
   status: VerifyStatus
-  confidence: number
+  // `authored`(#144)에는 없다 — 검증하지 않은 문제다.
+  confidence?: number
   source?: string
 }
 
@@ -93,7 +94,8 @@ function toItem (question: Question): ContentItem {
     // **`verify`가 없는 것은 `unverified`다.** 초안이거나 사람이 지운 것이고, 어느 쪽이든
     // "판단 근거가 없다"이지 통과가 아니다 (퀴즈 스펙 5.2).
     status: verify?.status ?? 'unverified',
-    confidence: verify?.status === 'unverified' || verify === undefined ? null : verify.confidence,
+    // `unverified`와 `authored`는 값이 없다 — 검증이 끝나지 않았거나 대상이 아니다.
+    confidence: verify?.status === 'unverified' ? null : verify?.confidence ?? null,
     source: verify?.source ?? null,
     tag: DIFFICULTIES.find((option) => option.value === question.difficulty)?.text ?? question.difficulty,
     narration: narration(question),
@@ -146,7 +148,7 @@ function QuizEditor ({
     <div className="editor" data-testid="quiz-editor" data-question={question.id}>
       {/* **폼 맨 위다** (확정 스펙 3.2). 고쳐야 할 것을 알기 전에 고칠 칸이 먼저 오면
           사용자가 무엇을 보고 고치는지 모른 채 타이핑한다. */}
-      {item.status !== 'verified' && (
+      {needsCheck(item.status) && (
         <VerifyCard item={item} acknowledged={acknowledged} onAcknowledge={onAcknowledge} />
       )}
       {/* **강한 쪽만 그린다** (#83). 음성까지 낡았으면 자막도 낡았고, 카드 둘이 같은 일을

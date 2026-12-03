@@ -11,7 +11,7 @@ import { captionsStale, type Review } from '../protocol'
 import type { ContentItem } from '../types'
 import { Icon } from './Icon'
 import { StaleBadge } from './Stale'
-import { StatusBadge } from './StatusBadge'
+import { needsCheck, StatusBadge } from './StatusBadge'
 import {
   AXIS_MAX_SEC,
   TARGET_MAX_SEC,
@@ -112,7 +112,7 @@ function GroupHead ({ questionId, item, review, onOpenItem }: {
   const badges = (
     <>
       <span className="t-label" data-testid="question-head-number">문제 {questionId}</span>
-      {item && item.status !== 'verified' && <StatusBadge status={item.status} />}
+      {item && needsCheck(item.status) && <StatusBadge status={item.status} />}
       {review.acknowledged.includes(questionId) && (
         <span className="vbadge vbadge--acknowledged" data-testid="acknowledged-badge">
           <Icon name="check" size={12} />

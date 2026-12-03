@@ -1,0 +1,30 @@
+# 완성된 문제 파일 예시 (#144). 형식: docs/types/quiz.md 3.3
+#
+#   shorts-maker --quiz-file examples/quiz.yaml
+#
+# LLM을 부르지 않는다. 적은 글자가 그대로 화면·낭독·업로드 메타데이터가 된다.
+# 숫자로 보이는 값(1446, 010)도 적은 그대로 글자로 읽는다. 따옴표는 필요 없다.
+
+hook: 상식 고수만 다 맞히는 퀴즈
+cta: 몇 개 맞혔는지 댓글로!
+
+questions:                    # 쇼츠는 3~5문제. 적은 순서대로 나온다
+  - question: 태양계에서 가장 큰 행성은?
+    answer: 목성
+    explanation: 지름이 지구의 약 11배다
+  - question: 훈민정음을 반포한 해는?
+    answer: 1446년
+    explanation: 세종 28년에 반포했다
+    countdown_sec: 4          # 선택. 없으면 config의 quiz.countdown_sec
+  - question: 물이 끓는 온도는 섭씨 몇 도일까? (1기압)
+    answer: 100도
+    explanation: 1기압에서 물은 섭씨 100도에서 끓는다
+    difficulty: easy          # 선택. easy / medium / hard, 없으면 medium
+
+metadata:                     # 업로드할 때 붙여넣을 값. 전부 필수
+  titles:                     # 정확히 3개, 각 40자 이하 (metadata.title_max_len)
+    - 상식 퀴즈 3문제, 다 맞히면 상위 10%
+    - 이거 다 알면 상식왕
+    - 3초 안에 맞혀 보세요
+  description: 행성, 한글, 물의 끓는점까지 상식 퀴즈 세 문제. 몇 개나 맞혔나요?
+  tags: [상식, 퀴즈, 상식퀴즈, 쇼츠]   # 1~10개 (metadata.tag_max_count)

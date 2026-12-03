@@ -259,6 +259,18 @@ def test_review_is_idempotent() -> None:
     assert [dict(item["verify"]) for item in data["questions"]] == snapshot
 
 
+def test_authored_questions_are_not_judged() -> None:
+    """사람이 완성해 넣은 문제 (#144). 임계값을 대면 확신도가 없어 전부 flagged가 된다."""
+    data = content({"status": "authored"}, verified(0.5))
+
+    issues = review(data, config=config_with())
+
+    assert statuses(data) == ["authored", "flagged"]
+    assert [issue.subject for issue in issues] == ["문제 2"]
+    assert "confidence" not in data["questions"][0]["verify"]
+    validate_quiz(data)
+
+
 def test_reviewed_content_passes_the_quiz_schema() -> None:
     data = content(verified(0.6), None, {"status": UNVERIFIED, "confidence": 0.0})
 

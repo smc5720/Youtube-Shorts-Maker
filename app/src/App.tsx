@@ -31,6 +31,7 @@ import {
   type RenderWarningItem
 } from './components/RenderScreen'
 import { SceneList } from './components/SceneList'
+import { needsCheck } from './components/StatusBadge'
 import {
   cutsNarration,
   editedCaptions,
@@ -588,7 +589,7 @@ export function App () {
     const acknowledged = review(project).acknowledged
     return items
       .map((item, index) => ({ item, position: index + 1 }))
-      .filter(({ item }) => item.status !== 'verified' && !acknowledged.includes(item.id))
+      .filter(({ item }) => needsCheck(item.status) && !acknowledged.includes(item.id))
       .map(({ item, position }) => ({
         id: item.id,
         position,

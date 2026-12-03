@@ -12,7 +12,7 @@ import type { ContentItem, ContentModule } from '../types'
 import { Icon } from './Icon'
 import { RegenerateButton, type RegenerateState } from './Regenerate'
 import { StaleBadge } from './Stale'
-import { StatusBadge } from './StatusBadge'
+import { needsCheck, StatusBadge } from './StatusBadge'
 
 export function QuestionScreen ({
   module: type, content, items, selectedId, acknowledged, stale, captionsStale, locked,
@@ -70,7 +70,7 @@ export function QuestionScreen ({
                 <span className="mono qrow__number">Q{index + 1}</span>
                 {/* 확인한 문제는 배지를 지우지 않는다 — 검증 결과는 그대로이고 사람이
                     봤다는 사실이 더해질 뿐이다 (확정 스펙 1.4). */}
-                {item.status !== 'verified' && <StatusBadge status={item.status} />}
+                {needsCheck(item.status) && <StatusBadge status={item.status} />}
                 {acknowledged.includes(item.id) && (
                   <span className="vbadge vbadge--acknowledged" data-testid="acknowledged-badge">
                     <Icon name="check" size={12} />
