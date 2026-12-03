@@ -1,0 +1,39 @@
+# 영상 디자인 v2 브리프(#113)의 장면 길이 실측 입력. 최장(상한 가까이)과 최단 문장을 섞었다.
+#   shorts-maker --quiz-file docs/design/v2/brief-samples.yaml --format long
+hook: 이 열 문제를 전부 맞히면 상식 상위 일 퍼센트라고 봐도 됩니다
+cta: 몇 개 맞혔는지 댓글로 남겨 주세요!
+questions:
+  - question: 대한민국에서 가장 높은 산으로 제주도 한가운데에 솟아 있는 산의 이름은?
+    answer: 한라산
+    explanation: 해발 1947미터로 남한에서 가장 높고 정상에는 백록담이라는 화구호가 있습니다
+  - question: 1 더하기 1은?
+    answer: "2"
+    explanation: 둘이다
+  - question: 빛이 진공에서 1초 동안 나아가는 거리는 대략 몇 킬로미터일까요?
+    answer: 약 30만 킬로미터
+    explanation: 정확히는 초속 299792킬로미터이고 지구를 일곱 바퀴 반 도는 거리입니다
+  - question: 물의 화학식은?
+    answer: H2O
+    explanation: 수소 둘, 산소 하나
+  - question: 조선을 세운 사람은?
+    answer: 이성계
+    explanation: 1392년에 조선을 세웠다
+  - question: 지구에서 가장 넓은 바다는?
+    answer: 태평양
+    explanation: 지구 표면의 약 삼분의 일을 차지한다
+  - question: 한 해는 며칠?
+    answer: "365"
+    explanation: 윤년은 366일
+  - question: 사람 몸에서 가장 큰 기관으로 체온을 조절하고 몸을 지키는 것은?
+    answer: 피부
+    explanation: 성인의 피부는 넓이가 약 2제곱미터이고 무게는 체중의 약 16퍼센트를 차지합니다
+  - question: 태양계 행성 중 고리가 가장 뚜렷한 것은?
+    answer: 토성
+    explanation: 얼음과 암석 조각으로 이루어진 고리다
+  - question: 세계에서 가장 긴 강은?
+    answer: 나일강
+    explanation: 길이가 약 6650킬로미터다
+metadata:
+  titles: [상식 퀴즈 10문제, 이거 다 알면 상식왕, 10초 안에 맞혀 보세요]
+  description: 장면 길이 실측용
+  tags: [상식, 퀴즈]
