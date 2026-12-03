@@ -108,10 +108,13 @@ FFmpeg `borderw=N`은 N픽셀 전부 바깥이라, 시안의 `stroke: 8px`을 `b
 
 | 장면 | 변경 전 | **확정** | 위치 |
 | --- | --- | --- | --- |
-| `hook` | 3.0초 | **2.5초** | `scene_template.HOOK_DURATION` |
-| `cta` | 4.0초 | **3.0초** | `scene_template.CTA_DURATION` |
+| `hook` | 3.0초 | **2.5초** → 실측 (목표 2.5초, #134) | `scene_template.HOOK_TARGET` |
+| `cta` | 4.0초 | **3.0초** → 실측 (목표 3.0초, #134) | `scene_template.CTA_TARGET` |
 | `countdown` | 4초 | **3초** | `config.quiz.countdown_sec` 기본값 |
 | `question` / `answer` | 실측 | 실측 (변경 없음) | PRD 7.5.1 |
+
+**후킹·CTA는 #134부터 낭독 장면이다** — 길이는 질문·정답과 같이 실측 오디오 + 패딩(PRD 7.5.1)이고
+위 확정값은 목표치로 남는다. 두 장면에 시간으로 움직이는 요소가 없어 배치는 바뀌지 않는다.
 
 `countdown_sec` 3은 시안의 3 → 2 → 1과 대응한다. **여전히 설정값이므로 4로 올리면 4자리가
 나온다** — 렌더러는 `seconds` 값만큼 센다.

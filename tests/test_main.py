@@ -467,7 +467,8 @@ def test_the_scene_template_leaves_the_narrated_durations_to_the_measurement(
 
     for scene in scenes_artifact(run_dirs(tmp_path)[0])["scenes"]:
         if scene.get("narrate"):
-            assert scene["target_duration"] == 3.0
+            # 목표치는 역할마다 다르다 — 후킹 2.5, CTA 3.0, 질문·정답 3.0 (#134).
+            assert scene["target_duration"] == (2.5 if scene["role"] == "hook" else 3.0)
             assert scene["duration"] != scene["target_duration"]
 
 
@@ -677,7 +678,7 @@ def test_flagged_content_still_produces_the_segments(
     fixed_run(stub_llm, given="아마존강")
 
     assert main(["--topic", "주제", "--out", str(tmp_path)]) == 0
-    assert stub_tts.call_count == 2  # 낭독 장면 2개(문제 하나짜리 응답 세트)
+    assert stub_tts.call_count == 4  # 후킹 + 질문·정답 + CTA (문제 하나짜리 응답 세트)
 
 
 def test_fail_on_flagged_still_leaves_this_runs_artifacts(
@@ -716,7 +717,7 @@ def test_run_writes_one_segment_per_narrated_scene(tmp_path: Path) -> None:
     scenes = scenes_artifact(run_dir)["scenes"]
     narrated = [index for index, scene in enumerate(scenes) if scene.get("narrate")]
 
-    assert len(narrated) == 8  # 기본 4문제 → 질문·정답 각 4개
+    assert len(narrated) == 10  # 기본 4문제 → 후킹 + 질문·정답 각 4개 + CTA (#134)
     assert segment_files(run_dir) == [f"seg-{index:03d}.mp3" for index in narrated]
     for index in narrated:
         assert scenes[index]["audio"] == f"audio/seg-{index:03d}.mp3"
@@ -737,8 +738,8 @@ def test_run_log_records_the_segment_count_and_total_narration(tmp_path: Path) -
 
     log_text = (run_dirs(tmp_path)[0] / LOG_FILENAME).read_text(encoding="utf-8")
 
-    assert "세그먼트 8개 생성 완료" in log_text  # 기본 4문제 → 질문·정답 각 4개
-    assert f"총 낭독 {8 * STUB_SEGMENT_SEC:.2f}초" in log_text
+    assert "세그먼트 10개 생성 완료" in log_text  # 기본 4문제 → 후킹 + 질문·정답 각 4개 + CTA
+    assert f"총 낭독 {10 * STUB_SEGMENT_SEC:.2f}초" in log_text
 
 
 def test_synthesis_failure_exits_nonzero_and_names_the_stage_in_the_log(
@@ -903,8 +904,8 @@ def test_the_captions_match_the_finalized_timeline(tmp_path: Path) -> None:
 
     spans = re.findall(r"(\S+) --> (\S+)", captions_artifact(run_dir))
     # 낭독 장면의 큐는 오프셋에서 열고, 마지막 큐는 확정 총 길이에서 닫힌다 (cta가 마지막
-    # 장면이고 문구가 있다).
-    assert [start for start, _ in spans[1:]][: len(starts)] == [
+    # 장면이고 문구가 있다). 후킹도 낭독 장면이라 첫 큐부터 오프셋이다 (#134).
+    assert [start for start, _ in spans][: len(starts)] == [
         timecode(offset) for offset in starts
     ]
     assert spans[-1][1] == timecode(total)

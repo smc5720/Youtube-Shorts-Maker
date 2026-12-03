@@ -36,7 +36,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import shutil
+import struct
 import subprocess
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -363,8 +365,9 @@ def test_there_is_one_segment_per_narrated_scene(run_dir: Path) -> None:
     scenes = load_scenes(run_dir / SCENES_SCHEMA.name, finalized=True)
     indexes = narrated_indexes(scenes)
 
-    # 문제마다 question·answer 둘이 낭독된다 (`scene_template`). hook·countdown·cta는 아니다.
-    assert len(indexes) == QUESTION_COUNT * 2
+    # 문제마다 question·answer 둘과 hook·cta가 낭독된다 (`scene_template`, #134).
+    # countdown은 아니다.
+    assert len(indexes) == QUESTION_COUNT * 2 + 2
     assert sorted(path.name for path in (run_dir / SEGMENT_DIR).glob("seg-*.mp3")) == [
         Path(segment_path(index)).name for index in indexes
     ]
@@ -431,6 +434,39 @@ def test_the_container_length_matches_the_frame_aligned_total(run_dir: Path) -> 
         probe(run_dir / OUTPUT_NAME, "format=duration")["format"]["duration"]
     )
     assert duration == pytest.approx(expected, abs=1 / FPS)
+
+
+def rms_between(path: Path, start: float, end: float) -> float:
+    """최종 mp4 오디오의 `start`~`end`초 구간 RMS(16비트 정수 단위, 모노로 섞은 값)."""
+    completed = subprocess.run(
+        ["ffmpeg", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}",
+         "-i", str(path), "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"],
+        capture_output=True,
+        check=True,
+    )
+    raw = completed.stdout
+    samples = struct.unpack(f"<{len(raw) // 2}h", raw[: len(raw) // 2 * 2])
+    assert samples, "구간에 오디오 샘플이 없다"
+    return math.sqrt(sum(sample * sample for sample in samples) / len(samples))
+
+
+def test_the_first_half_second_carries_the_hook_narration(run_dir: Path) -> None:
+    """첫 구간이 무음이 아니다 (#134). 후킹 낭독은 `lead_in_sec`(0.3초) 뒤에 열린다.
+
+    **소리의 출처를 함께 가린다** — 0.3초 앞은 조용하고 뒤는 크다. 앞쪽도 크다면 그 소리는
+    낭독이 아니라 다른 층(효과음·음악)이 0초에 얹힌 것이다. 기본 설정은 음악이 없다.
+    """
+    scenes = load_scenes(run_dir / SCENES_SCHEMA.name, finalized=True)
+    hook = scenes["scenes"][0]
+    assert hook["role"] == "hook" and hook["narrate"] is True
+    onset = hook["narration_offset"]
+    assert onset < 0.5
+
+    video = run_dir / OUTPUT_NAME
+    before = rms_between(video, 0.0, max(onset - 0.05, 0.05))
+    after = rms_between(video, onset + 0.05, 0.5)
+    assert after > 1000  # 픽스처 사인파는 -1 dBFS 리미터 아래에서 수천 단위다
+    assert after > before * 10
 
 
 # --- 반복 실행 (PRD 13장) -----------------------------------------------------

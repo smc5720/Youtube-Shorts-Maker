@@ -194,7 +194,7 @@ def test_unchanged_content_reuses_every_segment(
 
     assert stub_tts.call_count == 0
     assert report.synthesized == 0
-    assert report.segment_count == 4
+    assert report.segment_count == 6
     assert mtimes(run_dir) == before
 
 
@@ -289,7 +289,7 @@ def test_adding_and_removing_questions_changes_the_scene_list(run_dir: Path) -> 
     ]
     # 참조는 장면 인덱스로만 매겨진다 — 사라진 문제의 파일이 남아 있어도 목록에 없다.
     referenced = {scene["audio"] for scene in scenes if scene.get("narrate")}
-    assert referenced == {f"audio/seg-{index:03d}.mp3" for index in (1, 3, 4, 6)}
+    assert referenced == {f"audio/seg-{index:03d}.mp3" for index in (0, 1, 3, 4, 6, 7)}
 
 
 def test_regeneration_keeps_the_recorded_format(run_dir: Path) -> None:
@@ -337,12 +337,14 @@ def test_voice_track_and_captions_use_the_overridden_timeline(
 
     scenes = scenes_of(run_dir)["scenes"]
     # `scenes.json`은 얹기 전 값 그대로다 — 사람의 편집은 `project.json`에 산다.
-    assert scenes[0]["duration"] == 2.5
-    # 첫 장면이 3.5초 길어졌으므로 그 뒤 낭독이 전부 그만큼 밀린다.
-    assert delays(mix_command(stub_ffmpeg))[0] == round((6.0 + 0.3) * 1000)
+    hook = scenes[0]["duration"]
+    assert hook == 0.3 + 2.5 + 0.5  # 후킹도 낭독 장면이다 (#134) — 실측 + 패딩
+    # 첫 장면이 6초로 길어졌으므로 그 뒤 낭독이 전부 그만큼 밀린다. 후킹 자신의 낭독은
+    # 장면 시작 기준이라 그대로다.
+    assert delays(mix_command(stub_ffmpeg))[:2] == [300, round((6.0 + 0.3) * 1000)]
     assert abs(total_of(mix_command(stub_ffmpeg)) - report.total_sec) < 0.001
     assert report.total_sec == round(
-        sum(scene["duration"] for scene in scenes) + 3.5, 3
+        sum(scene["duration"] for scene in scenes) + 6.0 - hook, 3
     )
 
     srt = (run_dir / captions.CAPTIONS_NAME).read_text(encoding="utf-8")
@@ -499,7 +501,8 @@ def test_regeneration_reads_the_recorded_config_not_the_working_directory(
 
     run(run_dir)
 
-    assert scenes_of(run_dir)["scenes"][1]["narration_offset"] == 2.8
+    # 기본 `lead_in_sec`(0.3)이다. cwd의 9.0을 읽었다면 첫 낭독이 9초 뒤에 열린다.
+    assert scenes_of(run_dir)["scenes"][0]["narration_offset"] == 0.3
 
 
 def test_missing_run_config_is_a_config_error(run_dir: Path) -> None:
@@ -589,10 +592,11 @@ def test_cancelling_keeps_the_segments_it_already_made(run_dir: Path) -> None:
         run(
             run_dir,
             on_progress=steps.append,
+            # 세 번째 세그먼트가 첫 정답이다 (후킹 → 질문 → 정답, #134).
             should_cancel=lambda: sum(
                 1 for step in steps if step.step == "narration" and step.done
             )
-            >= 1,
+            >= 3,
         )
 
     manifest = json.loads(
@@ -610,7 +614,7 @@ def test_progress_reports_every_step_and_counts_segments(run_dir: Path) -> None:
     assert [step.step for step in steps if step.total == 0] == list(regenerate.STEPS)
     assert [
         (step.done, step.total) for step in steps if step.step == "narration" and step.total
-    ] == [(1, 4), (2, 4), (3, 4), (4, 4)]
+    ] == [(index, 6) for index in range(1, 7)]
 
 
 # --- 앱 백엔드 경계 ------------------------------------------------------------------
@@ -638,7 +642,7 @@ def test_the_app_method_regenerates_and_reports_progress(run_dir: Path) -> None:
 
     result = response["result"]
     assert result["cancelled"] is False
-    assert (result["scene_count"], result["segment_count"], result["synthesized"]) == (8, 4, 1)
+    assert (result["scene_count"], result["segment_count"], result["synthesized"]) == (8, 6, 1)
     assert [event["event"] for event in events] == ["regenerate_progress"] * len(events)
     assert [event["id"] for event in events] == [7] * len(events)
     assert {event["step"] for event in events} == set(regenerate.STEPS)
@@ -758,7 +762,7 @@ def test_report_says_what_was_made(run_dir: Path) -> None:
     report = run(run_dir)
 
     assert report.scene_count == 8
-    assert report.segment_count == 4
+    assert report.segment_count == 6
     assert report.synthesized == 1
     assert report.cue_count == 6
     assert report.voice == VOICE_TRACK

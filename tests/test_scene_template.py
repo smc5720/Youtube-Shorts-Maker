@@ -25,8 +25,8 @@ from shorts_maker.types.quiz.scene_template import (
     ANSWER_SFX,
     CATEGORY_LABELS,
     COUNTDOWN_SFX,
-    CTA_DURATION,
-    HOOK_DURATION,
+    CTA_TARGET,
+    HOOK_TARGET,
     NARRATION_TARGET,
     build,
 )
@@ -36,7 +36,7 @@ CTA = "몇 개 맞혔나요? 댓글로 알려주세요!"
 CATEGORY = "general_knowledge"
 
 NARRATED_ROLES = ("question", "answer")
-FIXED_ROLES = ("hook", "countdown", "cta")
+FIXED_ROLES = ("countdown",)
 HEADING_ROLES = ("question", "countdown", "answer")
 
 # 퀴즈 스펙 2장의 길이 가이드. 확정 합계가 아니라 예산을 대조하는 기준이다.
@@ -169,20 +169,23 @@ def test_scenes_without_narration_get_their_final_duration_here(config: Config) 
 
     fixed = [scene for role in FIXED_ROLES for scene in scenes_of(data, role)]
 
-    assert len(fixed) == 6
+    assert len(fixed) == 4
     for scene in fixed:
         assert scene["duration"] > 0
         assert "narrate" not in scene
         assert "target_duration" not in scene
 
 
-def test_hook_and_cta_carry_the_quiz_text_and_the_fixed_lengths(config: Config) -> None:
+def test_hook_and_cta_are_narrated_and_leave_duration_to_the_audio(config: Config) -> None:
+    """첫 구간이 무음이면 시청자가 가장 많이 떠난다 (#134). 길이는 실측 + 패딩이다."""
     data = build(quiz(), config=config)
 
     hook, cta = data["scenes"][0], data["scenes"][-1]
 
-    assert (hook["text"], hook["duration"]) == (HOOK, HOOK_DURATION)
-    assert (cta["text"], cta["duration"]) == (CTA, CTA_DURATION)
+    assert (hook["text"], hook["narrate"], hook["target_duration"]) == (HOOK, True, HOOK_TARGET)
+    assert (cta["text"], cta["narrate"], cta["target_duration"]) == (CTA, True, CTA_TARGET)
+    assert "duration" not in hook
+    assert "duration" not in cta
 
 
 def test_countdown_duration_matches_its_own_seconds(config: Config) -> None:
@@ -198,15 +201,16 @@ def test_countdown_duration_matches_its_own_seconds(config: Config) -> None:
         assert scene["duration"] == scene["seconds"]
 
 
-def test_the_fixed_lengths_are_the_ones_the_design_verified(config: Config) -> None:
+def test_the_lengths_are_the_ones_the_design_verified(config: Config) -> None:
     """숫자를 상수로 되짚지 않고 직접 적는다 (D1 확정 스펙 3장).
 
-    시안이 이 길이로 프레임 레이아웃을 검증했으므로, 상수가 조용히 바뀌면 검증이 무효가 된다.
+    시안이 이 길이로 프레임 레이아웃을 검증했다. 후킹·CTA는 낭독 장면이 되어(#134) 그 값이
+    확정 길이가 아니라 목표치로 남는다.
     """
     data = build(quiz(1), config=config)
 
-    assert data["scenes"][0]["duration"] == 2.5
-    assert data["scenes"][-1]["duration"] == 3.0
+    assert data["scenes"][0]["target_duration"] == 2.5
+    assert data["scenes"][-1]["target_duration"] == 3.0
     assert scenes_of(data, "countdown")[0]["duration"] == 3.0
 
 

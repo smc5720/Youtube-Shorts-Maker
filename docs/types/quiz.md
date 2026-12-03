@@ -10,7 +10,7 @@
 | 문제 수 | 3~5개 연속형 (기본 4개) |
 | 정답 형식 | 주관식 정답 공개형이 기본. 완성된 문제 파일에 `choices`가 있으면 보기 선택형(2~4개, 9.1 · #111) |
 | 콘텐츠 확보 | 사람이 완성한 YAML 파일(`--quiz-file`, LLM 없음, 3.4) 또는 LLM 자동 생성 |
-| TTS 범위 | 질문 + 정답 낭독 (해설은 자막만) |
+| TTS 범위 | 후킹 + 질문 + 정답 + CTA 첫 줄 낭독 (해설·CTA 고정 두 줄은 화면만, #134) |
 | 사운드 | 카운트다운 비프 / 정답 효과음 기본 탑재 (자체 생성, 7장) |
 | 사실 검증 | 2차 LLM 검증 단계 기본 포함 |
 
@@ -57,29 +57,30 @@ PRD 쪽 서술은 [7.4.1](../PRD.md#741-scenesjson-단일-계약).
 > 고정값으로 구현하면 자막·정답 강조·효과음이 음성과 어긋난다.
 
 ```text
-[0~2.5초]   후킹        강한 첫 문장 (예: "이 상식 4개, 다 맞히면 상위 1%")
+[후킹 ~2.5초] 강한 첫 문장 (예: "이 상식 4개, 다 맞히면 상위 1%") + TTS 낭독  ← 실측 확정
 ── 문제 블록 (문제 수만큼 반복) ──
   [질문 ~4초]   질문 텍스트 크게 표시 + TTS 질문 낭독               ← 실측 확정
   [카운트 3초]  3 → 2 → 1 타이머 오버레이 + 비프음                  ← 고정
   [정답 ~3초]   정답 강조 + 한 줄 해설(자막) + 효과음 + TTS 정답 낭독 ← 실측 확정
 ── 반복 끝 ──
-[마지막 3초]  CTA        "몇 개 맞혔나요? 댓글 + 구독"
+[CTA ~3초]    "몇 개 맞혔나요? 댓글 + 구독" + TTS 첫 줄 낭독             ← 실측 확정
 ```
 
 | 장면 | 길이 결정 | 근거 |
 | --- | --- | --- |
-| `hook` | 고정 2.5초 | 현재 TTS 범위가 질문·정답뿐이라 낭독이 없다 |
+| `hook` | 실측 오디오 + 패딩 (목표 2.5초) | 쇼츠에서 가장 많이 떠나는 첫 구간을 무음으로 두지 않는다 (#134) |
 | `question` | 실측 오디오 + 패딩 | 질문 문장 길이가 문제마다 다르다 |
 | `countdown` | 고정 `countdown_sec` (기본 3초) | 낭독이 없고 숫자 전환이 정수 초에 맞아야 한다 |
 | `answer` | 실측 + **해설 읽기 시간 하한** | 정답 낭독 길이 편차가 크고, 해설은 낭독이 없어 별도 하한이 필요하다 |
-| `cta` | 고정 3.0초 | 낭독이 없다 |
+| `cta` | 실측 오디오 + 패딩 (목표 3.0초) | 첫 줄(`cta`)을 낭독한다. 고정 두 줄(`render.cta_punch`·`cta_tail`)은 화면에만 있다 (#134) |
 
 - 길이 가이드: 3문제 ≈ 36초 / 4문제 ≈ 47초 / 5문제 ≈ 57초. 확정 합계가 PRD 6.3의 45~60초를
   벗어나면 경고만 남기고 렌더는 진행한다.
 - **난이도 오름차순 배치**(easy → hard)로 이탈을 방지한다. 후킹의 "상위 1%"는 마지막 고난도
   문제로 정당화한다.
-- `hook`·`cta`에 낭독을 추가하기로 하면 두 장면은 `narrate: true`가 되고 자동으로 실측 규칙을
-  따른다 — 고정 길이 목록을 코드에 하드코딩하지 않는다.
+- `hook`·`cta`는 #134부터 `narrate: true`이고 실측 규칙을 그대로 따른다 — 바꾼 것은 장면
+  템플릿의 플래그 하나이고 공통 파이프라인에는 고정 길이 목록이 없다. 낭독은 `lead_in_sec`(0.3초)
+  뒤에 열리므로 영상 첫 0.5초 안에 소리가 있다(전 구간 스모크가 잰다).
 
 ## 3. 데이터 스키마
 
@@ -133,26 +134,30 @@ PRD 쪽 서술은 [7.4.1](../PRD.md#741-scenesjson-단일-계약).
   "type": "quiz",
   "scenes": [
     { "role": "hook", "kicker": "상식 퀴즈",
-      "text": "이 상식 4개, 다 맞히면 상위 1%", "duration": 2.5 },
+      "text": "이 상식 4개, 다 맞히면 상위 1%",
+      "narrate": true, "target_duration": 2.5, "duration": 3.0,
+      "audio": "audio/seg-000.mp3", "audio_duration": 2.2, "narration_offset": 0.3 },
     { "role": "question", "question_id": 1, "heading": "세계에서 가장 긴 강은?",
       "text": "세계에서 가장 긴 강은?",
       "narrate": true, "target_duration": 3.0, "duration": 2.94,
-      "audio": "audio/seg-001.mp3", "audio_duration": 2.14, "narration_offset": 2.8 },
+      "audio": "audio/seg-001.mp3", "audio_duration": 2.14, "narration_offset": 3.3 },
     { "role": "countdown", "question_id": 1, "heading": "세계에서 가장 긴 강은?",
       "seconds": 3, "duration": 3.0, "sfx": "beep" },
     { "role": "answer", "question_id": 1, "heading": "세계에서 가장 긴 강은?",
       "text": "나일강", "caption": "약 6,650km로 세계 최장",
       "narrate": true, "target_duration": 3.0, "duration": 2.733,
-      "audio": "audio/seg-003.mp3", "audio_duration": 0.92, "narration_offset": 8.74,
+      "audio": "audio/seg-003.mp3", "audio_duration": 0.92, "narration_offset": 9.24,
       "sfx": "correct" },
-    { "role": "cta", "text": "몇 개 맞혔나요? 댓글로 알려주세요!", "duration": 3.0 }
+    { "role": "cta", "text": "몇 개 맞혔나요? 댓글로 알려주세요!",
+      "narrate": true, "target_duration": 3.0, "duration": 3.2,
+      "audio": "audio/seg-004.mp3", "audio_duration": 2.4, "narration_offset": 11.973 }
   ]
 }
 ```
 
 - `target_duration`은 템플릿이 넣은 목표치이고 확정값과 크게 벌어졌는지 검증할 때만 쓴다.
 - `audio` / `audio_duration` / `narration_offset`은 TTS 단계가 채우고 장면 템플릿은 비워 둔다.
-  `audio` 인덱스는 `scenes` 배열 위치(0-based)라 낭독이 아닌 번호는 비어 있다.
+  `audio` 인덱스는 `scenes` 배열 위치(0-based)라 낭독이 아닌 번호(카운트다운)는 비어 있다.
 - **위 예시의 정답 장면 2.733초는 낭독 기준값 1.72초가 아니라 해설 읽기 하한에서 나왔다**
   (`caption_onset(0.9) + 16자/12cps + tail(0.5)`, PRD 7.5.1).
 - `heading`은 블록 내내 상단에 유지되는 문구다. 장면 템플릿이 question·countdown·answer 세
