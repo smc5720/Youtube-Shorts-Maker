@@ -17,12 +17,16 @@
 - **문제 수 범위는 형식이 정한다** (#153). 쇼츠 3~5, 롱폼 10~30이고 표는 `QUESTION_RANGES`
   하나다. 형식은 파일 칸이 아니라 CLI 인자(`--format`)다 — 같은 파일이 #154에서 롱폼과 쇼츠
   여러 편을 함께 만든다.
+- **한 파일을 롱폼 1편과 쇼츠 여러 편으로 나누는 규칙도 여기 있다** (#154, `split`). 묶음 경계는
+  문제 수로 정해지고 사람이 미리 적을 수 없으므로, 쇼츠 메타데이터는 묶음별 칸 없이 선택 칸
+  `shorts_metadata` 하나를 모든 묶음이 같이 쓴다.
 - **문제 순서는 파일 순서다.** LLM 경로는 난이도로 다시 정렬하지만(`quiz_generator`), 사람이
   정한 순서를 코드가 바꾸면 "왜 2번이 1번 자리에 있지"의 답이 파일에 없다.
 """
 
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -34,7 +38,7 @@ from ...schemas.metadata import SCHEMA_VERSION as METADATA_SCHEMA_VERSION
 from ...schemas.metadata import TITLE_COUNT, validate_metadata
 from ...schemas.quiz import AUTHORED, DIFFICULTIES, SCHEMA_VERSION, TYPE, validate_quiz
 from ...schemas.scenes import DEFAULT_FORMAT, FORMATS
-from ...shorts_types import AuthoredContent, ContentFileError
+from ...shorts_types import AuthoredContent, AuthoredPart, AuthoredSplit, ContentFileError
 from .quiz_generator import (
     CATEGORY,
     LANGUAGE,
@@ -46,7 +50,10 @@ from .quiz_generator import (
 if TYPE_CHECKING:
     from ...config import Config
 
-ROOT_FIELDS = ("hook", "cta", "questions", "metadata")
+ROOT_FIELDS = ("hook", "cta", "questions", "metadata", "shorts_metadata")
+SHORTS_METADATA = "shorts_metadata"
+"""선택 칸 (#154). 한 파일을 나눈 쇼츠 모두가 쓰는 메타데이터이고 모양은 `metadata`와 같다.
+없으면 나눈 쇼츠도 `metadata`를 쓴다. 롱폼과 `--format short|long` 한 편은 언제나 `metadata`다."""
 QUESTION_REQUIRED = ("question", "answer", "explanation")
 QUESTION_OPTIONAL = ("difficulty", "countdown_sec")
 METADATA_FIELDS = ("titles", "description", "tags")
@@ -67,6 +74,11 @@ QUESTION_RANGES: dict[str, tuple[int, int]] = {
 """
 
 _LABELS = {"short": "쇼츠", "long": "롱폼"}
+
+SPLIT_RANGE = (QUESTION_RANGES["short"][0], QUESTION_RANGES["long"][1])
+"""`--format all`이 받는 문제 수 (#154). 쇼츠 한 편을 만들 수 있는 최소부터 롱폼 상한까지다.
+상한을 넘는 파일은 롱폼을 건너뛰고 쇼츠만 만드는 대신 거부한다 — 롱폼을 기대한 사람에게 조용히
+쇼츠만 주면 31번째 문제를 지우면 되는 것을 알 길이 없다."""
 
 if set(QUESTION_RANGES) != set(FORMATS):  # pragma: no cover - 계약과 표가 갈렸을 때만 걸린다
     raise RuntimeError(
@@ -89,11 +101,86 @@ def load(
     """
     data = _read(path)
     errors: list[str] = []
-    content = _content(data, config=config, video_format=video_format, errors=errors)
+    low, high = QUESTION_RANGES[video_format]
+    content = _content(
+        data,
+        config=config,
+        question_range=(low, high),
+        range_label=f"{_LABELS[video_format]}({video_format})",
+        errors=errors,
+    )
     metadata = _metadata(data, config=config, errors=errors)
+    # 한 편만 만들 때 쓰이지 않는 칸이지만 검사는 한다 — 같은 파일을 `--format all`로 다시
+    # 돌렸을 때 처음 드러나면 고칠 기회를 한 번 잃는다.
+    _metadata(data, config=config, errors=errors, field=SHORTS_METADATA, required=False)
     if errors:
         raise ContentFileError(errors, source=path)
+    return _authored(path, content, metadata)
 
+
+def split(path: Path, *, config: Config) -> AuthoredSplit:
+    """파일 하나 → 롱폼 1편(10문제 이상일 때) + 3~5문제 쇼츠 여러 편 (#154, `--format all`).
+
+    쇼츠 묶음은 `chunk_sizes`가 정하고 파일 순서를 지킨다. **문제 `id`는 파일 번호 그대로다**
+    — 두 번째 묶음의 id가 5~8이어도 화면의 인덱스는 영상 안의 순번이라(D1 5.2) `Q1 / 4`부터
+    나온다. id를 다시 매기면 `quiz.json`의 문제가 파일의 몇 번째인지 사라진다.
+
+    Raises:
+        ContentFileError: 형식을 어겼거나 문제 수가 `SPLIT_RANGE` 밖일 때.
+    """
+    data = _read(path)
+    errors: list[str] = []
+    content = _content(
+        data,
+        config=config,
+        question_range=SPLIT_RANGE,
+        range_label="롱폼과 쇼츠를 함께 만들 때(all)",
+        errors=errors,
+    )
+    metadata = _metadata(data, config=config, errors=errors)
+    shorts_metadata = _metadata(
+        data, config=config, errors=errors, field=SHORTS_METADATA, required=False
+    )
+    if errors:
+        raise ContentFileError(errors, source=path)
+    if data.get(SHORTS_METADATA) is None:
+        shorts_metadata = metadata
+
+    questions = content["questions"]
+    parts: list[AuthoredPart] = []
+    notes: list[str] = []
+    long_low, _ = QUESTION_RANGES["long"]
+    if len(questions) >= long_low:
+        parts.append(AuthoredPart("long", _authored(path, content, metadata)))
+    else:
+        notes.append(
+            f"{len(questions)}문제라 롱폼({long_low}~{QUESTION_RANGES['long'][1]}문제)을 만들지 "
+            "않는다 — 쇼츠만 만든다"
+        )
+
+    start = 0
+    for size in chunk_sizes(len(questions)):
+        chunk = {**content, "questions": questions[start : start + size]}
+        start += size
+        parts.append(AuthoredPart("short", _authored(path, chunk, shorts_metadata)))
+    return AuthoredSplit(parts=tuple(parts), notes=tuple(notes))
+
+
+def chunk_sizes(count: int) -> list[int]:
+    """문제 `count`개를 나눈 쇼츠 묶음 크기 (#154).
+
+    `k = ceil(count / 5)`묶음으로 고르게 나누고 크기 차이가 나면 앞 묶음이 하나 더 크다.
+    `count ≥ 3`이면 모든 묶음이 3~5문제다 — 10 → 5·5, 11 → 4·4·3, 30 → 5×6.
+    """
+    _, most = QUESTION_RANGES["short"]
+    groups = math.ceil(count / most)
+    base, extra = divmod(count, groups)
+    return [base + 1] * extra + [base] * (groups - extra)
+
+
+def _authored(
+    path: Path, content: dict[str, Any], metadata: dict[str, Any]
+) -> AuthoredContent:
     # 위에서 칸을 전부 봤으므로 여기서 걸리는 것은 이 모듈의 조립 결함이다. 그래도 산출물을
     # 쓰기 전에 계약을 확인한다 — 스키마가 바뀌었는데 여기만 낡으면 깨진 파일이 run에 남는다.
     try:
@@ -130,7 +217,12 @@ def _read(path: Path) -> dict[str, Any]:
 
 
 def _content(
-    data: dict[str, Any], *, config: Config, video_format: str, errors: list[str]
+    data: dict[str, Any],
+    *,
+    config: Config,
+    question_range: tuple[int, int],
+    range_label: str,
+    errors: list[str],
 ) -> dict[str, Any]:
     caps = length_caps(config)
     _unknown(data, ROOT_FIELDS, where="최상위", errors=errors)
@@ -145,11 +237,10 @@ def _content(
     elif not isinstance(raw, list):
         errors.append("questions: 문제 목록이어야 한다 (각 문제를 '- '로 시작한다)")
     else:
-        low, high = QUESTION_RANGES[video_format]
+        low, high = question_range
         if not low <= len(raw) <= high:
             errors.append(
-                f"questions: {_LABELS[video_format]}({video_format})는 {low}~{high}문제여야 "
-                f"한다. 받은 값: {len(raw)}문제"
+                f"questions: {range_label}는 {low}~{high}문제여야 한다. 받은 값: {len(raw)}문제"
             )
         for number, item in enumerate(raw, start=1):
             question = _question(item, number=number, config=config, caps=caps, errors=errors)
@@ -210,37 +301,46 @@ def _question(
     return question
 
 
-def _metadata(data: dict[str, Any], *, config: Config, errors: list[str]) -> dict[str, Any]:
-    raw = data.get("metadata")
+def _metadata(
+    data: dict[str, Any],
+    *,
+    config: Config,
+    errors: list[str],
+    field: str = "metadata",
+    required: bool = True,
+) -> dict[str, Any]:
+    """`metadata` 또는 같은 모양의 `shorts_metadata` 칸 (#154)."""
+    raw = data.get(field)
     titles: list[str] = []
     description = ""
     tags: list[str] = []
 
     if raw is None:
-        errors.append(
-            "metadata: 필수 칸이 없다 — 업로드용 제목 "
-            f"{TITLE_COUNT}개(titles)·설명(description)·태그(tags)를 적는다"
-        )
+        if required:
+            errors.append(
+                f"{field}: 필수 칸이 없다 — 업로드용 제목 "
+                f"{TITLE_COUNT}개(titles)·설명(description)·태그(tags)를 적는다"
+            )
     elif not isinstance(raw, dict):
-        errors.append("metadata: titles·description·tags 칸을 가진 항목이어야 한다")
+        errors.append(f"{field}: titles·description·tags 칸을 가진 항목이어야 한다")
     else:
-        _unknown(raw, METADATA_FIELDS, where="metadata", errors=errors)
+        _unknown(raw, METADATA_FIELDS, where=field, errors=errors)
         title_max_len = config.get("metadata.title_max_len")
         titles = _texts(
-            raw, "titles", label="metadata titles", cap=title_max_len,
+            raw, "titles", label=f"{field} titles", cap=title_max_len,
             cap_key="metadata.title_max_len", errors=errors,
         )
         if raw.get("titles") is not None and len(titles) != TITLE_COUNT:
             errors.append(
-                f"metadata titles: 정확히 {TITLE_COUNT}개여야 한다. 받은 값: {len(titles)}개"
+                f"{field} titles: 정확히 {TITLE_COUNT}개여야 한다. 받은 값: {len(titles)}개"
             )
-        description = _text(raw, "description", label="metadata description", errors=errors)
+        description = _text(raw, "description", label=f"{field} description", errors=errors)
 
         tag_max_count = config.get("metadata.tag_max_count")
-        tags = _texts(raw, "tags", label="metadata tags", errors=errors)
+        tags = _texts(raw, "tags", label=f"{field} tags", errors=errors)
         if raw.get("tags") is not None and not 1 <= len(tags) <= tag_max_count:
             errors.append(
-                f"metadata tags: 1~{tag_max_count}개여야 한다 (metadata.tag_max_count). "
+                f"{field} tags: 1~{tag_max_count}개여야 한다 (metadata.tag_max_count). "
                 f"받은 값: {len(tags)}개"
             )
 

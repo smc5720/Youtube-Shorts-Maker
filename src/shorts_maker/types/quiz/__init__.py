@@ -29,6 +29,8 @@ SHORTS_TYPE = ShortsType(
     # 완성된 문제 YAML 파일 (#144). 파이프라인이 run 디렉터리를 만들기 전에 부르고, 이 경로는
     # 생성기·검증기·메타데이터 생성기를 부르지 않는다.
     content_loader=quiz_file.load,
+    # 한 파일 → 롱폼 1편 + 3~5문제 쇼츠 여러 편 (#154). 묶음 경계는 문제 수가 정한다.
+    content_splitter=quiz_file.split,
     # 낭독 대상이 `quiz.json`의 질문·정답 필드이므로 별도 대본이 없다 (PRD 6.2, 퀴즈 스펙 4장).
     produces_script=False,
     # 주제에서 바로 문제를 만든다. 요약할 원문이 없다.

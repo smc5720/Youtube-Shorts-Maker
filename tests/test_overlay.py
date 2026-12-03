@@ -141,13 +141,29 @@ def test_the_hook_meta_is_computed_from_the_scene_list() -> None:
 
 
 def test_the_question_index_counts_the_distinct_questions() -> None:
-    """`Q2 / 4`. 총 문제 수도 `scenes.json`에서 나온다 (확정 스펙 5.2)."""
+    """`Q1 / 1`. 총 문제 수도 `scenes.json`에서 나온다 (확정 스펙 5.2)."""
     scenes = quiz_scenes()
     scenes["scenes"][1]["question_id"] = 3
     scenes["scenes"][2]["question_id"] = 3
     scenes["scenes"][3]["question_id"] = 3
 
-    assert "Q3 / 1" in texts(filters(scenes))
+    assert "Q1 / 1" in texts(filters(scenes))
+
+
+def test_the_vertical_index_is_the_ordinal_not_the_question_id() -> None:
+    """한 파일을 나눈 쇼츠(#154)의 두 번째 묶음은 id가 5~8이다. id를 그대로 쓰면 `Q8 / 4`가
+    된다 — 세로도 가로(11.5)처럼 영상 안의 순번이다 (확정 스펙 5.2)."""
+    scenes = quiz_scenes()
+    base = scenes["scenes"][1:4]
+    body = []
+    for question_id in (5, 6, 7, 8):
+        for scene in base:
+            body.append({**scene, "question_id": question_id})
+    scenes["scenes"] = [scenes["scenes"][0], *body, scenes["scenes"][-1]]
+
+    drawn = set(texts(filters(scenes)))
+    assert {"Q1 / 4", "Q2 / 4", "Q3 / 4", "Q4 / 4"} <= drawn
+    assert not any(text.startswith(("Q5 ", "Q8 ")) for text in drawn)
 
 
 def test_the_cta_punch_and_tail_come_from_the_settings() -> None:

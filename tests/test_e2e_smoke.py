@@ -16,11 +16,13 @@ PRD 13장 성공 기준의 첫 항목("하나의 주제 입력으로 `final_shor
   duration 확정이 실측 경로를 지나지 않는다. 여기서 재는 값은 전부 진짜여야 한다.
   그래서 FFmpeg가 없는 환경에서는 실패가 아니라 skip이다.
 
-**실행은 네 번뿐이고 확인은 그 결과에 대해서 한다.** 27초 남짓한 1080x1920 인코딩이 실행당
+**실행은 다섯 번뿐이고 확인은 그 결과에 대해서 한다.** 27초 남짓한 1080x1920 인코딩이 실행당
 붙으므로 테스트마다 파이프라인을 다시 돌리면 이 파일 하나가 분 단위로 늘어난다. 모듈 스코프
 픽스처가 (1) 같은 입력 2회 연속 + (2) `--fail-on-flagged` 1회 + (3) 완성된 문제 파일
 (`--quiz-file`, #144) 1회를 돌리고, 각 테스트는 그 산출물을 읽는다. (3)은 `--fail-on-flagged`를
 붙여 돈다 — 사람이 쓴 문제가 게이트에 걸리지 않는다는 것까지 실행 하나로 본다.
+(4) 한 파일 → 롱폼 + 쇼츠 여러 편(`--format all`, #154) 1회. 롱폼 하한인 10문제라 롱폼 1편과
+5문제 쇼츠 2편이 나온다 — 실행은 하나지만 인코딩은 세 편이다.
 
 `quiz.question_count`를 타입 하한인 3으로 내리는 것도 같은 이유다 — 검사 대상은 영상 길이가
 아니라 경로다. `tts.cache_dir`도 함께 옮긴다. 기본값 `.cache/tts`는 실행 디렉터리 기준이라
@@ -78,6 +80,8 @@ pytestmark = pytest.mark.skipif(
 )
 
 TOPIC = "세계 지리 상식"
+SPLIT_QUESTION_COUNT = 10
+"""`--format all` 실행의 문제 수. 롱폼이 나오는 하한이다 (`quiz_file.QUESTION_RANGES`)."""
 EXAMPLE_QUIZ_FILE = Path(__file__).resolve().parent.parent / "examples" / "quiz.yaml"
 """저장소의 예시 파일 (#144). 문서가 가리키는 파일 그대로 돈다 — 예시가 낡으면 여기서 깨진다."""
 QUESTION_COUNT = 3
@@ -182,6 +186,13 @@ class Smoke:
     authored_llm_calls: int
     """4회차 동안 늘어난 LLM 호출 수. 이 경로의 약속이 0이다."""
 
+    split: Path
+    """`--format all`로 돈 5회차의 상위 디렉터리 (#154). 아래에 편마다 run 디렉터리가 있다."""
+
+    split_exit: int
+
+    split_llm_calls: int
+
 
 def run_dirs(output_root: Path) -> list[Path]:
     return sorted(path for path in output_root.iterdir() if path.is_dir())
@@ -237,6 +248,16 @@ def smoke(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Smoke]:
             output_root,
         )
         authored_llm_calls = llm.call_count - calls_before
+        # 한 파일 → 롱폼 + 쇼츠 여러 편 (#154).
+        split_file = base / "split.yaml"
+        split_file.write_text(_split_quiz(SPLIT_QUESTION_COUNT), encoding="utf-8")
+        calls_before = llm.call_count
+        split_exit, split = _run(
+            ["--quiz-file", str(split_file), "--format", "all", "--out", str(output_root),
+             "--config", str(config_path)],
+            output_root,
+        )
+        split_llm_calls = llm.call_count - calls_before
     finally:
         patch.undo()
 
@@ -250,6 +271,23 @@ def smoke(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Smoke]:
         authored=authored,
         authored_exit=authored_exit,
         authored_llm_calls=authored_llm_calls,
+        split=split,
+        split_exit=split_exit,
+        split_llm_calls=split_llm_calls,
+    )
+
+
+def _split_quiz(count: int) -> str:
+    """문제 `count`개짜리 파일. 질문은 서로 다르게 적는다 — 같은 문장이면 TTS 캐시가 한
+    세그먼트를 돌려 써서 실제 실행과 모양이 달라진다."""
+    items = "".join(
+        f"  - question: 세계 지리 질문 {n}번은?\n    answer: 정답 {n}\n"
+        f"    explanation: 해설 {n}번이다\n"
+        for n in range(1, count + 1)
+    )
+    return (
+        "hook: 지리 상식 퀴즈\ncta: 몇 개 맞혔나요\nquestions:\n" + items
+        + "metadata:\n  titles: [가, 나, 다]\n  description: 설명\n  tags: [지리]\n"
     )
 
 
@@ -542,5 +580,43 @@ def test_the_quiz_file_video_length_matches_its_timeline(smoke: Smoke) -> None:
     duration = float(
         probe(smoke.authored / OUTPUT_NAME, "format=duration")["format"]["duration"]
     )
+
+    assert duration == pytest.approx(align(scenes).total_sec, abs=1 / FPS)
+
+
+# --- 한 파일 → 롱폼 + 쇼츠 여러 편 (#154) -------------------------------------
+
+
+def _output(run_dir: Path) -> Path:
+    """파일명은 문자열로 적지 않고 `render.output`을 읽는다 (CLAUDE.md)."""
+    return run_dir / load_project(run_dir / PROJECT_SCHEMA.name)["render"]["output"]
+
+
+def test_one_file_makes_the_long_form_and_the_shorts(smoke: Smoke) -> None:
+    """#147·#154 완료 조건 — 완성된 문제 파일 하나로 CLI 한 번에 롱폼과 쇼츠가 각각 나온다."""
+    assert smoke.split_exit == 0
+    assert smoke.split_llm_calls == 0
+    assert sorted(p.name for p in smoke.split.iterdir()) == ["long", "short-01", "short-02"]
+
+    sizes = {
+        name: (
+            probe(_output(smoke.split / name), "stream=width,height")["streams"][0]["width"],
+            probe(_output(smoke.split / name), "stream=width,height")["streams"][0]["height"],
+        )
+        for name in ("long", "short-01", "short-02")
+    }
+    assert sizes == {
+        "long": (1920, 1080),
+        "short-01": (CANVAS_WIDTH, CANVAS_HEIGHT),
+        "short-02": (CANVAS_WIDTH, CANVAS_HEIGHT),
+    }
+
+
+@pytest.mark.parametrize("name", ["long", "short-01", "short-02"])
+def test_each_split_video_length_matches_its_timeline(smoke: Smoke, name: str) -> None:
+    """편마다 온전한 run이다 — 각자의 확정 타임라인과 컨테이너 길이가 맞는다."""
+    run_dir = smoke.split / name
+    scenes = load_scenes(run_dir / SCENES_SCHEMA.name, finalized=True)
+    duration = float(probe(_output(run_dir), "format=duration")["format"]["duration"])
 
     assert duration == pytest.approx(align(scenes).total_sec, abs=1 / FPS)
