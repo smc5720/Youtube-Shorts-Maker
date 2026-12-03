@@ -73,7 +73,7 @@ cd app && npm install && npm start
 `config.used.yaml`은 기록이지 입력이 아닙니다 — 고쳐도 그 run이 다시 돌지 않습니다. 대신
 그대로 복사해 `--config`로 넘기면 같은 설정으로 새 run을 만들 수 있습니다.
 
-### 입력 다섯 갈래 — 정확히 하나가 필수
+### 입력 여섯 갈래 — 정확히 하나가 필수
 
 **완성된 문제 파일** — 문제·정답·해설·업로드 제목/설명/태그를 다 쓴 YAML 파일을 넣으면
 **LLM을 부르지 않고** 그대로 영상을 만듭니다. 적은 글자가 그대로 화면·낭독·`metadata.json`이
@@ -93,6 +93,10 @@ shorts-maker --quiz-file 문제11개.yaml --format all    # 롱폼 1편 + 쇼츠
 미만이면 롱폼 없이 쇼츠만 만듭니다. 쇼츠의 업로드 제목·설명·태그를 따로 쓰려면 파일에
 `shorts_metadata`를 적습니다(모든 쇼츠가 같이 씁니다). 한 편이 실패하면 나머지는 그대로 만들고,
 요약에 나온 대로 그 하위 디렉터리에 `--resume`을 하면 됩니다.
+
+문제마다 `choices`(보기 2~4개)를 적으면 **보기 선택형**이 됩니다 — 질문 아래 A·B·C·D 보기가
+뜨고 정답 장면에서 정답 보기가 강조됩니다. 모든 문제에 적거나 모두 빼야 하고, `answer`는 보기 중
+하나와 글자가 같아야 합니다. 예시는 [`examples/quiz-choices.yaml`](examples/quiz-choices.yaml)입니다.
 
 칸이 빠졌거나 글자 수 상한을 넘었거나 문제 수가 형식의 범위를 벗어나면, run 디렉터리를 만들기 전에
 "문제 2 answer: 필수 칸이 없다"처럼 위치를 말하며 멈춥니다(종료 코드 3). 사람이 쓴 문제는
@@ -146,15 +150,28 @@ shorts-maker --resume outputs/run-20260820-101500 --force render   # 영상이 �
 없는지 알려주며 멈춥니다 — 그때는 새로 실행합니다. 콘텐츠를 **고쳐서** 반영하려는 것이라면
 이어 돌리기가 아니라 앱의 재생성입니다.
 
+**정지 프레임** — 만든 run 디렉터리의 장면마다 한가운데 프레임을 PNG로 뽑습니다. 렌더하지
+않고 FFmpeg 프로세스 하나로 장면 전부를 만들며(수 초), 최종 영상과 같은 배경·오버레이로 그립니다.
+Claude Code에게 이 PNG를 읽혀 글자가 넘치거나 겹치지 않는지 확인하는 용도입니다.
+
+```bash
+shorts-maker --frames outputs/run-20260820-101500           # → frames/scene-000.png …
+shorts-maker --frames outputs/run-20260820-101500/short-01  # --format all은 편마다
+```
+
+`scenes.json`과 `project.json`이 있는 run이면 됩니다 — 렌더만 실패한 run도 됩니다. 다시 뽑으면
+`frames/`를 통째로 바꿉니다. 쇼츠는 1080×1920, 롱폼은 1920×1080입니다.
+
 ### 인자
 
 | 인자 | 기본값 | 설명 |
 | --- | --- | --- |
-| `--quiz-file` | (다섯 중 하나 필수) | 문제·정답·해설·메타데이터를 다 쓴 YAML 파일. LLM을 부르지 않음 |
-| `--topic` | (다섯 중 하나 필수) | 쇼츠로 만들 주제 한 줄 |
-| `--text-file` | (다섯 중 하나 필수) | 원문 텍스트 파일. 첫 비어 있지 않은 줄이 제목이 됨 |
-| `--url` | (다섯 중 하나 필수) | 본문을 추출할 링크. `[source]` extra 필요 |
-| `--resume` | (다섯 중 하나 필수) | 이어서 돌릴 기존 run 디렉터리 |
+| `--quiz-file` | (여섯 중 하나 필수) | 문제·정답·해설·메타데이터를 다 쓴 YAML 파일. LLM을 부르지 않음 |
+| `--topic` | (여섯 중 하나 필수) | 쇼츠로 만들 주제 한 줄 |
+| `--text-file` | (여섯 중 하나 필수) | 원문 텍스트 파일. 첫 비어 있지 않은 줄이 제목이 됨 |
+| `--url` | (여섯 중 하나 필수) | 본문을 추출할 링크. `[source]` extra 필요 |
+| `--resume` | (여섯 중 하나 필수) | 이어서 돌릴 기존 run 디렉터리 |
+| `--frames` | (여섯 중 하나 필수) | 기존 run 디렉터리의 장면별 정지 프레임을 `frames/`에 PNG로 뽑음 |
 | `--type` | `quiz` | 쇼츠 타입 |
 | `--format` | `short` | 화면 형식. `short` 세로 쇼츠(3~5문제) / `long` 가로 16:9 롱폼(10~30문제, `--quiz-file` 전용) / `all` 한 파일에서 롱폼 + 쇼츠 여러 편(3~30문제, `--quiz-file` 전용) |
 | `--out` | `outputs` | run 디렉터리를 만들 상위 경로 |
@@ -165,7 +182,7 @@ shorts-maker --resume outputs/run-20260820-101500 --force render   # 영상이 �
 | `--version` | | 버전을 출력하고 종료 |
 
 위 표의 `--type`·`--out`·`--config`·`--fail-on-flagged`는 **생성 실행에서만 뜻이 있습니다** —
-`--resume`과 함께 주면 거부합니다. 이어 돌리기는 그 run의 설정 기록과 산출물로 돌기 때문에,
+`--resume`·`--frames`와 함께 주면 거부합니다. 이어 돌리기는 그 run의 설정 기록과 산출물로 돌기 때문에,
 받아 놓고 무시하면 반영됐다고 오해하게 됩니다.
 
 ### 종료 코드
@@ -194,6 +211,7 @@ shorts-maker --resume outputs/run-20260820-101500 --force render   # 영상이 �
 | `project.json` | 사람이 앱에서 얹는 편집(`render.scene_overrides` · `review`)이 사는 자리 |
 | `final_short.mp4` | 1080×1920 · h264 · yuv420p · 30fps, 오디오 aac 한 스트림 |
 | `source.json` | 받은 원문 전체와 출처. **`--text-file`·`--url` 경로만** |
+| `frames/scene-*.png` | 장면별 정지 프레임. **`--frames`를 실행했을 때만** |
 
 `script.txt`·`summary.json`·`source.json`은 **타입과 입력 경로에 따라 생기지 않으며, 없는
 것이 실패가 아닙니다** — 퀴즈 + `--topic` 경로에서는 만들지 않습니다.

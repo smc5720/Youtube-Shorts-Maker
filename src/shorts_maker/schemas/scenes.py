@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from ..shorts_types import available_types
-from .core import Object, Schema, choices_from, flag, integer, items, number, text
+from .core import Object, Scalar, Schema, choices_from, flag, integer, items, number, text
 
 SCHEMA_VERSION = 1
 KNOWN_VERSIONS = (1,)
@@ -103,6 +103,13 @@ _SCENE = Object(
         "kicker": text(required=False),
         "seconds": integer(required=False, minimum=1),
         "sfx": text(required=False),
+        # 화면에만 있는 보기 목록 (#166, D1 확정 스펙 5.7·11.11). 있으면 렌더러가 보기
+        # 선택형으로 그린다 — 질문 아래 보기, 작은 카운트다운, 정답 장면은 정답 보기 강조.
+        # 낭독·자막에는 들어가지 않는다. 같은 블록의 장면들이 같은 값을 든다(`heading`처럼).
+        "choices": items(Scalar("str"), min_items=2, max_items=4, required=False),
+        # 정답 보기의 위치(0부터). 정답 장면에만 있다 — 렌더러가 `text`와 보기를 글자로
+        # 비교하지 않게 하는 칸이다. 비교는 장면 템플릿이 한 번 한다.
+        "correct_choice": integer(required=False, minimum=0),
     }
 )
 
@@ -161,6 +168,15 @@ def _check_scene_roles(data: Any, errors: list[str]) -> None:
         if scene["role"] == "countdown" and "seconds" not in scene:
             # 렌더러가 3-2-1 오버레이를 그릴 때 세는 초 수다 (#21).
             errors.append(f"{path}.seconds: countdown 장면에 필요하다")
+        if "correct_choice" in scene:
+            choices = scene.get("choices")
+            if choices is None:
+                errors.append(f"{path}.correct_choice: choices가 있는 장면에만 둔다")
+            elif scene["correct_choice"] >= len(choices):
+                errors.append(
+                    f"{path}.correct_choice: 보기 {len(choices)}개의 범위를 벗어났다. "
+                    f"받은 값: {scene['correct_choice']}"
+                )
 
 
 def _check_finalized(data: Any, errors: list[str]) -> None:

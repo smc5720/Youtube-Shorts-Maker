@@ -121,6 +121,12 @@ def _question_block(question: Mapping[str, Any]) -> list[dict[str, Any]]:
     question_id = question["id"]
     seconds = question["countdown_sec"]
     heading = question["question"]
+    # 보기 선택형 (#166). 세 장면 모두 같은 목록을 들고, 정답 위치는 정답 장면에만 둔다 —
+    # 렌더러가 `quiz.json`을 열지 않으므로(1.1) `answer`와의 글자 비교는 여기서 한 번 한다.
+    # 정답이 보기에 있다는 것은 `quiz.json` 스키마가 이미 보장한다.
+    choices = question.get("choices")
+    shown = {"choices": list(choices)} if choices else {}
+    picked = {"correct_choice": list(choices).index(question["answer"])} if choices else {}
     return [
         {
             "role": "question",
@@ -129,6 +135,7 @@ def _question_block(question: Mapping[str, Any]) -> list[dict[str, Any]]:
             "text": heading,
             "narrate": True,
             "target_duration": NARRATION_TARGET,
+            **shown,
         },
         {
             "role": "countdown",
@@ -137,6 +144,7 @@ def _question_block(question: Mapping[str, Any]) -> list[dict[str, Any]]:
             "seconds": seconds,
             "duration": float(seconds),
             "sfx": COUNTDOWN_SFX,
+            **shown,
         },
         {
             "role": "answer",
@@ -148,5 +156,7 @@ def _question_block(question: Mapping[str, Any]) -> list[dict[str, Any]]:
             "narrate": True,
             "target_duration": NARRATION_TARGET,
             "sfx": ANSWER_SFX,
+            **shown,
+            **picked,
         },
     ]

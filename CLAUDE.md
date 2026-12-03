@@ -27,6 +27,11 @@ YouTube Shorts Maker — 세로형 쇼츠 자동 생성 엔진 + 편집 앱.
   `video_renderer.CANVASES`), #151(가로 배치 스펙, D1 확정 스펙 11장), #152(렌더, 배치 표
   `overlay.LAYOUTS`), #153(`--format long`), #154(`--format all`, 한 파일 → 롱폼 + 쇼츠 여러 편)가
   끝났다. **다음은 #147 체크리스트에서 고른다** — #158(어절 줄바꿈 줄 수 검사)도 끝났고 3절도 정리됐다(앱은 얼림). **줄 수 검사는 `overlay.line_overflow` 하나이고 타입 패키지는 칸 → 요소 이름(`LINE_ELEMENTS`)만 든다**.
+  **#163(`--frames`)·#165(보기 배치, D1 5.7·11.11)·#166(보기 선택형 구현)도 끝났다.** 보기 선택형에서
+  렌더러는 **정답을 확대하지 않는다**(보기 띠가 정답 박스 자리다) — 공개는 정답 보기 강조이고 정답
+  위치는 장면 템플릿이 `correct_choice`로 넘긴다(렌더러가 글자로 비교하지 않는다). `choices`는
+  생성 필드가 아니라 `CAPPED_FIELDS`에 없고 `LINE_ELEMENTS`에만 있다(상한은 `quiz.choice_max_len`).
+  `--frames`는 `--resume`처럼 기존 run을 가리키는 입력이고 `run.log`에 쓰지 않는다.
   **`--format all`의 상위 디렉터리는 run이 아니다** — 편마다 하위(`long/`·`short-01/`…)가 온전한
   run이고 `--resume`도 그쪽에 한다. 어떻게 나눌지는 타입의 `content_splitter`(`quiz_file.split`)가
   정한다 — 파이프라인이 나누면 `questions`를 알게 된다. **나눈 쇼츠의 `quiz.json` id는 파일

@@ -111,6 +111,10 @@ PRD 쪽 서술은 [7.4.1](../PRD.md#741-scenesjson-단일-계약).
 ```
 
 - `difficulty`: `easy` | `medium` | `hard`. 장면 배치가 이 순서를 따른다.
+- `choices`: **선택 칸**, 보기 선택형일 때만 있는 문자열 2~4개(#166). 있으면 파일 안의 모든 문제에
+  있고, `answer`는 그중 하나와 글자 그대로 같으며, 보기끼리 겹치지 않는다(`schemas/quiz.py`의
+  `_check_choices`). 정답 위치를 따로 적는 칸은 없다. 완성된 문제 파일(3.4)에서만 오고 LLM 생성
+  경로는 만들지 않는다 — 그래서 생성기가 넘기는 JSON Schema에도 없다.
 - `verify.status`: `verified` | `unverified` | `flagged` | `authored`. 앞의 셋은 검증 단계(5장)가
   내고, `authored`는 사람이 완성해 넣은 문제다(3.4) — `confidence`가 **없고**, 나머지 셋에서는
   필수다(`schemas/quiz.py`의 `_check_confidence`).
@@ -155,6 +159,11 @@ PRD 쪽 서술은 [7.4.1](../PRD.md#741-scenesjson-단일-계약).
   장면에 같은 값을 넣는다 — 질문 장면에서는 `text`와 중복이지만 정답 장면에서는 `text`가
   정답이고 `heading`이 질문이라 두 필드가 갈라져야 하고, 렌더러 규칙을 **"`heading`이 있으면
   상단에 그린다"** 하나로 두는 편이 싸다.
+- **`choices`·`correct_choice`는 보기 선택형에서만 있다** (#166). `choices`는 question·countdown·
+  answer 세 장면에 같은 목록으로(`heading`과 같은 방식), `correct_choice`(정답 보기의 0부터 위치)는
+  answer 장면에만 들어간다. 정답 위치를 장면 템플릿이 계산해 넘기는 것은 렌더러가 `text`와 보기를
+  글자로 비교하지 않게 하기 위해서다. 렌더러는 `choices`가 있으면 D1 5.7·11.11의 배치로 그리고
+  (보기 목록, 작은 카운트다운, 정답 확대 대신 정답 보기 강조), 낭독·자막은 바뀌지 않는다.
 - `kicker`는 본문 위 작은 라벨이고 hook 장면에만 있다. 장면 템플릿이 `category`를 한국어
   라벨로 옮기며(`general_knowledge` → `상식 퀴즈`) **매핑은 타입 패키지가 소유한다.** 매핑에
   없는 카테고리를 만나면 장면 템플릿이 오류로 멈춘다 — 영어 이름을 내거나 라벨을 비우면 렌더
@@ -211,6 +220,7 @@ metadata:
 | `questions[].question` · `answer` · `explanation` | 필수 | `quiz.<칸>_max_len`, 그리고 화면 줄 수(아래) |
 | `questions[].countdown_sec` | 선택 | config `quiz.countdown_sec`. 1 이상의 정수 |
 | `questions[].difficulty` | 선택 | `medium`. `easy` / `medium` / `hard` |
+| `questions[].choices` | 선택 | 없으면 주관식. 있으면 보기 선택형 — **모든 문제에 있거나 모두 없어야 한다.** 문제마다 2~4개, 서로 달라야 하고 각 `quiz.choice_max_len`(14자, D1 5.7) 이하이며 화면 한 줄. `answer`는 그중 하나와 글자 그대로 같아야 한다 |
 | `metadata.titles` | 필수 | 정확히 3개, 각 `metadata.title_max_len` 이하 |
 | `metadata.description` | 필수 | |
 | `metadata.tags` | 필수 | 1 ~ `metadata.tag_max_count`개 |
@@ -243,8 +253,10 @@ metadata:
     않으므로 그런 문장을 쓰려면 `--format all`이 아니라 형식별로 따로 돌린다.
   - 나누는 규칙은 `quiz_file.split`이고 파이프라인에는 `ShortsType.content_splitter`로 노출된다 —
     `content_loader`와 같은 성격이다. 디렉터리 배치는 PRD 6.2.
-- **보기 선택형은 선택 칸 `choices`로 만든다** (#111 결정, 구현 #166). 지금은 결정만 있고 파서가
-  받지 않는다 — 모르는 칸이라 거부된다. 규칙은 9.1, 화면 배치는 #165가 D1 스펙에 정한다.
+- **보기 선택형은 선택 칸 `choices`로 만든다** (#111 결정, 구현 #166). 규칙은 9.1, 화면 배치는 D1
+  확정 스펙 5.7(세로)·11.11(가로), 예시는 [`examples/quiz-choices.yaml`](../../examples/quiz-choices.yaml)이다.
+  보기는 화면에만 있고 낭독·자막에 들어가지 않는다. 위반은 다른 칸과 같은 목록에 "문제 N choices"로
+  남는다(종료 코드 3).
 - **글자 수 상한 안이어도 화면 줄 수를 넘으면 거부한다** (#158). 줄바꿈이 어절 단위라 41자 질문이
   세로 질문 칸에서 4줄(상한 3줄)이 될 수 있다. 검사는 렌더러 표(`overlay.line_overflow`)로 하고,
   `--format`과 무관하게 세로·가로 둘 다 본다 — 실제로 걸리는 쪽은 세로다. 고치는 방법은 문장을
@@ -534,8 +546,10 @@ assets/
   - **`answer`는 `choices` 중 하나와 글자 그대로 같아야 한다.** 정답 위치를 따로 적는 칸(인덱스)을
     두면 정답이 두 곳에 생긴다. 비교는 `BaseLoader`로 읽은 문자열 그대로다.
   - **보기는 낭독하지 않는다** — 화면에만 있고 TTS·SRT에 들어가지 않는다(해설과 같다). 4개를 읽으면
-    문제당 수 초가 늘어 5문제 쇼츠가 60초를 넘는다. 읽을 시간이 질문 + 카운트다운으로 충분한지는
-    #165가 확인한다.
+    문제당 수 초가 늘어 5문제 쇼츠가 60초를 넘는다. 읽을 시간은 질문 + 카운트다운으로 충분하다고
+    봤다(D1 5.7 — 최장 56자 4.7초 ≤ 낭독 2초 + 카운트다운 3초). 하한을 두지 않는다.
+  - **화면 배치는 D1 5.7·11.11이다** (#165). 라벨 A·B·C·D, 보기 한 줄 48px, 상한
+    `quiz.choice_max_len` 14자, 정답 확대 대신 정답 보기 강조 + 오답 감쇠, 카운트다운 숫자 160px.
   - **장면 구성은 그대로다**(hook → (question · countdown · answer)×N → cta). 보기는 `question`부터
     `answer`까지 화면에 있고, 정답 공개는 정답 보기를 강조하는 것으로 바뀐다. 렌더러는 `quiz.json`을
     열지 않으므로(1.1) 장면 템플릿이 보기와 정답 위치를 `scenes.json`으로 옮긴다.

@@ -410,6 +410,7 @@ def test_every_documented_key_has_a_default() -> None:
         "quiz.answer_max_len",
         "quiz.cta_max_len",
         "quiz.explanation_max_len",
+        "quiz.choice_max_len",
         "metadata.title_max_len",
         "metadata.tag_max_count",
         "render.font_path",

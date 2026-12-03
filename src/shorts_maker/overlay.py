@@ -92,6 +92,17 @@ ANSWER_GROWN_SEC = 0.50
 #23이 이 값을 읽는다.
 """
 
+CHOICE_LABELS = ("A", "B", "C", "D")
+"""보기 라벨 (확정 스펙 5.7). **숫자가 아니라 로마자다** — 보기에 `1446년`·`100도`처럼 숫자가
+흔해서 `1. 1446년`은 라벨과 보기가 섞여 읽힌다. ①②③④는 한국 시험지 관례지만 번들 폰트의
+글리프를 보증하는 테스트가 없다(`tests/test_visual_assets.py`는 한글만 본다)."""
+
+
+def choice_line(position: int, text: str) -> str:
+    """보기 한 줄 `A. 목성`. **렌더와 입력 검사(`line_overflow`)가 같은 문구를 본다.**"""
+    return f"{CHOICE_LABELS[position]}. {text}"
+
+
 CTA_PUNCH_MAX_LEN = 9
 CTA_TAIL_MAX_LEN = 21
 """cta 고정 두 줄의 글자 수 상한 (확정 스펙 5.5). 설정값이라 초과는 사람의 오타이고, 렌더를
@@ -270,6 +281,20 @@ _ELEMENTS: dict[str, Element] = {
         # 박스 y1060 h240에 240px 한 줄이라 잉크가 박스를 정확히 채운다 (2.4의 `y` 실측).
         tiers=(_tier(max_chars=999, size=240, y=1060, line_height=240, max_lines=1),),
     ),
+    # --- 보기 선택형 (5.7) — question·countdown·answer 세 장면에 질문 아래 보기 목록 ---
+    "choice": Element(
+        weight=700, color="body", borderw=3, shadow_offset=0, shadow_alpha=0.0,
+        # 보기 하나가 한 줄이다. `line_height`는 보기 사이 간격(줄 피치)이고 `y`는 첫 보기다 —
+        # 보기 수와 무관하게 위에서부터 쌓는다(질문처럼 상단 고정). 4개면 y960–1224로 정답
+        # 박스(5.4)와 같은 띠를 쓰고 해설 y1300과 76px가 남는다.
+        tiers=(_tier(max_chars=999, size=48, y=960, line_height=72, max_lines=1),),
+    ),
+    "choice_digit": Element(
+        weight=800, color="accent", borderw=5, shadow_offset=8, shadow_alpha=0.5,
+        # 보기가 숫자 자리(y1060)를 쓰므로 작게 아래로 내린다. 박스 y1256 h160, 보기와 32px.
+        # 외곽선은 240px의 7(2.9%)과 같은 비율이다.
+        tiers=(_tier(max_chars=999, size=160, y=1256, line_height=160, max_lines=1),),
+    ),
     # --- answer (5.4) ---
     "answer": Element(
         weight=800, color="accent", borderw=5, shadow_offset=10, shadow_alpha=0.5,
@@ -352,6 +377,9 @@ _LONG_ELEMENTS: dict[str, Element] = {
     "heading": _moved("heading", y=(240, 248), max_lines=2),
     # --- countdown (11.6) ---
     "digit": _moved("digit", y=520),
+    # --- 보기 선택형 (11.11) — 질문 아래 비워 둔 띠(11.5)부터 쌓는다 ---
+    "choice": _moved("choice", y=424),
+    "choice_digit": _moved("choice_digit", y=712),
     # --- answer (11.7) — 박스 y520 h224의 중심 ---
     "answer": _moved("answer", y=632, center_y=632),
     "explanation": _moved("explanation", y=800, max_lines=2),
@@ -381,6 +409,8 @@ class Layout:
     bar_y: int
     bar_width: int
     """카운트다운 진행 바. 세로는 컬럼 폭 그대로, 가로는 숫자 아래 가운데 800이다(11.6)."""
+    choice_bar_y: int
+    """보기 선택형의 진행 바 y (5.7·11.11). 숫자가 작아져 내려간 만큼 함께 내려간다 — x·폭은 같다."""
     elements: Mapping[str, Element]
 
     @property
@@ -395,12 +425,13 @@ class Layout:
 LAYOUTS: dict[str, Layout] = {
     "short": Layout(
         column=TEXT_COLUMN, center_x=CENTER_X, safe_top=SAFE_TOP, safe_bottom=SAFE_BOTTOM,
-        bar_left=COLUMN_LEFT, bar_y=BAR_Y, bar_width=TEXT_COLUMN, elements=_ELEMENTS,
+        bar_left=COLUMN_LEFT, bar_y=BAR_Y, bar_width=TEXT_COLUMN, choice_bar_y=1446,
+        elements=_ELEMENTS,
     ),
     # 안전 영역 상 80 / 하 120 / 좌우 200, 캔버스 중앙 정렬 (11.1·11.2).
     "long": Layout(
         column=1520, center_x=960, safe_top=80, safe_bottom=960,
-        bar_left=560, bar_y=790, bar_width=800, elements=_LONG_ELEMENTS,
+        bar_left=560, bar_y=790, bar_width=800, choice_bar_y=902, elements=_LONG_ELEMENTS,
     ),
 }
 """형식 → 배치. 캔버스 크기와 파일명은 `video_renderer.CANVASES`가, 그 위의 배치는 이 표가
@@ -596,10 +627,14 @@ def build(
             )
         elif role == "countdown":
             painter.draw_countdown(
-                scene.get("seconds"), span, where=f"scenes[{index}]"
+                scene.get("seconds"), span, where=f"scenes[{index}]",
+                compact=bool(scene.get("choices")),
             )
         elif role == "answer":
-            painter.draw_answer(scene.get("text"), span, where=f"scenes[{index}]")
+            # 보기 선택형은 정답을 확대하지 않는다 — 공개는 정답 보기 강조다(5.7). 확대 박스가
+            # 보기 띠와 같은 자리라 둘 다 그리면 겹친다.
+            if not scene.get("choices"):
+                painter.draw_answer(scene.get("text"), span, where=f"scenes[{index}]")
             painter.draw(
                 "explanation",
                 scene.get("caption"),
@@ -617,6 +652,10 @@ def build(
         scene_list, frame_spans, total_questions, fmt=fmt
     ):
         painter.draw(name, text, span, where=name, color="dimmed" if dimmed else None)
+
+    # 보기는 상단 문구처럼 블록을 덮는다 (5.7). 정답 공개 전까지 본문색 인스턴스 하나다.
+    for position, line, span, color in _choice_runs(scene_list, frame_spans, painter):
+        painter.draw_choice(position, line, span, color=color)
 
     # **사람이 얹은 오버레이가 마지막이다** (#83). 필터 순서가 그리는 순서이므로 자막보다 뒤에
     # 와야 나중에 얹은 것이 위에 온다 — 아래로 들어가면 넣은 이유가 사라진다. 겹침을 막지
@@ -713,6 +752,65 @@ def _headers(
             else:
                 runs.append((name, text, (start, end), dimmed))
     return runs
+
+
+def _choice_runs(
+    scene_list: Sequence[Mapping[str, Any]],
+    frame_spans: Sequence[tuple[int, int]],
+    painter: _Painter,
+) -> list[tuple[int, str, tuple[int, int], str]]:
+    """보기 줄마다 (위치, 문구, 구간, 색 역할) (확정 스펙 5.7의 타임라인).
+
+    **문제 블록 하나**(같은 `question_id`·같은 보기 목록의 인접 장면)를 단위로 편다.
+
+    - 블록 시작 → 정답 장면 시작: 모든 보기가 본문색. question → countdown이 한 인스턴스다
+      (상단 문구와 같은 규칙, 5.3) — 필터 그래프 길이도 그만큼 덜 자란다.
+    - 정답 장면: 오답은 장면 시작부터 감쇠색(질문·인덱스와 같은 박자), 정답은 효과음 시각
+      (`ANSWER_ONSET_SEC`)까지 본문색이다가 강조색. 정답 확대가 등장하던 시각과 같다.
+    """
+    runs: list[tuple[int, str, tuple[int, int], str]] = []
+    block: list[tuple[Mapping[str, Any], tuple[int, int]]] = []
+
+    def flush() -> None:
+        if not block:
+            return
+        first = block[0][0]
+        choices = list(first["choices"])
+        block_start = block[0][1][0]
+        answer = next(
+            ((scene, span) for scene, span in block if scene["role"] == "answer"), None
+        )
+        reveal = block[-1][1][1] if answer is None else answer[1][0]
+        correct = None if answer is None else answer[0].get("correct_choice")
+        for position, choice in enumerate(choices):
+            line = choice_line(position, choice)
+            if answer is None:
+                runs.append((position, line, (block_start, reveal), "body"))
+                continue
+            start, end = answer[1]
+            if position == correct:
+                onset = min(start + painter._frames(ANSWER_ONSET_SEC), end)
+                runs.append((position, line, (block_start, onset), "body"))
+                runs.append((position, line, (onset, end), "accent"))
+            else:
+                if block_start < start:
+                    runs.append((position, line, (block_start, start), "body"))
+                runs.append((position, line, (start, end), "dimmed"))
+        block.clear()
+
+    for scene, span in zip(scene_list, frame_spans, strict=True):
+        choices = scene.get("choices")
+        if block and (
+            not choices
+            or scene.get("question_id") != block[0][0].get("question_id")
+            or list(choices) != list(block[0][0]["choices"])
+            or block[-1][1][1] != span[0]
+        ):
+            flush()
+        if choices:
+            block.append((scene, span))
+    flush()
+    return [run for run in runs if run[2][0] < run[2][1]]
 
 
 class _Painter:
@@ -1012,8 +1110,32 @@ class _Painter:
         """장면 시작 기준 초 → 프레임 수. `video_renderer.align`과 같은 반올림이다."""
         return max(0, round(seconds * self.fps))
 
+
+    def draw_choice(
+        self, position: int, line: str, span: tuple[int, int], *, color: str
+    ) -> None:
+        """보기 한 줄 (확정 스펙 5.7). `position`번째 자리에 `choice` 요소로 그린다.
+
+        **줄바꿈하지 않는다** — 보기는 한 줄이고 입력 단계가 그것을 보장한다
+        (`quiz.choice_max_len` + `line_overflow`). 넘치면 다른 요소처럼 경고하고 그린다.
+        """
+        layout = self._layout("choice", line, where=f"보기 {CHOICE_LABELS[position]}")
+        if layout is None:
+            return
+        element, tier, lines = layout
+        self.filters.append(
+            self._drawtext(
+                " ".join(lines),
+                element=element,
+                tier=tier,
+                y=str(tier.y + position * tier.line_height),
+                span=span,
+                color=color,
+            )
+        )
+
     def draw_countdown(
-        self, seconds: Any, span: tuple[int, int], *, where: str
+        self, seconds: Any, span: tuple[int, int], *, where: str, compact: bool = False
     ) -> None:
         """카운트다운 숫자와 진행 바 (확정 스펙 5.3).
 
@@ -1032,6 +1154,8 @@ class _Painter:
             seconds: `scenes.json`의 `seconds`. 확정 검증이 요구하는 값이지만(스키마의
                 `_check_scene_roles`) 앱이 만든 프로젝트가 그 경로를 지나지 않을 수 있어
                 없으면 경고만 남기고 그리지 않는다.
+            compact: 보기 선택형이다 (5.7·11.11). 보기가 숫자 자리를 쓰므로 작은 숫자
+                (`choice_digit`)와 내려간 바(`choice_bar_y`)로 그린다.
         """
         if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds < 1:
             LOGGER.warning(
@@ -1050,20 +1174,22 @@ class _Painter:
             return
 
         full = self.layout.bar_width
-        self.filters.append(self._drawbox(full, BAR_TRACK_COLOR, span))
+        bar_y = self.layout.choice_bar_y if compact else self.layout.bar_y
+        digit = "choice_digit" if compact else "digit"
+        self.filters.append(self._drawbox(full, BAR_TRACK_COLOR, span, y=bar_y))
         fill = _color(self.style.color("accent"))
         for index, window in steps:
             # 남은 초에 비례한다. 첫 초가 가득 찬 폭(세로 840 / 가로 800)이고 마지막 초가 한 칸이다.
             width = round(full * (seconds - index) / seconds)
-            self.filters.append(self._drawbox(width, fill, window))
+            self.filters.append(self._drawbox(width, fill, window, y=bar_y))
         for index, window in steps:
-            self.draw("digit", str(seconds - index), window, where=where)
+            self.draw(digit, str(seconds - index), window, where=where)
 
-    def _drawbox(self, width: int, color: str, span: tuple[int, int]) -> str:
-        """진행 바 한 칸. 폭 말고는 전부 고정이다 (확정 스펙 5.3·11.6)."""
+    def _drawbox(self, width: int, color: str, span: tuple[int, int], *, y: int) -> str:
+        """진행 바 한 칸. 폭 말고는 전부 고정이다 (확정 스펙 5.3·11.6, 보기 선택형 5.7)."""
         return "drawbox=" + ":".join([
             f"x={self.layout.bar_left}",
-            f"y={self.layout.bar_y}",
+            f"y={y}",
             f"w={width}",
             f"h={BAR_HEIGHT}",
             f"color={color}",

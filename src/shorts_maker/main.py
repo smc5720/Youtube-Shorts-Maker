@@ -50,6 +50,7 @@ from pathlib import Path
 from . import (
     __version__,
     captions,
+    frames,
     metadata_generator,
     narration,
     project,
@@ -144,7 +145,8 @@ def build_parser() -> argparse.ArgumentParser:
             "문제를 다 쓴 파일은 --quiz-file로 넣으면 LLM 없이 그대로 만들고, "
             "--format long이면 가로 16:9 롱폼으로, --format all이면 롱폼과 쇼츠 여러 편을 "
             "한 번에 만든다. "
-            "실패한 실행은 --resume으로 이어 돌린다."
+            "실패한 실행은 --resume으로 이어 돌리고, 만든 영상의 장면별 정지 프레임은 "
+            "--frames로 뽑는다."
         ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
@@ -195,6 +197,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=argparse.SUPPRESS,
         metavar="경로",
         help="이어서 돌릴 기존 run 디렉터리. 없는 산출물만 만들고 모델은 부르지 않는다",
+    )
+    # **다섯 번째 입력이다** (#163). `--resume`처럼 기존 run 디렉터리를 가리키고 아무것도 새로
+    # 만들지 않는다 — 장면별 정지 프레임 PNG만 그 안의 `frames/`에 쓴다.
+    inputs.add_argument(
+        "--frames",
+        dest="frames_dir",
+        type=Path,
+        default=argparse.SUPPRESS,
+        metavar="경로",
+        help="기존 run 디렉터리의 장면별 정지 프레임을 그 안의 frames/에 PNG로 뽑는다. 렌더하지 않는다",
     )
     parser.add_argument(
         "--type",
@@ -637,10 +649,48 @@ def _resume(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _frames(args: argparse.Namespace) -> int:
+    """기존 run 디렉터리의 장면별 정지 프레임을 뽑는다 (#163).
+
+    **`run.log`에 쓰지 않는다.** 산출물을 바꾸지 않는 확인 동작이고, 거부할 때 그 디렉터리에
+    아무것도 쓰지 않아야 한다(`resume.check`와 같은 이유) — 결과는 콘솔에 경로로 말한다.
+    """
+    try:
+        produced = frames.extract(args.frames_dir)
+    except frames.FramesError as error:
+        print(f"프레임을 뽑을 수 없다:\n{error}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    except SchemaError as error:
+        print(f"프레임을 뽑을 수 없다 — 산출물이 계약을 어겼다:\n{error}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    except RenderError as error:
+        print(f"프레임을 만들지 못했다:\n{error}", file=sys.stderr)
+        if raw := getattr(error, "raw", ""):
+            print(raw, file=sys.stderr)
+        return EXIT_RUNTIME_ERROR
+
+    for index, path in sorted(produced.items()):
+        print(f"장면 {index:>3}  {path}")
+    return EXIT_OK
+
+
 def main(argv: list[str] | None = None) -> int:
     _force_utf8_console()
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if hasattr(args, "frames_dir"):
+        rejected = [flag for dest, flag in GENERATION_ONLY.items() if hasattr(args, dest)]
+        if hasattr(args, "force"):
+            rejected.append("--force")
+        if rejected:
+            print(
+                f"--frames와 함께 쓸 수 없는 인자다: {', '.join(rejected)}\n"
+                "정지 프레임은 그 run의 scenes.json·project.json으로 그린다.",
+                file=sys.stderr,
+            )
+            return EXIT_CONFIG_ERROR
+        return _frames(args)
 
     if hasattr(args, "resume_dir"):
         if rejected := [

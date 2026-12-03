@@ -81,6 +81,7 @@ quiz:
   answer_max_len: 20              # 정답. 2줄까지 (5.4)
   cta_max_len: 24                 # CTA 첫 줄. 68px 2줄 (5.5). punch·tail은 render 섹션에 있다
   explanation_max_len: 60         # 한 줄 해설. 정답 장면 자막에 들어간다 (5.4)
+  choice_max_len: 14              # 보기 하나. 48px 한 줄에 라벨 'A. '을 붙여 17자 (5.7). 완성된 문제 파일의 choices만
 
 # 업로드 시 붙여넣을 제목·설명·태그 (PRD 7.8). 상한은 YouTube의 하드 리밋이 아니라 운영
 # 기준이다 — 제목 100자는 허용되지만 모바일 검색 결과에서 잘린다.
