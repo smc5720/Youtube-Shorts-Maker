@@ -1,0 +1,171 @@
+[
+  {
+    "variant": "paint",
+    "mode": "paint",
+    "deterministic_switches": false,
+    "windows": 1,
+    "wall_sec": [
+      16.92,
+      16.65
+    ],
+    "raw_differing_frames": 161,
+    "first_differing": [
+      129,
+      130,
+      131,
+      132,
+      133,
+      134,
+      135,
+      136,
+      137,
+      138
+    ],
+    "boundary_mismatches": 14,
+    "boundaries_ok": false
+  },
+  {
+    "variant": "paint-raf",
+    "mode": "paint-raf",
+    "deterministic_switches": false,
+    "windows": 1,
+    "wall_sec": [
+      23.87,
+      23.75
+    ],
+    "raw_differing_frames": 174,
+    "first_differing": [
+      4,
+      6,
+      8,
+      9,
+      10,
+      12,
+      122,
+      123,
+      124,
+      128
+    ],
+    "boundary_mismatches": 0,
+    "boundaries_ok": true
+  },
+  {
+    "variant": "capture",
+    "mode": "capture",
+    "deterministic_switches": false,
+    "windows": 1,
+    "wall_sec": [
+      48.5,
+      48.95
+    ],
+    "raw_differing_frames": 1,
+    "first_differing": [
+      901
+    ],
+    "boundary_mismatches": 0,
+    "boundaries_ok": true
+  },
+  {
+    "variant": "paint-raf+det",
+    "mode": "paint-raf",
+    "deterministic_switches": true,
+    "windows": 1,
+    "wall_sec": [
+      26.21,
+      26.16
+    ],
+    "raw_differing_frames": 22,
+    "first_differing": [
+      0,
+      213,
+      214,
+      215,
+      216,
+      217,
+      218,
+      219,
+      220,
+      221
+    ],
+    "boundary_mismatches": 0,
+    "boundaries_ok": true
+  },
+  {
+    "variant": "capture+det",
+    "mode": "capture",
+    "deterministic_switches": true,
+    "windows": 1,
+    "wall_sec": [
+      58.56,
+      46.95
+    ],
+    "raw_differing_frames": 0,
+    "first_differing": [],
+    "boundary_mismatches": 0,
+    "boundaries_ok": true
+  },
+  {
+    "variant": "capture+det x4",
+    "mode": "capture",
+    "deterministic_switches": true,
+    "windows": 4,
+    "wall_sec": [
+      35.81,
+      41.54
+    ],
+    "raw_differing_frames": 0,
+    "first_differing": [],
+    "boundary_mismatches": 0,
+    "boundaries_ok": true
+  },
+  {
+    "variant": "capture-direct+det",
+    "mode": "capture-direct",
+    "deterministic_switches": true,
+    "windows": 1,
+    "wall_sec": [
+      42.49,
+      39.61
+    ],
+    "raw_differing_frames": 20,
+    "first_differing": [
+      122,
+      139,
+      158,
+      177,
+      187,
+      206,
+      216,
+      301,
+      422,
+      475
+    ],
+    "boundary_mismatches": 0,
+    "boundaries_ok": true
+  },
+  {
+    "variant": "capture-direct+det x4",
+    "mode": "capture-direct",
+    "deterministic_switches": true,
+    "windows": 4,
+    "wall_sec": [
+      35.17,
+      34.65
+    ],
+    "raw_differing_frames": 270,
+    "first_differing": [
+      2,
+      3,
+      4,
+      5,
+      7,
+      8,
+      9,
+      10,
+      12,
+      14
+    ],
+    "boundary_mismatches": 5,
+    "boundaries_ok": false
+  }
+]

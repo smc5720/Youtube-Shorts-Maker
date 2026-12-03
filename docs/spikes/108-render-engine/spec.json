@@ -1,0 +1,28 @@
+{
+  "_comment": "스파이크 #108 테스트 장면. 모든 후보가 이 파일 하나를 읽는다. 좌표는 1080x1920 캔버스 픽셀, 시간은 초. 장면 길이를 정수 초가 아닌 값으로 둔 것은 align()의 반올림이 경계에 걸리게 하려는 것이다(121/90/89프레임).",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "durations": { "question": 4.03, "countdown": 3.0, "answer": 2.97 },
+  "transition": 0.3,
+  "background": { "top": "#1B1F3B", "bottom": "#4A2A7A" },
+  "card": { "x": 90, "y": 640, "w": 900, "h": 420, "radius": 48, "color": "#FFFFFF",
+            "shadow": { "blur": 40, "dy": 16, "color": "#00000059" },
+            "enter": { "duration": 0.4, "dy": 80 } },
+  "label": { "size": 44, "weight": 500, "color": "#FFD54A", "cy": 560 },
+  "question": { "size": 76, "weight": 700, "color": "#1B1F3B", "cy": [800, 900] },
+  "countdown": { "size": 260, "weight": 800, "color": "#FFFFFF", "cy": 880,
+                 "bar": { "x": 120, "y": 1240, "w": 840, "h": 28, "radius": 14,
+                          "track": "#FFFFFF40", "fill": "#FFD54A" } },
+  "answer": { "label": { "text": "정답", "size": 48, "weight": 500, "color": "#FFFFFF", "cy": 700 },
+              "size": 150, "weight": 800, "cy": 900,
+              "from": "#FFFFFF", "to": "#FFD54A", "duration": 0.5, "scale_from": 0.6 },
+  "marker": { "size": 32 },
+  "quiz": [
+    { "lines": ["세계에서 가장 넓은", "바다는 어디일까요?"], "answer": "태평양" },
+    { "lines": ["한글을 만든 조선의", "임금은 누구일까요?"], "answer": "세종대왕" },
+    { "lines": ["지구 표면의 약 71%를", "덮고 있는 것은?"], "answer": "바다" },
+    { "lines": ["태양계에서 가장 큰", "행성은 무엇일까요?"], "answer": "목성" },
+    { "lines": ["‘어린 왕자’를 쓴", "작가는 누구일까요?"], "answer": "생텍쥐페리" }
+  ]
+}

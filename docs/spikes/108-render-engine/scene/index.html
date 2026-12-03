@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>spike 108 test scene</title>
+<style>
+  /* 번들 폰트를 저장소 assets/에서 바로 쓴다 — 렌더러가 폰트 사본을 따로 들지 않는다. */
+  @font-face { font-family: "Pretendard"; font-weight: 500; src: url("../../../../assets/fonts/Pretendard-Medium.otf"); }
+  @font-face { font-family: "Pretendard"; font-weight: 700; src: url("../../../../assets/fonts/Pretendard-Bold.otf"); }
+  @font-face { font-family: "Pretendard"; font-weight: 800; src: url("../../../../assets/fonts/Pretendard-ExtraBold.otf"); }
+
+  html, body { margin: 0; padding: 0; width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+  * { box-sizing: border-box; }
+  #stage { position: relative; width: 1080px; height: 1920px; font-family: "Pretendard"; }
+
+  /* 장면 레이어마다 배경을 따로 그린다. 크로스페이드를 "위 레이어 불투명도"로 표현할 때
+     결과가 A*(1-p) + B*p가 되게 하려는 것 — FFmpeg xfade와 같은 식이다. */
+  .layer { position: absolute; inset: 0; background: linear-gradient(#1B1F3B, #4A2A7A); }
+  .layer.enter { animation: xfade 0.3s linear both; }
+
+  .label   { position: absolute; left: 0; right: 0; text-align: center; line-height: 1; }
+  .card    { position: absolute; left: 90px; top: 640px; width: 900px; height: 420px;
+             border-radius: 48px; background: #FFFFFF;
+             box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35); }
+  .q-group { position: absolute; inset: 0; animation: card-in 0.4s cubic-bezier(0.33, 1, 0.68, 1) both; }
+  .q-label { top: 538px; font-size: 44px; font-weight: 500; color: #FFD54A; }
+  .q-line  { position: absolute; left: 90px; width: 900px; text-align: center;
+             font-size: 76px; font-weight: 700; color: #1B1F3B; line-height: 1; }
+
+  .count   { position: absolute; left: 0; right: 0; top: 750px; text-align: center;
+             font-size: 260px; font-weight: 800; color: #FFFFFF; line-height: 1; opacity: 0; }
+  .track   { position: absolute; left: 120px; top: 1240px; width: 840px; height: 28px;
+             border-radius: 14px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
+  .fill    { width: 100%; height: 100%; border-radius: 14px; background: #FFD54A;
+             animation: drain 3s linear both; }
+
+  .a-label { top: 676px; font-size: 48px; font-weight: 500; color: #FFFFFF; }
+  .answer  { position: absolute; left: 0; right: 0; top: 825px; text-align: center;
+             font-size: 150px; font-weight: 800; line-height: 1;
+             animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both,
+                        tint 0.5s linear both; }
+
+  .marker  { position: absolute; left: 0; top: 0; width: 32px; height: 32px; z-index: 99; }
+
+  @keyframes xfade   { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes card-in { from { transform: translateY(80px); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes drain   { from { width: 100%; } to { width: 0%; } }
+  @keyframes pop     { from { transform: scale(0.6); } to { transform: scale(1); } }
+  @keyframes tint    { from { color: #FFFFFF; } to { color: #FFD54A; } }
+  @keyframes show    { from, to { opacity: 1; } }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="scene.js"></script>
+</body>
+</html>
