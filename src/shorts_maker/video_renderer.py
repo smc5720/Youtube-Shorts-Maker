@@ -76,10 +76,6 @@ CANVASES: dict[str, Canvas] = {
 if set(CANVASES) != set(FORMATS):  # pragma: no cover - 계약과 표가 갈렸을 때만 걸린다
     raise RuntimeError(f"CANVASES의 키 {sorted(CANVASES)}가 형식 {sorted(FORMATS)}와 다르다")
 
-RENDERABLE_FORMATS = ("short",)
-"""배치(좌표·폰트 크기)가 있는 형식. `long`의 가로 배치는 #152가 채운다 — 그 전에 렌더하면
-세로 좌표가 가로 캔버스에 그려지므로 `UnsupportedFormatError`로 멈춘다."""
-
 FPS = 30
 
 CANVAS_WIDTH = CANVASES["short"].width
@@ -99,8 +95,9 @@ def canvas_for(scenes: Mapping[str, Any]) -> Canvas:
     return CANVASES[scenes_format(scenes)]
 
 FFMPEG_TIMEOUT_SEC = 900
-"""60초 영상 하나를 인코딩하는 상한. 넘겼다면 기다릴 것이 아니라 환경 문제다
-(`timeline.FFMPEG_TIMEOUT_SEC`와 같은 성격이고, 인코딩이 있어 값이 크다)."""
+"""영상 하나를 인코딩하는 상한. 넘겼다면 기다릴 것이 아니라 환경 문제다
+(`timeline.FFMPEG_TIMEOUT_SEC`와 같은 성격이고, 인코딩이 있어 값이 크다). 가장 긴 것은 30문제
+롱폼이고, 4분 28초짜리 가로 30문제가 이 머신에서 41초였다(#152) — 15분이어도 상한 안이다."""
 
 PREVIEW_TIMEOUT_SEC = 180
 """대표 프레임 전부를 뽑는 상한 (#27). 인코딩이 없어 최종 렌더보다 훨씬 작다 — 11장면 실측이
@@ -118,6 +115,15 @@ CRF = 20
 """libx264 품질. **config 키가 아니다** — 45~60초 세로 영상이라 파일 크기보다 텍스트 경계가
 중요해서 기본값 23보다 한 단계 올려 잡았다. 실측으로 고른 값은 아니므로, 번인이 들어간 뒤
 (#20) 외곽선 주변이 뭉개지면 이 값부터 본다. 사람이 조정할 값이 되면 그때 config를 연다."""
+
+COMMAND_LINE_LIMIT = 32_000
+"""이 길이를 넘는 명령은 필터 그래프를 파일로 넘긴다 (#152, `_spill_filtergraph`).
+
+**Windows `CreateProcess`의 명령줄 상한이 32,767자다.** 줄 하나가 `drawtext` 하나라(#20) 그래프가
+문제 수에 비례해 자라고, 세로 5문제가 약 23,000자인 반면 가로 10문제가 약 41,000자·30문제가
+약 118,000자다. 넘기면 `Popen`이 **`FileNotFoundError`(WinError 206)**를 내 "ffmpeg를 찾을 수
+없다"로 보인다 — 원인이 설치처럼 보이지만 길이다. 상한 아래 767자는 여유다.
+"""
 
 _AUDIO_BITRATE = "192k"
 """출력 오디오 비트레이트. 샘플레이트·레이아웃은 `audio_mix`가 소유한다 — 효과음을 섞는 쪽이
@@ -170,28 +176,6 @@ class RenderError(Exception):
         super().__init__(message)
         self.raw = raw
         """ffmpeg stderr처럼 그대로 복사해야 쓸모가 있는 값. 없으면 빈 문자열이다."""
-
-
-class UnsupportedFormatError(RenderError):
-    """스키마는 받지만 렌더러에 아직 배치가 없는 형식이다 (#150).
-
-    따로 둔 이유는 앱이 원인 종류로 갈라 그리기 때문이다 — 백엔드는 이것을 `render`가 아니라
-    `unsupported_format` 코드로 낸다. FFmpeg 설치를 확인하라는 안내가 붙으면 틀린 처방이다.
-    """
-
-
-def require_renderable(scenes: Mapping[str, Any]) -> None:
-    """배치가 없는 형식이면 인코딩·프리뷰 전에 멈춘다.
-
-    Raises:
-        UnsupportedFormatError: `RENDERABLE_FORMATS`에 없는 형식일 때.
-    """
-    fmt = scenes_format(scenes)
-    if fmt not in RENDERABLE_FORMATS:
-        raise UnsupportedFormatError(
-            f"화면 형식 {fmt!r}는 아직 렌더하지 않는다 — 가로 배치가 없다(#152). "
-            f"렌더하는 형식: {', '.join(RENDERABLE_FORMATS)}"
-        )
 
 
 def background_kind(value: str) -> str:
@@ -477,12 +461,10 @@ def render(
 
     Raises:
         RenderError: 배경을 해석할 수 없거나 FFmpeg가 없거나 실패했을 때.
-        UnsupportedFormatError: 배치가 없는 화면 형식일 때 (#150).
         SchemaError: 장면 목록이 확정 상태가 아닐 때.
     """
     # 입구에서 확정 검증을 한다. 이 함수는 CLI 말고도 앱 백엔드와 테스트가 직접 부른다.
     validate_scenes_final(scenes)
-    require_renderable(scenes)
     # **검증 다음이다** (#82). 사람이 얹은 길이는 낭독보다 짧을 수 있고 그것은 확정 검증이
     # 거부하는 값이다 — 그래서 `scenes.json`이 아니라 `project.json`에 산다 (PRD 14.1).
     scenes = apply_scene_overrides(project, scenes)
@@ -513,6 +495,7 @@ def render(
     # 결과물이 아니라 진행 상황을 어디로 흘리는지다. 훅이 없어도 붙이는 이유는 CLI와 앱이
     # 같은 명령으로 돌아야 하기 때문이다 — 갈려도 되는 것은 누가 읽는가뿐이다.
     command = [command[0], "-progress", "pipe:1", *command[1:]]
+    command, graph = _spill_filtergraph(command)
 
     # 명령 전문을 남긴다. run.log는 --verbose와 무관하게 DEBUG까지 남으므로(run_context)
     # 실패한 렌더를 손으로 재현할 수 있다.
@@ -537,6 +520,9 @@ def render(
         # 끊은 렌더가 임시 파일을 남기면 다음 실행이 그것을 지우지 않는다.
         _discard(staged)
         raise
+    finally:
+        if graph is not None:
+            _discard(graph)
     if code != 0:
         # stderr도 run.log에 남긴다 — 위 명령 전문과 짝이어야 원인이 드러난다.
         LOGGER.error("ffmpeg stderr %s", stderr)
@@ -951,11 +937,9 @@ def preview(
 
     Raises:
         RenderError: 장면 인덱스가 범위를 벗어났거나 FFmpeg가 없거나 실패했을 때.
-        UnsupportedFormatError: 배치가 없는 화면 형식일 때 (#150).
         SchemaError: 장면 목록이 확정 상태가 아닐 때.
     """
     validate_scenes_final(scenes)
-    require_renderable(scenes)
     # 최종 렌더와 같은 자리다 (#82). 여기서 얹지 않으면 사람이 길이를 고쳐도 프레임의 장면
     # 경계가 옛 값에 머문다 — 편집이 프리뷰에 반영되지 않는다.
     scenes = apply_scene_overrides(project, scenes)
@@ -980,6 +964,7 @@ def preview(
         overlays=overlays,
     )
 
+    command, graph = _spill_filtergraph(command)
     LOGGER.debug("프리뷰 명령 %s", subprocess.list2cmdline(command))
     try:
         completed = subprocess.run(
@@ -1000,6 +985,9 @@ def preview(
         raise RenderError(
             f"ffmpeg가 {PREVIEW_TIMEOUT_SEC}초 안에 프리뷰 프레임을 내지 않았다"
         ) from error
+    finally:
+        if graph is not None:
+            _discard(graph)
 
     if completed.returncode != 0:
         LOGGER.error("ffmpeg stderr %s", completed.stderr.strip())
@@ -1021,6 +1009,36 @@ def preview(
         source.replace(target)
         produced[index] = target
     return produced
+
+
+def _spill_filtergraph(command: Sequence[str]) -> tuple[list[str], Path | None]:
+    """명령이 `COMMAND_LINE_LIMIT`를 넘으면 필터 그래프를 임시 파일로 옮긴다 (#152).
+
+    **넘지 않으면 명령을 그대로 둔다.** 세로 쇼츠(최대 5문제)는 상한 아래라 이 함수를 지나도
+    명령이 바뀌지 않는다 — 파일로 넘기는 문법 `-/filter_complex <파일>`은 **FFmpeg 7.0에서
+    생겼고**, 그 전 문법 `-filter_complex_script`는 이 머신의 9.1에 없다(실측, "Unrecognized
+    option"). FFmpeg를 동봉하지 않으므로 늘 파일로 넘기면 6.x 사용자의 쇼츠까지 멈춘다. 그래서
+    상한을 넘는 명령(문제가 많은 롱폼)만 7.0 이상을 요구한다.
+
+    파일 내용은 명령줄의 그 인자와 **같은 문자열이다** — 셸을 지나지 않는 인자 목록이라 벗길
+    인용이 없고, `drawtext`의 이스케이프(`overlay._escape`)는 필터그래프 파서의 규칙이라 그대로
+    성립한다. 파일은 run 디렉터리가 아니라 시스템 임시 디렉터리에 둔다 — 실패한 렌더가 남겨도
+    산출물과 섞이지 않는다.
+
+    Returns:
+        (명령, 지울 임시 파일). 옮기지 않았으면 파일이 `None`이다.
+    """
+    command = list(command)
+    if len(subprocess.list2cmdline(command)) <= COMMAND_LINE_LIMIT:
+        return command, None
+
+    index = command.index("-filter_complex")
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", suffix=".filtergraph", delete=False
+    ) as stream:
+        stream.write(command[index + 1])
+    graph = Path(stream.name)
+    return [*command[:index], "-/filter_complex", str(graph), *command[index + 2 :]], graph
 
 
 def _video_stage(
@@ -1126,7 +1144,7 @@ def _background(
 
 
 def _fill(width: int, height: int) -> str:
-    """세로 캔버스를 비율 왜곡 없이 채운다. 넘치는 쪽을 잘라 빈 영역을 남기지 않는다."""
+    """캔버스(세로·가로)를 비율 왜곡 없이 채운다. 넘치는 쪽을 잘라 빈 영역을 남기지 않는다."""
     return (
         f"scale={width}:{height}:force_original_aspect_ratio=increase,"
         f"crop={width}:{height},setsar=1"
