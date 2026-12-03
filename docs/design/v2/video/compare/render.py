@@ -107,8 +107,10 @@ function expand(node, vals) {
       const m = /\{\{\s*([\w.]+)\s*\}\}/.exec(el.getAttribute('list'));
       const as = el.getAttribute('as'), tpl = el.innerHTML, frag = document.createDocumentFragment();
       for (const item of lookup(vals, m[1]) || []) {
+        // 항목마다 펼친다 — 안쪽 <sc-if>까지 (먼저 문자열로 채우면 조건이 글자가 되어 늘 보인다)
         const box = document.createElement('div');
-        box.innerHTML = fill(tpl, Object.assign({}, vals, { [as]: item }));
+        box.innerHTML = tpl;
+        expand(box, Object.assign({}, vals, { [as]: item }));
         frag.append(...box.childNodes);
       }
       el.replaceWith(frag);

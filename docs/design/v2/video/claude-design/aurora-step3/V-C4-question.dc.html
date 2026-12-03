@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>보기 4개 · question</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:"Pretendard";font-weight:500;src:url(/_blob/548b5b2e62c4515e322a98820aa31dde) format("opentype")}
+@font-face{font-family:"Pretendard";font-weight:700;src:url(/_blob/5ba43ca4c3559243c38c54dcc6f137d1) format("opentype")}
+@font-face{font-family:"Pretendard";font-weight:800;src:url(/_blob/0946fc3370b967731010dc7f3933974c) format("opentype")}
+body{margin:0}
+
+</style>
+</helmet>
+<div style="width: 1080px; height: 1920px; font-family: Pretendard, sans-serif">
+<dc-import name="VScene" scene="question" guides="on" question="태양계에서 가장 큰 행성은?" answer="목성" explanation="지름이 지구의 약 11배다" choices="수성|목성|토성|해왕성" hint-size="1080px,1920px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1080,"height":1920}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

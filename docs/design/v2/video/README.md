@@ -194,7 +194,45 @@ y 260–1500 안에 있다. 정답 글자는 상한(20자, 2줄)에서도 Google
 | answer +0.2 | `정답` 칩 | 0.3초 |
 | answer +0.9 | 해설 | 0.45초 (같음) |
 
-## 5. 다음
+## 5. 3단계 — 가로·후킹/CTA·보기 선택형·테마 (순서 2·3)
 
-같은 캔버스에서 2단계 "순서 2·3"을 이어 간다. 가로 1920×1080, hook·cta, 보기 선택형(2개·4개),
-나머지 테마, 타이밍·텍스트·테마 표다. 그것이 오면 확정 스펙 `../video-spec.md`를 쓴다.
+받은 것: [`claude-design/aurora-step3/`](claude-design/aurora-step3/) — 장면 컴포넌트
+`VScene`·`HScene`, 키프레임 보드 41개, 루프 애니메이션 4개(`V-Flow`·`H-Flow`·`V-Choice-Flow`·
+`V-HookCta-Flow`), 스펙 보드(`Spec`), 시안이 낸 표 [`tables.md`](claude-design/aurora-step3/tables.md).
+
+대조는 [`compare/audit.py`](compare/audit.py)다. 실행하면 `compare/out/aurora-step3/`에 전체 결과
+(`report.json`, 캡처)가 생긴다. render.py와 같은 엔진·Chromium 스위치를 쓰고, 컴포넌트를
+보드가 `<dc-import>`에 준 속성 그대로 렌더한다. **폰트는 세 웨이트를 미리 로드한다** — 그러지
+않으면 첫 보드가 대체 폰트로 측정된다(처음 돌렸을 때 진행 표시 둘이 안전 영역을 2px 넘은 것으로
+나왔는데, 대체 폰트 탓이었다).
+
+### 5.1 결과
+
+| 검사 | 범위 | 결과 |
+| --- | --- | --- |
+| 안전 영역·글자 겹침·잘림 | 키프레임 보드 41개 | 위반 없음 |
+| 같은 검사, 상한을 채운 문장 | 캔버스 2 × 장면 5 × 주관식/보기 4개 (16) | 위반 없음 |
+| 단계 추정식 vs 실제 줄 수 | 질문·정답·후킹·CTA × 캔버스 2 × 1,000 | **전부 일치** |
+| 해설 최대 줄 수 | 캔버스 2 × 2,000 | **세로에서 넘침 5건** (아래) |
+| 결정성 | 루프 4개 × 2시각, 다른 시각을 거쳐 다시 찍기 | 전부 바이트 동일 |
+| 명도비 | 테마 3 × 글자 7종, 가장 불리한 배경 | 전부 4.5:1 이상 (최저 Paper 정답 보기 5.0) |
+
+- **해설.** 세로 해설은 단계가 없고(36px, 3줄) 시안은 "60자는 3줄 안에 다 들어간다"고 적었다.
+  실제로는 2,000개 중 5개가 4줄이 됐고, 추정식은 3줄로 셌다. 검사 폭을 2% 줄이면 다섯을 다 잡는다 —
+  확정 스펙 8.1.
+- **세로 질문의 거부율.** 시안은 0.4%라 했고 대조는 1.0%였다(1,000개 중 10개). 추정식과 실제가
+  일치하므로 화면이 넘치는 문제는 아니다 — 확정 스펙 8.2.
+- 보기 4개 + 상한 해설(세로)에서 해설이 미니 링 자리까지 내려오지만 겹침은 없다(정답 공개 때
+  링은 이미 사라졌다).
+
+![세로 보기형 정답](compare/images/aurora-step3/V-C4-answer.jpg)
+![세로 상한 보기형 정답](compare/images/aurora-step3/max-VScene-choice4-answer.jpg)
+![세로 Paper](compare/images/aurora-step3/V-T2-answer.jpg)
+![세로 Mint](compare/images/aurora-step3/V-T3-answer.jpg)
+![가로 질문](compare/images/aurora-step3/H-L-question.jpg)
+![가로 보기형 정답](compare/images/aurora-step3/H-C4-answer.jpg)
+![가로 상한 정답](compare/images/aurora-step3/max-HScene-open-answer.jpg)
+
+## 6. 다음
+
+확정 스펙은 [`../video-spec.md`](../video-spec.md)다. 구현은 #135에서 한다.

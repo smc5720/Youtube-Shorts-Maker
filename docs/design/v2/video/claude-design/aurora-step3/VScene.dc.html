@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>세로 장면 컴포넌트</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:"Pretendard";font-weight:500;src:url(/_blob/548b5b2e62c4515e322a98820aa31dde) format("opentype")}
+@font-face{font-family:"Pretendard";font-weight:700;src:url(/_blob/5ba43ca4c3559243c38c54dcc6f137d1) format("opentype")}
+@font-face{font-family:"Pretendard";font-weight:800;src:url(/_blob/0946fc3370b967731010dc7f3933974c) format("opentype")}
+body{margin:0}
+
+</style>
+</helmet>
+<div style="position: relative; width: 1080px; height: 1920px; overflow: hidden; background: linear-gradient(180deg, {{t.bg0}} 0%, {{t.bg1}} 50%, {{t.bg2}} 100%); font-family: Pretendard, sans-serif; color: {{t.text}}; -webkit-font-smoothing: antialiased">
+<div aria-hidden="true" style="position: absolute; left: -276px; top: 259px; width: 1632px; height: 1632px; border-radius: 50%; background: radial-gradient(circle, {{t.bgGlow}} 0%, rgba(0,0,0,0) 66%)"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; background: radial-gradient(ellipse 120% 70% at 50% 45%, rgba(0,0,0,0) 55%, {{t.vignette}} 100%)"></div>
+
+<sc-if value="{{ isHook }}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="position: absolute; left: -80px; top: 360px; width: 1240px; height: 1040px; border-radius: 50%; background: radial-gradient(closest-side, {{t.glow}} 0%, {{t.glow2}} 55%, rgba(0,0,0,0) 100%); opacity: 0.55"></div>
+<div style="position: absolute; left: 160px; top: 260px; width: 760px; height: 1240px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 40px">
+<p style="margin: 0; padding: 8px 26px; border-radius: 999px; border: 2px solid {{t.cardBorder}}; background: {{t.card1}}; font-size: 32px; line-height: 40px; font-weight: 700; color: {{t.sub}}; white-space: nowrap">{{kickerLine}}</p>
+<h1 style="margin: 0; text-align: center; text-wrap: balance; font-weight: 800; letter-spacing: -0.02em; word-break: keep-all; color: {{t.text}}; font-size: {{hookSize}}px; line-height: {{hookLH}}px">{{hook}}</h1>
+</div>
+</sc-if>
+
+<sc-if value="{{ isCta }}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="position: absolute; left: -80px; top: 440px; width: 1240px; height: 1040px; border-radius: 50%; background: radial-gradient(closest-side, {{t.glow}} 0%, {{t.glow2}} 55%, rgba(0,0,0,0) 100%); opacity: 0.8"></div>
+<div style="position: absolute; left: 160px; top: 260px; width: 760px; height: 1240px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 40px">
+<h1 style="margin: 0; text-align: center; text-wrap: balance; font-weight: 800; letter-spacing: -0.02em; word-break: keep-all; color: {{t.text}}; font-size: {{ctaSize}}px; line-height: {{ctaLH}}px">{{cta}}</h1>
+<div style="display: flex; padding: 22px 56px; border-radius: 999px; border: 3px solid transparent; background: linear-gradient({{t.aFill}}, {{t.aFill}}) padding-box, {{t.aBorder}} border-box; box-shadow: 0 30px 80px {{t.cardShadow}}">
+<p style="margin: 0; font-size: 80px; line-height: 96px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; background: linear-gradient(180deg, {{t.aText0}} 0%, {{t.aText1}} 100%); -webkit-background-clip: text; background-clip: text; color: transparent">{{punch}}</p>
+</div>
+<sc-if value="{{ hasTail }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 0; font-size: 34px; line-height: 44px; font-weight: 700; color: {{t.sub}}">{{tail}}</p>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ isQuiz }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: 160px; top: 260px; width: 760px; display: flex; flex-direction: column; align-items: center; gap: 16px">
+<p style="margin: 0; text-align: center; font-size: 34px; line-height: 44px; font-weight: 700; color: {{t.sub}}; font-variant-numeric: tabular-nums">문제 <span style="color: {{t.text}}; font-weight: 800">{{n}}</span> / 총 {{m}}</p>
+<div style="display: flex; gap: 8px; width: 760px">
+<sc-for list="{{ segs }}" as="s" hint-placeholder-count="3"><div style="flex: 1 1 0; height: 10px; border-radius: 5px; background: {{s.bg}}; box-shadow: {{s.glow}}"></div></sc-for>
+</div>
+</div>
+
+<sc-if value="{{ showBigGlow }}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="position: absolute; left: -80px; top: 590px; width: 1240px; height: 1040px; border-radius: 50%; background: radial-gradient(closest-side, {{t.glow}} 0%, {{t.glow2}} 55%, rgba(0,0,0,0) 100%); opacity: {{glowOpacity}}"></div>
+</sc-if>
+<sc-if value="{{ showRowGlow }}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="position: absolute; left: {{rgLeft}}px; top: {{rgTop}}px; width: {{rgW}}px; height: {{rgH}}px; border-radius: 50%; background: radial-gradient(closest-side, {{t.glow}} 0%, {{t.glow2}} 55%, rgba(0,0,0,0) 100%); opacity: {{glowOpacity}}"></div>
+</sc-if>
+
+<div style="position: absolute; left: 160px; width: 760px; box-sizing: border-box; padding: 44px; border-radius: 44px; background: linear-gradient(180deg, {{t.card0}}, {{t.card1}}); border: 2px solid {{t.cardBorder}}; box-shadow: 0 40px 100px {{t.cardShadow}}, inset 0 1px 0 rgba(255,255,255,0.18); bottom: {{qBottomPx}}px; transform: {{qShift}}; opacity: {{qOpacity}}">
+<h1 style="margin: 0; text-align: center; text-wrap: balance; font-weight: 800; letter-spacing: -0.02em; word-break: keep-all; overflow-wrap: break-word; color: {{t.text}}; font-size: {{qSize}}px; line-height: {{qLH}}px">{{question}}</h1>
+</div>
+
+<sc-if value="{{ showBigRing }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 340px; top: 860px; width: 400px; height: 400px">
+<div aria-hidden="true" style="position: absolute; left: 20px; top: 20px; width: 360px; height: 360px; border-radius: 50%; background: radial-gradient(circle, {{t.disc}} 0%, rgba(0,0,0,0) 72%)"></div>
+<svg width="400" height="400" viewBox="0 0 400 400" aria-hidden="true" style="position: absolute; left: 0; top: 0; transform: rotate(-90deg); filter: drop-shadow(0 0 20px {{t.ringGlow}})">
+<defs><linearGradient id="au-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{{t.ringA}}"></stop><stop offset="1" stop-color="{{t.ringB}}"></stop></linearGradient></defs>
+<circle cx="200" cy="200" r="160" fill="none" stroke="{{t.ringTrack}}" stroke-width="18"></circle>
+<circle cx="200" cy="200" r="160" fill="none" stroke="url(#au-ring)" stroke-width="18" stroke-linecap="round" stroke-dasharray="1005.3" stroke-dashoffset="{{dash}}"></circle>
+</svg>
+<p style="position: absolute; left: 0; top: 0; width: 400px; height: 400px; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 200px; line-height: 1; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: {{t.text}}; text-shadow: 0 0 40px {{t.numGlow}}">{{count}}</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ showChoices }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 160px; top: 832px; width: 760px; display: grid; grid-template-columns: repeat(1, minmax(0, 1fr)); gap: 14px">
+<sc-for list="{{ chs }}" as="c" hint-placeholder-count="4">
+<div style="position: relative; height: 92px; box-sizing: border-box; padding: 0 24px; border-radius: 28px; display: flex; align-items: center; gap: 20px; border: 2px solid {{c.bd}}; background: {{c.bg}}; opacity: {{c.op}}">
+<span style="flex: none; width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 27px; font-weight: 800; background: {{c.labBg}}; color: {{c.labColor}}">{{c.label}}</span>
+<p style="flex: 1 1 auto; min-width: 0; margin: 0; text-align: left; font-size: 42px; line-height: 56px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; background: {{c.txtBg}}; -webkit-background-clip: text; background-clip: text; color: {{c.txtColor}}">{{c.text}}</p>
+<sc-if value="{{ c.ok }}" hint-placeholder-val="{{ false }}"><span style="margin: 0; padding: 6px 20px; border-radius: 999px; background: {{t.chipBg}}; color: {{t.chipText}}; font-size: 28px; line-height: 36px; font-weight: 800; white-space: nowrap; position: absolute; right: 24px; top: -24px; box-shadow: 0 8px 24px {{t.cardShadow}}">정답</span></sc-if>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ showMiniRing }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 450px; top: {{afterTop}}px; width: 180px; height: 180px">
+<div aria-hidden="true" style="position: absolute; left: 9px; top: 9px; width: 162px; height: 162px; border-radius: 50%; background: radial-gradient(circle, {{t.disc}} 0%, rgba(0,0,0,0) 72%)"></div>
+<svg width="180" height="180" viewBox="0 0 180 180" aria-hidden="true" style="position: absolute; left: 0; top: 0; transform: rotate(-90deg); filter: drop-shadow(0 0 20px {{t.ringGlow}})">
+<defs><linearGradient id="au-mini" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{{t.ringA}}"></stop><stop offset="1" stop-color="{{t.ringB}}"></stop></linearGradient></defs>
+<circle cx="90" cy="90" r="72" fill="none" stroke="{{t.ringTrack}}" stroke-width="12"></circle>
+<circle cx="90" cy="90" r="72" fill="none" stroke="url(#au-mini)" stroke-width="12" stroke-linecap="round" stroke-dasharray="452.4" stroke-dashoffset="{{miniDash}}"></circle>
+</svg>
+<p style="position: absolute; left: 0; top: 0; width: 180px; height: 180px; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 80px; line-height: 1; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: {{t.text}}; text-shadow: 0 0 40px {{t.numGlow}}">{{count}}</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ showChoiceCap }}" hint-placeholder-val="{{ false }}">
+<p style="margin: 4px 0 0; text-align: center; text-wrap: balance; font-size: 36px; line-height: 56px; font-weight: 500; letter-spacing: -0.01em; word-break: keep-all; color: {{t.cap}}; position: absolute; left: 160px; top: {{afterTop}}px; width: 760px">{{explanation}}</p>
+</sc-if>
+
+<sc-if value="{{ showAnswerCard }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 160px; top: 864px; width: 760px; box-sizing: border-box; padding: 44px; border-radius: 48px; border: 3px solid transparent; background: linear-gradient({{t.aFill}}, {{t.aFill}}) padding-box, {{t.aBorder}} border-box; box-shadow: 0 40px 100px {{t.cardShadow}}; display: flex; flex-direction: column; align-items: center; gap: 18px">
+<p style="margin: 0; padding: 6px 20px; border-radius: 999px; background: {{t.chipBg}}; color: {{t.chipText}}; font-size: 28px; line-height: 36px; font-weight: 800; white-space: nowrap">정답</p>
+<p style="margin: 0; text-align: center; text-wrap: balance; font-weight: 800; letter-spacing: -0.03em; word-break: keep-all; background: linear-gradient(180deg, {{t.aText0}} 0%, {{t.aText1}} 100%); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: {{aSize}}px; line-height: {{aLH}}px">{{answer}}</p>
+<sc-if value="{{ showCaption }}" hint-placeholder-val="{{ true }}">
+<p style="margin: 4px 0 0; text-align: center; text-wrap: balance; font-size: 36px; line-height: 56px; font-weight: 500; letter-spacing: -0.01em; word-break: keep-all; color: {{t.cap}}">{{explanation}}</p>
+</sc-if>
+</div>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{ guides }}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="position: absolute; left: 160px; top: 260px; width: 760px; height: 1240px; box-sizing: border-box; border: 3px dashed #FF5A5A; pointer-events: none"></div>
+<div aria-hidden="true" style="position: absolute; left: 539px; top: 260px; width: 2px; height: 1240px; background: rgba(255,90,90,0.35); pointer-events: none"></div>
+<div aria-hidden="true" style="position: absolute; left: 48px; top: 288px; width: 840px; height: 960px; box-sizing: border-box; border: 3px dashed #4EA8FF; pointer-events: none"></div>
+<p aria-hidden="true" style="position: absolute; left: 60px; top: 1254px; margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; color: #4EA8FF">Google 광고 영역 y ≤ 1248 (정답·숫자 권장)</p>
+<p aria-hidden="true" style="position: absolute; left: 160px; top: 1508px; margin: 0; font-size: 24px; line-height: 32px; font-weight: 700; color: #FF5A5A">필수 텍스트 영역 x 160–920 · y 260–1500 · 중심 540</p>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["aurora","paper","mint"],"default":"aurora"},"scene":{"editor":"enum","options":["hook","question","countdown","answer","cta"],"default":"answer"},"caption":{"editor":"boolean","default":true},"guides":{"editor":"boolean","default":true},"n":{"editor":null},"m":{"editor":null},"question":{"editor":null},"answer":{"editor":null},"explanation":{"editor":null},"choices":{"editor":null},"count":{"editor":null},"bar":{"editor":null},"hook":{"editor":null},"kicker":{"editor":null},"cta":{"editor":null},"punch":{"editor":null},"tail":{"editor":null},"$preview":{"width":1080,"height":1920}}'>
+const G = {"W": 1080, "H": 1920, "cx": 540, "qBottom": 820, "qShift": 360, "qInner": 672, "qTiers": [[64, 84, 4], [56, 76, 4]], "aTiers": [[144, 156, 1], [88, 104, 1], [68, 80, 3]], "hookW": 760, "hookTiers": [[76, 96, 3], [64, 84, 4]], "ctaTiers": [[64, 84, 3]], "chQBottom": 800, "chTop": 832, "chRowH": 92, "chGap": 14, "chCols": 1, "chLeft": 160, "chW": 760, "chAfter": 40, "miniBox": 180, "C": 1005.3, "miniC": 452.4, "glowW": 1240, "glowH": 1040, "colW": 760, "progBarW": 760};
+const THEMES = {"aurora": {"bg0": "#100D22", "bg1": "#120F28", "bg2": "#0C0A1B", "bgGlow": "rgba(110,86,200,0.16)", "vignette": "rgba(4,3,12,0.55)", "text": "#FFFFFF", "sub": "#B9B2D6", "cap": "#D6D0EE", "card0": "rgba(255,255,255,0.11)", "card1": "rgba(255,255,255,0.05)", "cardBorder": "rgba(255,255,255,0.16)", "cardShadow": "rgba(5,2,20,0.45)", "track": "rgba(255,255,255,0.16)", "prog": "linear-gradient(90deg, #2EE6D6, #FF3D9A)", "progGlow": "rgba(255,61,154,0.8)", "ringA": "#2EE6D6", "ringB": "#FF3D9A", "ringTrack": "rgba(255,255,255,0.12)", "ringGlow": "rgba(255,61,154,0.5)", "disc": "rgba(46,230,214,0.24)", "numGlow": "rgba(46,230,214,0.45)", "aFill": "#1A1036", "aBorder": "linear-gradient(135deg, #FFE68A 0%, #FFB938 45%, #FF6FA8 100%)", "aText0": "#FFF4B8", "aText1": "#FFC43D", "chipBg": "linear-gradient(135deg, #FFE68A 0%, #FFB938 45%, #FF6FA8 100%)", "chipText": "#1A1036", "glow": "rgba(255,196,61,0.30)", "glow2": "rgba(255,140,120,0.10)", "chFill": "rgba(255,255,255,0.06)", "chBorder": "rgba(255,255,255,0.14)", "chLabel": "rgba(255,255,255,0.10)", "chOkFill": "#2A1C3A"}, "paper": {"bg0": "#F5F1E8", "bg1": "#F1ECE1", "bg2": "#E9E2D4", "bgGlow": "rgba(255,255,255,0.70)", "vignette": "rgba(120,100,70,0.10)", "text": "#16131F", "sub": "#5C566A", "cap": "#3D3948", "card0": "rgba(255,255,255,0.85)", "card1": "rgba(255,255,255,0.65)", "cardBorder": "rgba(22,19,31,0.08)", "cardShadow": "rgba(80,60,30,0.12)", "track": "rgba(22,19,31,0.12)", "prog": "linear-gradient(90deg, #16131F, #16131F)", "progGlow": "rgba(0,0,0,0)", "ringA": "#16131F", "ringB": "#3D3948", "ringTrack": "rgba(22,19,31,0.10)", "ringGlow": "rgba(22,19,31,0.10)", "disc": "rgba(255,255,255,0.8)", "numGlow": "rgba(0,0,0,0)", "aFill": "#FFFFFF", "aBorder": "linear-gradient(135deg, #F0683A 0%, #C8341A 100%)", "aText0": "#C23A17", "aText1": "#C23A17", "chipBg": "#C23A17", "chipText": "#FFFFFF", "glow": "rgba(232,88,46,0.20)", "glow2": "rgba(232,88,46,0.06)", "chFill": "rgba(255,255,255,0.75)", "chBorder": "rgba(22,19,31,0.10)", "chLabel": "rgba(22,19,31,0.06)", "chOkFill": "#FFF4EF"}, "mint": {"bg0": "#04171B", "bg1": "#062228", "bg2": "#031014", "bgGlow": "rgba(40,200,170,0.14)", "vignette": "rgba(0,6,8,0.55)", "text": "#FFFFFF", "sub": "#9CC9C2", "cap": "#CBE6E1", "card0": "rgba(255,255,255,0.10)", "card1": "rgba(255,255,255,0.04)", "cardBorder": "rgba(255,255,255,0.15)", "cardShadow": "rgba(0,8,10,0.5)", "track": "rgba(255,255,255,0.16)", "prog": "linear-gradient(90deg, #2BB3FF, #7CF7D4)", "progGlow": "rgba(124,247,212,0.7)", "ringA": "#2BB3FF", "ringB": "#7CF7D4", "ringTrack": "rgba(255,255,255,0.12)", "ringGlow": "rgba(124,247,212,0.45)", "disc": "rgba(43,179,255,0.20)", "numGlow": "rgba(124,247,212,0.4)", "aFill": "#06282E", "aBorder": "linear-gradient(135deg, #C8FFF0 0%, #3DF5C4 60%, #2BB3FF 100%)", "aText0": "#E6FFF8", "aText1": "#5CF2C6", "chipBg": "linear-gradient(135deg, #C8FFF0 0%, #3DF5C4 100%)", "chipText": "#04171B", "glow": "rgba(61,245,196,0.24)", "glow2": "rgba(43,179,255,0.08)", "chFill": "rgba(255,255,255,0.06)", "chBorder": "rgba(255,255,255,0.14)", "chLabel": "rgba(255,255,255,0.10)", "chOkFill": "#0B3A3A"}};
+const cw = (c) => /[\uAC00-\uD7A3\u3131-\u318E]/.test(c) ? 0.864 : c === ' ' ? 0.23 : /[0-9]/.test(c) ? 0.67 : /[A-Z]/.test(c) ? 0.74 : /[a-z]/.test(c) ? 0.56 : c === '%' ? 0.97 : 0.42;
+const textW = (s, size, ls) => { const a = Array.from(s); let w = 0; for (const c of a) w += cw(c); return (w + ls * Math.max(a.length - 1, 0)) * size; };
+const lineCount = (s, size, width, ls) => { let n = 1, cur = ''; for (const x of String(s).split(' ')) { const c = cur ? cur + ' ' + x : x; if (textW(c, size, ls) <= width) cur = c; else { if (cur) n++; cur = x; } } return n; };
+const pick = (tiers, s, width, ls) => { for (const t of tiers) if (lineCount(s, t[0], width, ls) <= t[2]) return t; return tiers[tiers.length - 1]; };
+class Component extends DCLogic {
+  renderVals() {
+    const p = this.props;
+    const t = THEMES[p.theme] || THEMES.aurora;
+    const scene = p.scene ?? 'answer';
+    const flag = (v, d) => v === undefined || v === null || v === '' ? d : (v === true || v === 'true' || v === 'on');
+    const question = p.question ?? '대한민국에서 가장 높은 산으로 제주도 한가운데에 솟아 있는 산의 이름은?';
+    const answer = p.answer ?? '한라산';
+    const explanation = p.explanation ?? '해발 1947미터로 남한에서 가장 높고 정상에는 백록담이라는 화구호가 있습니다';
+    const choices = String(p.choices ?? '').split('|').map((s) => s.trim()).filter(Boolean);
+    const isChoice = choices.length >= 2;
+    const n = parseInt(p.n ?? '1', 10), m = parseInt(p.m ?? '3', 10);
+    const isQuiz = scene === 'question' || scene === 'countdown' || scene === 'answer';
+    const isAnswer = scene === 'answer', isCd = scene === 'countdown';
+    const cap = flag(p.caption, true);
+    const bar = Math.max(0, Math.min(1, parseFloat(p.bar ?? '1')));
+    const segs = [];
+    for (let i = 0; i < m; i++) segs.push({ bg: i < n ? t.prog : t.track, glow: i === n - 1 ? '0 0 18px ' + t.progGlow : 'none' });
+    const qt = pick(G.qTiers, question, G.qInner, -0.02);
+    const at = pick(G.aTiers, answer, G.qInner, -0.03);
+    const hook = p.hook ?? '이 열 문제를 전부 맞히면 상식 상위 일 퍼센트라고 봐도 됩니다';
+    const ht = pick(G.hookTiers, hook, G.hookW, -0.02);
+    const cta = p.cta ?? '몇 개 맞혔는지 댓글로 남겨 주세요!';
+    const ct = pick(G.ctaTiers, cta, G.hookW, -0.02);
+    const rows = G.chCols === 1 ? choices.length : Math.ceil(choices.length / G.chCols);
+    const listBottom = G.chTop + rows * G.chRowH + (rows - 1) * G.chGap;
+    const ok = choices.indexOf(answer);
+    const labels = ['A', 'B', 'C', 'D'];
+    const chs = choices.map((text, i) => {
+      const good = isAnswer && i === ok, dim = isAnswer && i !== ok;
+      return {
+        label: labels[i], text: text, ok: good,
+        bd: good ? 'transparent' : t.chBorder,
+        bg: good ? 'linear-gradient(' + t.chOkFill + ', ' + t.chOkFill + ') padding-box, ' + t.aBorder + ' border-box' : t.chFill,
+        op: dim ? '0.35' : '1',
+        labBg: good ? t.chipBg : t.chLabel, labColor: good ? t.chipText : t.text,
+        txtBg: good ? 'linear-gradient(180deg, ' + t.aText0 + ' 0%, ' + t.aText1 + ' 100%)' : 'none',
+        txtColor: good ? 'transparent' : t.text
+      };
+    });
+    const okRow = G.chCols === 1 ? ok : Math.floor(ok / G.chCols), okCol = G.chCols === 1 ? 0 : ok % G.chCols;
+    const colW = (G.chW - (G.chCols - 1) * G.chGap) / G.chCols;
+    const rgCx = G.chLeft + okCol * (colW + G.chGap) + colW / 2, rgCy = G.chTop + okRow * (G.chRowH + G.chGap) + G.chRowH / 2;
+    const rgW = Math.round(colW + 360), rgH = Math.round(G.chRowH * 4);
+    return {
+      t: t, n: String(n), m: String(m), segs: segs, progW: (n / m * 100).toFixed(2) + '%',
+      isHook: scene === 'hook', isCta: scene === 'cta', isQuiz: isQuiz,
+      kickerLine: (p.kicker ?? '상식 퀴즈') + ' · ' + m + '문제',
+      hook: hook, hookSize: ht[0], hookLH: ht[1],
+      cta: cta, ctaSize: ct[0], ctaLH: ct[1], punch: p.punch ?? '구독 · 좋아요', tail: p.tail ?? '', hasTail: !!(p.tail),
+      question: question, qSize: qt[0], qLH: qt[1],
+      qBottomPx: G.H - (isChoice ? G.chQBottom : G.qBottom),
+      qShift: scene === 'question' && !isChoice ? 'translateY(' + G.qShift + 'px)' : 'none',
+      qOpacity: isAnswer ? '0.7' : '1',
+      count: p.count ?? '3', dash: (G.C * (1 - bar)).toFixed(1), miniDash: (G.miniC * (1 - bar)).toFixed(1),
+      showBigRing: isCd && !isChoice, showMiniRing: isCd && isChoice,
+      showChoices: isQuiz && isChoice, chs: chs, afterTop: listBottom + G.chAfter,
+      showChoiceCap: isAnswer && isChoice && cap,
+      showAnswerCard: isAnswer && !isChoice, showCaption: cap,
+      answer: answer, aSize: at[0], aLH: at[1], explanation: explanation,
+      showBigGlow: isAnswer && !isChoice, showRowGlow: isAnswer && isChoice && ok >= 0,
+      rgLeft: Math.round(rgCx - rgW / 2), rgTop: Math.round(rgCy - rgH / 2), rgW: rgW, rgH: rgH,
+      glowOpacity: cap ? '0.6' : '1',
+      guides: flag(p.guides, true)
+    };
+  }
+}
+</script>
+</body>
+</html>
