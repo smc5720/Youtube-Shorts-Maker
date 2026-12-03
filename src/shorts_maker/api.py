@@ -67,7 +67,7 @@ from .schemas.scenes import SCENES_SCHEMA, load_scenes
 from .shorts_types import ShortsType, ShortsTypeError, get_type
 from .timeline import TimelineError
 from .tts import TTSError
-from .video_renderer import RenderError, UnsupportedFormatError
+from .video_renderer import RenderError
 
 PROTOCOL_VERSION = 1
 """프로토콜 형식 버전. `ready` 이벤트에 실어 보낸다.
@@ -463,15 +463,6 @@ def method_preview(params: dict[str, Any]) -> Any:
     }
 
 
-def _unsupported_format(error: UnsupportedFormatError) -> ApiError:
-    """배치가 없는 화면 형식 (#150). `render` 코드의 "FFmpeg를 확인하라"는 틀린 처방이라 따로 낸다."""
-    return ApiError(
-        "unsupported_format",
-        str(error),
-        ["이 run은 아직 렌더할 수 없는 화면 형식이다 — 가로 배치(#152)가 들어온 뒤에 렌더한다"],
-    )
-
-
 def method_render(params: dict[str, Any], notify: Notifier) -> Any:
     """최종 mp4(`render.output`)를 만든다 (PRD 7.9, 이슈 #30).
 
@@ -533,8 +524,6 @@ def method_render(params: dict[str, Any], notify: Notifier) -> Any:
             output = video_renderer.render(
                 project, scenes, run_dir=run_dir, on_progress=report
             )
-        except UnsupportedFormatError as error:
-            raise _unsupported_format(error) from error
         except RenderError as error:
             raise ApiError(
                 "render",
@@ -781,9 +770,6 @@ def _preview_cache(
             frames = video_renderer.preview(
                 project, scenes, run_dir=run_dir, out_dir=target
             )
-        except UnsupportedFormatError as error:
-            shutil.rmtree(target, ignore_errors=True)
-            raise _unsupported_format(error) from error
         except RenderError as error:
             shutil.rmtree(target, ignore_errors=True)
             raise ApiError(

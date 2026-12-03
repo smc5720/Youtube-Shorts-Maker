@@ -1,7 +1,7 @@
-"""확정 `scenes.json` → `drawtext`·`drawbox` 필터 목록 (D1 확정 스펙 5장, 이슈 #20~#22).
+"""확정 `scenes.json` → `drawtext`·`drawbox` 필터 목록 (D1 확정 스펙 5장·11장, 이슈 #20~#22·#152).
 
 렌더 골격(#19)이 배경·오디오·프레임 경계를 정하고, **이 모듈이 그 위에 무엇을 그리는지를
-정한다.** 좌표·폰트 크기·요소별 외곽선은 여기 `_ELEMENTS` 표가 소유한다 — 프리셋(`assets/`)이
+정한다.** 좌표·폰트 크기·요소별 외곽선은 여기 `LAYOUTS`의 형식별 표가 소유한다 — 프리셋(`assets/`)이
 가진 것은 색과 그림자뿐이라, 프리셋을 갈아도 레이아웃이 회귀하지 않는다 (확정 스펙 6.1).
 
 세 가지가 이 모듈의 형태를 정한다.
@@ -29,18 +29,22 @@ from __future__ import annotations
 import logging
 import subprocess
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from . import PACKAGE_LOGGER
 from .assets import AssetError, CaptionStyle, caption_styles, font_path
 from .captions import wrap
+from .schemas.scenes import FORMATS, scenes_format
 
 LOGGER = logging.getLogger(f"{PACKAGE_LOGGER}.overlay")
 
 TEXT_COLUMN = 840
-"""텍스트 컬럼 폭. 안전 영역 x 80~920이다 (확정 스펙 1장)."""
+"""텍스트 컬럼 폭. 안전 영역 x 80~920이다 (확정 스펙 1장).
+
+**여기부터 `BAR_Y`까지는 세로 쇼츠의 값이다.** 그리는 코드는 이 상수가 아니라 `LAYOUTS`의
+형식별 배치를 읽는다 — 가로 값은 그 표에 있다 (확정 스펙 11장)."""
 
 CENTER_X = 500
 """가로 정렬 중심. **캔버스 중앙 540이 아니다** — 우측 160px가 Shorts 사이드 버튼 영역이다."""
@@ -153,7 +157,8 @@ class Tier:
     """텍스트 길이에 따라 갈리는 크기 단계 (확정 스펙 5장).
 
     `max_chars`는 **원문 글자 수**이지 줄당 글자 수가 아니다. 줄당 글자 수는
-    `floor(840 / size)`로 계산한다 (`chars_per_line`).
+    `floor(컬럼 폭 / size)`로 계산한다 (`chars_per_line`) — 컬럼 폭이 형식마다 다르므로
+    (세로 840 / 가로 1520) 티어가 아니라 `Layout`이 든다.
     """
 
     max_chars: int
@@ -176,16 +181,15 @@ class Tier:
     표현식으로 줄 수 없다 (`fontsize`의 `T` 플래그는 이 옵션에 없다).
     """
 
-    @property
-    def chars_per_line(self) -> int:
-        """줄당 글자 수 상한 (확정 스펙 1장의 공식).
+    def chars_per_line(self, column: int) -> int:
+        """줄당 글자 수 상한 (확정 스펙 1장·11.1의 공식).
 
         **한글 1자 = 1.0em 가정이고 실제 자폭은 0.86em이다** — 그래서 상한을 꽉 채운 줄이
         컬럼의 86%만 쓴다. 넘침이 없는 쪽으로 보수적이고, 시안이 전제한 줄 수(hook 11자,
         질문 13/15자, 정답 10자, 해설 23자)를 그대로 재현하는 값이라 그대로 쓴다.
         실측값은 확정 스펙 7.3에 있다.
         """
-        return TEXT_COLUMN // self.size
+        return column // self.size
 
 
 @dataclass(frozen=True)
@@ -298,11 +302,112 @@ _ELEMENTS: dict[str, Element] = {
         tiers=(_tier(max_chars=999, size=40, y=1180, line_height=40, max_lines=1),),
     ),
 }
-"""요소 이름 → 고정 수치. **이 표가 확정 스펙 5장의 구현본이다.**
+"""요소 이름 → 고정 수치. **이 표가 확정 스펙 5장(세로)의 구현본이다.** 가로 표
+`_LONG_ELEMENTS`는 이 표에서 좌표와 줄 수만 바꿔 만든다(11장).
 
 `max_chars=999`는 티어가 하나뿐이라 길이로 갈리지 않는다는 뜻이다. 그 요소들도 줄 수 상한은
 가지므로, 넘치면 `build`가 경고한다.
 """
+
+
+def _moved(
+    name: str,
+    *,
+    y: int | tuple[int, ...],
+    max_lines: int | tuple[int, ...] | None = None,
+    center_y: int | None = None,
+) -> Element:
+    """세로 요소를 가로 자리로 옮긴다 (확정 스펙 11장).
+
+    **좌표와 줄 수만 바꾼다.** 글자 크기·웨이트·`borderw`·그림자·티어 경계·행간은 세로 표
+    그대로다(11.1) — 가로 표를 숫자로 다시 적으면 세로 값을 고칠 때 한쪽만 바뀐다. 값이
+    티어마다 다르면 튜플로 준다.
+    """
+    element = _ELEMENTS[name]
+    count = len(element.tiers)
+    ys = y if isinstance(y, tuple) else (y,) * count
+    if max_lines is None:
+        lines = tuple(tier.max_lines for tier in element.tiers)
+    else:
+        lines = max_lines if isinstance(max_lines, tuple) else (max_lines,) * count
+    if len(ys) != count or len(lines) != count:  # pragma: no cover - 표를 잘못 적었을 때
+        raise ValueError(f"{name}의 티어는 {count}개다")
+    return replace(
+        element,
+        center_y=center_y if center_y is not None else element.center_y,
+        tiers=tuple(
+            replace(tier, y=tier_y, max_lines=tier_lines)
+            for tier, tier_y, tier_lines in zip(element.tiers, ys, lines, strict=True)
+        ),
+    )
+
+
+_LONG_ELEMENTS: dict[str, Element] = {
+    # --- hook (11.4) — 블록 중심 520 = 사용 가능 y의 중심. T2도 2줄이다 (세로는 3줄) ---
+    "kicker": _moved("kicker", y=320),
+    "hook": _moved("hook", y=420, max_lines=2),
+    "meta": _moved("meta", y=680),
+    # --- 진행 표시 · 질문 (11.5) — 질문 아래 y392~520은 어절 가정을 깨는 3줄을 위해 비운다 ---
+    "index": _moved("index", y=140),
+    "heading": _moved("heading", y=(240, 248), max_lines=2),
+    # --- countdown (11.6) ---
+    "digit": _moved("digit", y=520),
+    # --- answer (11.7) — 박스 y520 h224의 중심 ---
+    "answer": _moved("answer", y=632, center_y=632),
+    "explanation": _moved("explanation", y=800, max_lines=2),
+    # --- cta (11.8) ---
+    "cta": _moved("cta", y=280),
+    "punch": _moved("punch", y=540),
+    "tail": _moved("tail", y=720),
+}
+"""가로 1920×1080의 요소 표 (확정 스펙 11장의 구현본)."""
+
+
+@dataclass(frozen=True)
+class Layout:
+    """화면 형식 하나의 배치 — 컬럼·안전 영역·진행 바·요소 표 (확정 스펙 1장·11.1).
+
+    **색은 여기 없다.** 프리셋이 좌표를 갖지 않으므로(6.1) 세로·가로가 같은 프리셋을 쓴다(11.9).
+    """
+
+    column: int
+    """텍스트 컬럼 폭. 줄바꿈 공식 `floor(column / font_size)`의 분자다."""
+    center_x: int
+    """가로 정렬 중심."""
+    safe_top: int
+    safe_bottom: int
+    """사용 가능 y 범위. 요소는 좌표를 직접 들고 있어 읽는 것은 사람이 얹은 오버레이(#83)뿐이다."""
+    bar_left: int
+    bar_y: int
+    bar_width: int
+    """카운트다운 진행 바. 세로는 컬럼 폭 그대로, 가로는 숫자 아래 가운데 800이다(11.6)."""
+    elements: Mapping[str, Element]
+
+    @property
+    def column_left(self) -> int:
+        return self.center_x - self.column // 2
+
+    @property
+    def column_right(self) -> int:
+        return self.column_left + self.column
+
+
+LAYOUTS: dict[str, Layout] = {
+    "short": Layout(
+        column=TEXT_COLUMN, center_x=CENTER_X, safe_top=SAFE_TOP, safe_bottom=SAFE_BOTTOM,
+        bar_left=COLUMN_LEFT, bar_y=BAR_Y, bar_width=TEXT_COLUMN, elements=_ELEMENTS,
+    ),
+    # 안전 영역 상 80 / 하 120 / 좌우 200, 캔버스 중앙 정렬 (11.1·11.2).
+    "long": Layout(
+        column=1520, center_x=960, safe_top=80, safe_bottom=960,
+        bar_left=560, bar_y=790, bar_width=800, elements=_LONG_ELEMENTS,
+    ),
+}
+"""형식 → 배치. 캔버스 크기와 파일명은 `video_renderer.CANVASES`가, 그 위의 배치는 이 표가
+소유한다. 키는 `schemas/scenes.FORMATS`와 같아야 한다(아래 확인)."""
+
+if set(LAYOUTS) != set(FORMATS):  # pragma: no cover - 계약과 표가 갈렸을 때만 걸린다
+    raise RuntimeError(f"LAYOUTS의 키 {sorted(LAYOUTS)}가 형식 {sorted(FORMATS)}와 다르다")
 
 
 @dataclass(frozen=True)
@@ -434,7 +539,12 @@ def build(
     _check_cta_setting("render.cta_punch", cta_punch, CTA_PUNCH_MAX_LEN)
     _check_cta_setting("render.cta_tail", cta_tail, CTA_TAIL_MAX_LEN)
 
-    painter = _Painter(fps=fps, style=style, fonts=fonts, caption_onset=caption_onset)
+    # **형식은 `scenes.json`이 든다** (#150). 배치를 인자로 따로 받으면 장면 목록과 다른 형식의
+    # 배치를 넘기는 호출부가 생길 수 있다.
+    fmt = scenes_format(scenes)
+    painter = _Painter(
+        fps=fps, style=style, fonts=fonts, caption_onset=caption_onset, layout=LAYOUTS[fmt]
+    )
     total_questions = len({
         scene["question_id"] for scene in scene_list if "question_id" in scene
     })
@@ -445,7 +555,7 @@ def build(
             painter.draw("kicker", scene.get("kicker"), span, where=f"scenes[{index}]")
             painter.draw("hook", scene.get("text"), span, where=f"scenes[{index}]")
             painter.draw(
-                "meta", _meta(scene_list, total_questions), span,
+                "meta", _meta(scene_list, total_questions, fmt=fmt), span,
                 where=f"scenes[{index}]",
             )
         elif role == "countdown":
@@ -467,7 +577,9 @@ def build(
 
     # 상단 문구는 장면 하나가 아니라 블록을 덮는다. question → countdown이 한 인스턴스여야
     # 좌표·크기가 같다는 전제가 성립하고(5.3), answer는 감쇠색이라 갈린다 (5.4).
-    for name, text, span, dimmed in _headers(scene_list, frame_spans, total_questions):
+    for name, text, span, dimmed in _headers(
+        scene_list, frame_spans, total_questions, fmt=fmt
+    ):
         painter.draw(name, text, span, where=name, color="dimmed" if dimmed else None)
 
     # **사람이 얹은 오버레이가 마지막이다** (#83). 필터 순서가 그리는 순서이므로 자막보다 뒤에
@@ -489,8 +601,8 @@ def _check_cta_setting(key: str, value: str, limit: int) -> None:
         )
 
 
-def _meta(scene_list: Sequence[Mapping[str, Any]], count: int) -> str:
-    """hook의 `문제 4개 · 48초` (확정 스펙 5.1).
+def _meta(scene_list: Sequence[Mapping[str, Any]], count: int, *, fmt: str) -> str:
+    """hook의 `문제 4개 · 48초` (확정 스펙 5.1) / 가로 `문제 10개 · 5분 12초` (11.4).
 
     **`scenes.json`에서 계산한다.** 렌더러가 `quiz.json`을 열면 타입 경계가 깨지고(PRD 7.4.1),
     고정 문자열을 박으면 문제 수가 바뀌어도 화면이 안 따라온다.
@@ -501,13 +613,38 @@ def _meta(scene_list: Sequence[Mapping[str, Any]], count: int) -> str:
     if count == 0:
         return ""
     seconds = round(sum(float(scene["duration"]) for scene in scene_list))
+    if fmt == "long":
+        # 롱폼은 5~15분이라 `612초`는 길이가 읽히지 않는다 (11.4). 세로 문구는 그대로다.
+        return f"문제 {count}개 · {_minutes(seconds)}"
     return f"문제 {count}개 · {seconds}초"
+
+
+def _minutes(seconds: int) -> str:
+    """`5분 12초` / `5분` / `48초` (확정 스펙 11.4)."""
+    minutes, rest = divmod(seconds, 60)
+    if not minutes:
+        return f"{rest}초"
+    return f"{minutes}분" if not rest else f"{minutes}분 {rest}초"
+
+
+def _index_label(question_id: Any, ordinal: int, total: int, *, fmt: str) -> str:
+    """문제 인덱스 문구. 세로 `Q{question_id} / {총}`(5.2), 가로 `문제 {n} / 총 {M}`(11.5).
+
+    **가로의 n은 `question_id`가 아니라 영상 안의 순번이다** — 한 파일을 나눈 쇼츠(#154)는
+    id가 6~10일 수 있고, 순번이면 id가 어떻게 매겨졌든 화면이 `n ≤ M`을 지킨다. 세로 문구를
+    순번으로 바꾸는 것은 #154의 일이다.
+    """
+    if fmt == "long":
+        return f"문제 {ordinal} / 총 {total}"
+    return f"Q{question_id} / {total}"
 
 
 def _headers(
     scene_list: Sequence[Mapping[str, Any]],
     frame_spans: Sequence[tuple[int, int]],
     total_questions: int,
+    *,
+    fmt: str,
 ) -> list[tuple[str, str, tuple[int, int], bool]]:
     """`heading`·`index`를 연속 장면 묶음으로 편다.
 
@@ -516,11 +653,17 @@ def _headers(
     자연히 새 인스턴스가 된다.
     """
     runs: list[tuple[str, str, tuple[int, int], bool]] = []
+    # 장면 순서대로 처음 나온 `question_id`에 1부터 매긴 순번 (확정 스펙 11.5).
+    ordinals: dict[Any, int] = {}
     for scene, (start, end) in zip(scene_list, frame_spans, strict=True):
         dimmed = scene["role"] == "answer"
         pieces = [("heading", scene.get("heading"))]
         if "question_id" in scene:
-            pieces.append(("index", f"Q{scene['question_id']} / {total_questions}"))
+            question_id = scene["question_id"]
+            ordinal = ordinals.setdefault(question_id, len(ordinals) + 1)
+            pieces.append(
+                ("index", _index_label(question_id, ordinal, total_questions, fmt=fmt))
+            )
 
         for name, text in pieces:
             if not text:
@@ -540,12 +683,19 @@ class _Painter:
     """요소 하나를 줄 단위 `drawtext`로 편다. 필터 순서가 그리는 순서다."""
 
     def __init__(
-        self, *, fps: int, style: CaptionStyle, fonts: Fonts, caption_onset: float
+        self,
+        *,
+        fps: int,
+        style: CaptionStyle,
+        fonts: Fonts,
+        caption_onset: float,
+        layout: Layout,
     ) -> None:
         self.fps = fps
         self.style = style
         self.fonts = fonts
         self.caption_onset = caption_onset
+        self.layout = layout
         self.filters: list[str] = []
 
     def draw(
@@ -589,9 +739,9 @@ class _Painter:
         if not text:
             return None
 
-        element = _ELEMENTS[name]
+        element = self.layout.elements[name]
         tier = element.tier_for(text)
-        lines = wrap(text, tier.chars_per_line)
+        lines = wrap(text, tier.chars_per_line(self.layout.column))
         if len(lines) > tier.max_lines:
             # 자르지 않는다 — 원문을 잃는 쪽이 더 나쁘다 (`captions._warn_about_overflow`와
             # 같은 판단이다). 생성 단계의 상한(#56)을 지난 문구는 여기 걸리지 않는다.
@@ -698,12 +848,12 @@ class _Painter:
         """
         lines = str(overlay["text"]).split("\n")
         size = int(overlay["size"])
-        limit = TEXT_COLUMN // size
+        limit = self.layout.column // size
         for line in lines:
             if len(line) > limit:
                 LOGGER.warning(
                     "%s의 줄이 %d자다 — %dpx에서 컬럼 %dpx를 넘어 안전 영역을 벗어난다: %s",
-                    where, len(line), size, TEXT_COLUMN, line,
+                    where, len(line), size, self.layout.column, line,
                 )
 
         window = self.overlay_span(overlay.get("timing"), span, where=where)
@@ -758,12 +908,13 @@ class _Painter:
         모서리에서 멀어진다. 가운데 칸(`mid`)에는 기준 모서리가 없으므로 화면 좌표대로
         아래가 양수다.
         """
+        top, bottom = self.layout.safe_top, self.layout.safe_bottom
         vertical = position.split("-")[0]
         if vertical == "top":
-            return SAFE_TOP + offset_y
+            return top + offset_y
         if vertical == "bottom":
-            return SAFE_BOTTOM - height - offset_y
-        return (SAFE_TOP + SAFE_BOTTOM - height) // 2 + offset_y
+            return bottom - height - offset_y
+        return (top + bottom - height) // 2 + offset_y
 
     def _overlay_x(self, position: str, *, offset_x: int) -> str:
         """줄 하나의 `x` 표현식. **줄마다 자기 폭으로 정렬된다** — 줄 하나가 `drawtext`
@@ -771,10 +922,10 @@ class _Painter:
         """
         horizontal = position.split("-")[1]
         if horizontal == "left":
-            return str(COLUMN_LEFT + offset_x)
+            return str(self.layout.column_left + offset_x)
         if horizontal == "right":
-            return f"({COLUMN_RIGHT - offset_x}-text_w)"
-        return f"({CENTER_X + offset_x}-text_w/2)"
+            return f"({self.layout.column_right - offset_x}-text_w)"
+        return f"({self.layout.center_x + offset_x}-text_w/2)"
 
     def overlay_span(
         self, timing: Any, span: tuple[int, int], *, where: str
@@ -864,20 +1015,21 @@ class _Painter:
         if not steps:
             return
 
-        self.filters.append(self._drawbox(TEXT_COLUMN, BAR_TRACK_COLOR, span))
+        full = self.layout.bar_width
+        self.filters.append(self._drawbox(full, BAR_TRACK_COLOR, span))
         fill = _color(self.style.color("accent"))
         for index, window in steps:
-            # 남은 초에 비례한다. 첫 초가 가득 찬 840이고 마지막 초가 한 칸이다.
-            width = round(TEXT_COLUMN * (seconds - index) / seconds)
+            # 남은 초에 비례한다. 첫 초가 가득 찬 폭(세로 840 / 가로 800)이고 마지막 초가 한 칸이다.
+            width = round(full * (seconds - index) / seconds)
             self.filters.append(self._drawbox(width, fill, window))
         for index, window in steps:
             self.draw("digit", str(seconds - index), window, where=where)
 
     def _drawbox(self, width: int, color: str, span: tuple[int, int]) -> str:
-        """진행 바 한 칸. 폭 말고는 전부 고정이다 (확정 스펙 5.3)."""
+        """진행 바 한 칸. 폭 말고는 전부 고정이다 (확정 스펙 5.3·11.6)."""
         return "drawbox=" + ":".join([
-            f"x={COLUMN_LEFT}",
-            f"y={BAR_Y}",
+            f"x={self.layout.bar_left}",
+            f"y={self.layout.bar_y}",
             f"w={width}",
             f"h={BAR_HEIGHT}",
             f"color={color}",
@@ -917,7 +1069,7 @@ class _Painter:
             f"fontcolor={_color(self.style.color(color))}",
             f"bordercolor={_color(self.style.color(element.border_color))}",
             f"borderw={borderw}",
-            f"x={_value(x if x is not None else f'({CENTER_X}-text_w/2)')}",
+            f"x={_value(x if x is not None else f'({self.layout.center_x}-text_w/2)')}",
             f"y={_value(y)}",
             f"enable='{self._enable(span)}'",
         ]

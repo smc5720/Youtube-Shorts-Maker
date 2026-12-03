@@ -29,7 +29,6 @@ from shorts_maker.video_renderer import (
     OUTPUT_NAME,
     CANVASES,
     RenderError,
-    UnsupportedFormatError,
     align,
     apply_scene_overrides,
     build_command,
@@ -100,30 +99,6 @@ def test_the_canvas_table_covers_every_format_the_schema_accepts() -> None:
     assert set(CANVASES) == set(FORMATS)
     assert (CANVASES["long"].width, CANVASES["long"].height) == (1920, 1080)
     assert len({canvas.output for canvas in CANVASES.values()}) == len(CANVASES)
-
-
-def test_a_long_scene_list_is_refused_before_ffmpeg_runs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """가로 배치(#152) 전에는 렌더하지 않는다 — 세로 좌표가 가로 캔버스에 그려진다."""
-
-    def no_ffmpeg(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError("ffmpeg를 부르면 안 된다")
-
-    monkeypatch.setattr(subprocess, "Popen", no_ffmpeg)
-    monkeypatch.setattr(subprocess, "run", no_ffmpeg)
-    scenes = scenes_with(1.0) | {"format": "long"}
-
-    with pytest.raises(UnsupportedFormatError, match="long"):
-        render(project_with(), scenes, run_dir=tmp_path)
-    with pytest.raises(UnsupportedFormatError, match="long"):
-        video_renderer.preview(project_with(), scenes, run_dir=tmp_path, out_dir=tmp_path)
-    assert list(tmp_path.iterdir()) == []
-
-
-def test_unsupported_format_is_a_render_error() -> None:
-    """CLI는 `RenderError`를 잡아 종료 코드로 바꾼다 — 그 경로를 그대로 지난다."""
-    assert issubclass(UnsupportedFormatError, RenderError)
 
 
 # --- 사람이 얹은 장면 편집 (#82) ---------------------------------------------
