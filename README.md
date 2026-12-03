@@ -82,10 +82,17 @@ cd app && npm install && npm start
 ```bash
 shorts-maker --quiz-file examples/quiz.yaml
 shorts-maker --quiz-file 문제30개.yaml --format long   # 가로 16:9 롱폼 → final_long.mp4
+shorts-maker --quiz-file 문제11개.yaml --format all    # 롱폼 1편 + 쇼츠 3편(4·4·3문제)
 ```
 
 `--format long`이면 같은 형식의 파일에서 **가로 1920×1080 롱폼**을 만듭니다. 문제 수는 쇼츠
 3~5, 롱폼 10~30이고, 롱폼은 이 입력에서만 만들 수 있습니다(문제 많은 롱폼은 FFmpeg 7.0 이상).
+
+`--format all`이면 한 파일(3~30문제)에서 **롱폼 1편과 3~5문제 쇼츠 여러 편**을 한 번에 만듭니다.
+`outputs/run-…/` 아래에 `long/`·`short-01/`…이 생기고 각각이 보통의 run 디렉터리입니다. 10문제
+미만이면 롱폼 없이 쇼츠만 만듭니다. 쇼츠의 업로드 제목·설명·태그를 따로 쓰려면 파일에
+`shorts_metadata`를 적습니다(모든 쇼츠가 같이 씁니다). 한 편이 실패하면 나머지는 그대로 만들고,
+요약에 나온 대로 그 하위 디렉터리에 `--resume`을 하면 됩니다.
 
 칸이 빠졌거나 글자 수 상한을 넘었거나 문제 수가 형식의 범위를 벗어나면, run 디렉터리를 만들기 전에
 "문제 2 answer: 필수 칸이 없다"처럼 위치를 말하며 멈춥니다(종료 코드 3). 사람이 쓴 문제는
@@ -149,7 +156,7 @@ shorts-maker --resume outputs/run-20260820-101500 --force render   # 영상이 �
 | `--url` | (다섯 중 하나 필수) | 본문을 추출할 링크. `[source]` extra 필요 |
 | `--resume` | (다섯 중 하나 필수) | 이어서 돌릴 기존 run 디렉터리 |
 | `--type` | `quiz` | 쇼츠 타입 |
-| `--format` | `short` | 화면 형식. `short` 세로 쇼츠(3~5문제) / `long` 가로 16:9 롱폼(10~30문제, `--quiz-file` 전용) |
+| `--format` | `short` | 화면 형식. `short` 세로 쇼츠(3~5문제) / `long` 가로 16:9 롱폼(10~30문제, `--quiz-file` 전용) / `all` 한 파일에서 롱폼 + 쇼츠 여러 편(3~30문제, `--quiz-file` 전용) |
 | `--out` | `outputs` | run 디렉터리를 만들 상위 경로 |
 | `--config` | `./config.yaml` | 설정 파일 경로. 없으면 기본값으로 동작 |
 | `--fail-on-flagged` | off | 검수 필요 항목이 있으면 종료 코드 4로 멈춤 (산출물은 그대로 남음) |

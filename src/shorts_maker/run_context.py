@@ -71,6 +71,21 @@ def start_run(output_root: Path, started_at: datetime | None = None) -> RunConte
     )
 
 
+def start_named_run(
+    parent: Path, name: str, started_at: datetime | None = None
+) -> RunContext:
+    """`parent/name`을 run 디렉터리로 만든다 (#154).
+
+    한 파일을 여러 편으로 나눈 실행은 상위 디렉터리(`create_run_dir`가 만든 `run-{timestamp}`)
+    하나 아래에 `long/`·`short-01/`…을 둔다. **각각이 온전한 run 디렉터리다** — 이어 돌리기·
+    재생성·앱이 하나씩 그대로 연다. 이름은 호출자가 정하고, 이미 있으면 덮어쓰지 않고 실패한다.
+    """
+    started_at = started_at or datetime.now()
+    run_dir = parent / name
+    run_dir.mkdir(exist_ok=False)
+    return RunContext(run_dir=run_dir, log_path=run_dir / LOG_FILENAME, started_at=started_at)
+
+
 def serialize_artifact(data: Any) -> str:
     """산출물 JSON의 파일 표현.
 

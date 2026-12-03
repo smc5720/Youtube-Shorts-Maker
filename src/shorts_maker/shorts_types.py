@@ -17,6 +17,7 @@ shorts_type = get_type(args.shorts_type)      # 미등록이면 UnknownShortsTyp
 shorts_type.check_config(config)              # 타입이 요구하는 설정 조건 (run 디렉터리 전에)
 content = shorts_type.generator(topic=topic, config=config)
 authored = shorts_type.load_content(path, config=config, video_format="long")  # LLM 없음
+split = shorts_type.split_content(path, config=config)  # 롱폼 1편 + 쇼츠 여러 편 (#154)
 issues = shorts_type.review(content, config=config)   # 사람이 검수할 항목 (산출물 쓰기 전에)
 scenes = shorts_type.scene_template(content, config=config)
 if shorts_type.produces(SCRIPT_ARTIFACT):     # 퀴즈는 False — 없는 것이 정상이다
@@ -189,6 +190,42 @@ class ContentLoader(Protocol):
     ) -> AuthoredContent: ...
 
 
+@dataclass(frozen=True)
+class AuthoredPart:
+    """한 파일을 나눈 영상 한 편 (#154). 형식과 그 편에 담을 콘텐츠·메타데이터."""
+
+    video_format: str
+    """화면 형식(`schemas/scenes.FORMATS`). 하위 run 디렉터리 이름은 파이프라인이 이 값에서 정한다."""
+
+    authored: AuthoredContent
+
+
+@dataclass(frozen=True)
+class AuthoredSplit:
+    """완성된 콘텐츠 파일 하나 → 영상 여러 편 (#154).
+
+    **어떻게 나눌지는 타입이 정한다.** 퀴즈는 문제 수로 롱폼을 만들지와 쇼츠 묶음 경계를
+    정하는데, 그것은 "문제"를 아는 쪽의 규칙이다 — 파이프라인이 나누면 `questions`를 알게 되고
+    타입 경계(`tests/test_type_boundary.py`)가 깨진다. 파이프라인은 편마다 run 하나를 돌린다.
+    """
+
+    parts: tuple[AuthoredPart, ...]
+    """만들 편. 순서가 실행 순서이고 하위 디렉터리 번호 순서다."""
+
+    notes: tuple[str, ...] = ()
+    """사람에게 알릴 경고 (롱폼을 건너뛴 이유 등). 실행을 멈추지 않는다."""
+
+
+class ContentSplitter(Protocol):
+    """완성된 콘텐츠 파일 → `AuthoredSplit`. 위반은 `ContentFileError`로 던진다 (#154).
+
+    `ContentLoader`와 같은 자리에서(run 디렉터리를 만들기 전에) 불린다. 전체 콘텐츠 양이 어느
+    형식으로도 만들 수 없는 범위면 여기서 거부한다.
+    """
+
+    def __call__(self, path: Path, *, config: Config) -> AuthoredSplit: ...
+
+
 class SceneTemplate(Protocol):
     """콘텐츠 → `scenes.json` 초안.
 
@@ -231,6 +268,10 @@ class ShortsType:
 
     content_loader: ContentLoader | None = None
     """사람이 완성한 콘텐츠 파일을 읽는다 (#144). 그 입력을 받지 않는 타입은 선언하지 않는다."""
+
+    content_splitter: ContentSplitter | None = None
+    """완성된 콘텐츠 파일 하나를 영상 여러 편으로 나눈다 (#154, `--format all`). 나눌 규칙이 없는
+    타입은 선언하지 않는다."""
 
     produces_script: bool = False
     """`script.txt`를 만드는가. 내레이션 대본을 쓰는 타입만 참이다."""
@@ -287,6 +328,19 @@ class ShortsType:
                 [f"{self.name} 타입은 완성된 콘텐츠 파일 입력을 받지 않는다"], source=path
             )
         return self.content_loader(path, config=config, video_format=video_format)
+
+    def split_content(self, path: Path, *, config: Config) -> AuthoredSplit:
+        """완성된 콘텐츠 파일을 영상 여러 편으로 나눈다 (#154).
+
+        Raises:
+            ContentFileError: 파일이 형식을 어겼거나 나눌 수 없는 양일 때, 또는 이 타입이 나누기를
+                선언하지 않았을 때.
+        """
+        if self.content_splitter is None:
+            raise ContentFileError(
+                [f"{self.name} 타입은 한 파일을 여러 편으로 나누지 않는다"], source=path
+            )
+        return self.content_splitter(path, config=config)
 
     def artifacts(self) -> tuple[str, ...]:
         """이 타입이 만드는 타입 전용 산출물 전부."""

@@ -28,6 +28,10 @@
   `quiz.question_count`(3~5)이고 롱폼은 10~30문제다. 형식은 `scenes.json`의 `format` 칸으로
   남기고(`with_format`), 그 뒤의 단계는 인자가 아니라 그 칸을 읽는다 — 이어 돌리기·재생성이
   같은 형식으로 다시 그리는 근거가 그것이다.
+- **`--format all`은 한 파일에서 롱폼 1편과 쇼츠 여러 편을 만든다** (#154). 어떻게 나눌지는
+  타입이 정하고(`ShortsType.split_content`), 여기는 상위 디렉터리 하나 아래에 편마다 온전한 run
+  디렉터리(`long/`·`short-01/`…)를 만들어 같은 `run()`을 돌린다. **한 편이 실패해도 나머지를
+  계속 만들고** 끝에 편마다 결과를 요약한다. 실패한 편은 그 하위 디렉터리에 `--resume`이다.
 - 산출물 파일명은 타입 선언(`content_artifact`)에서 나온다. 여기 `quiz.json`을 적으면
   공통 파이프라인이 타입을 알게 되고 `tests/test_type_boundary.py`가 깨진다.
 - 산출물 검증은 생성기가 한다. 파이프라인은 타입 전용 스키마를 열 수 없다 (퀴즈 스펙 1.1).
@@ -67,7 +71,9 @@ from .resume import FORCE_TARGETS, ResumeError
 from .run_context import (
     LOG_FILENAME,
     RunContext,
+    create_run_dir,
     run_logging,
+    start_named_run,
     start_run,
     write_artifact,
     write_text_artifact,
@@ -84,6 +90,7 @@ from .schemas.scenes import DEFAULT_FORMAT, FORMATS, with_format
 from .shorts_types import (
     DEFAULT_TYPE,
     AuthoredContent,
+    AuthoredSplit,
     ContentFileError,
     ContentIssue,
     ShortsType,
@@ -97,6 +104,10 @@ from .tts import TTSError, create_synthesizer, validate_tts_provider
 from .video_renderer import RenderError
 
 DEFAULT_OUTPUT_ROOT = Path("outputs")
+
+ALL_FORMATS = "all"
+"""`--format all` (#154). `scenes.json`의 형식(`FORMATS`)이 아니라 CLI 값이다 — 한 파일에서
+롱폼 1편과 쇼츠 여러 편을 만들라는 뜻이고, 각 편의 `scenes.json`에는 `short`·`long`이 남는다."""
 
 EXIT_OK = 0
 EXIT_RUNTIME_ERROR = 1
@@ -131,7 +142,8 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "주제 한 줄·원문 파일·링크 중 하나를 입력받아 세로형 쇼츠를 생성한다. "
             "문제를 다 쓴 파일은 --quiz-file로 넣으면 LLM 없이 그대로 만들고, "
-            "--format long이면 가로 16:9 롱폼으로 만든다. "
+            "--format long이면 가로 16:9 롱폼으로, --format all이면 롱폼과 쇼츠 여러 편을 "
+            "한 번에 만든다. "
             "실패한 실행은 --resume으로 이어 돌린다."
         ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
@@ -206,12 +218,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--format",
         dest="video_format",
-        choices=FORMATS,
+        choices=(*FORMATS, ALL_FORMATS),
         # `--type`과 같은 이유로 SUPPRESS다 — 생성 전용 인자다 (`GENERATION_ONLY`).
         default=argparse.SUPPRESS,
         help=(
             f"화면 형식. short는 세로 쇼츠(3~5문제), long은 가로 16:9 롱폼(10~30문제, "
-            f"--quiz-file 전용) (기본 {DEFAULT_FORMAT})"
+            f"--quiz-file 전용), all은 한 파일(3~30문제)에서 롱폼 1편과 3~5문제 쇼츠 여러 편 "
+            f"(--quiz-file 전용, 10문제 미만이면 쇼츠만) (기본 {DEFAULT_FORMAT})"
         ),
     )
     parser.add_argument(
@@ -261,20 +274,36 @@ def run(
     config: Config,
     shorts_type: ShortsType,
     source: SourceInput | AuthoredContent,
-) -> tuple[RunContext, list[ContentIssue]]:
-    """run 디렉터리를 만들고 실행 정보를 로그에 남긴다. 검수 필요 항목을 함께 돌려준다.
+    *,
+    context: RunContext | None = None,
+    video_format: str | None = None,
+    part: str | None = None,
+    notes: tuple[str, ...] = (),
+) -> tuple[RunContext, list[ContentIssue], Path]:
+    """run 디렉터리를 만들고 실행 정보를 로그에 남긴다. 검수 필요 항목과 최종 mp4를 돌려준다.
 
     `source`가 `AuthoredContent`면 콘텐츠와 메타데이터가 이미 완성돼 있다 (#144) — 생성기와
     메타데이터 생성기 자리를 그 내용이 대신하고, 나머지 단계는 같은 길을 지난다.
+
+    `context`·`video_format`은 한 파일을 나눈 실행(#154)이 준다 — 편마다 하위 디렉터리와 형식이
+    정해져 있다. 없으면 `--out` 아래 새 run 디렉터리와 `--format`이다. `part`는 이 run이 나눈
+    실행의 몇 번째 편인지(INFO), `notes`는 그 실행 전체에 걸린 경고(WARNING)이고 편마다
+    `run.log`에 남긴다.
     """
     authored = source if isinstance(source, AuthoredContent) else None
-    context = start_run(args.output_root, datetime.now())
+    video_format = video_format or args.video_format
+    if context is None:
+        context = start_run(args.output_root, datetime.now())
 
     with run_logging(context.log_path, verbose=args.verbose) as logger:
         logger.info("run 시작 %s", context.started_at.isoformat(timespec="seconds"))
         logger.info("run 디렉터리 %s", context.run_dir)
         logger.info("타입 %s", shorts_type.name)
-        logger.info("화면 형식 %s", args.video_format)
+        logger.info("화면 형식 %s", video_format)
+        if part is not None:
+            logger.info("%s", part)
+        for note in notes:
+            logger.warning("%s", note)
         if authored is not None:
             logger.info("완성된 콘텐츠 파일 %s — LLM을 부르지 않는다", authored.path)
             logger.info("콘텐츠 항목 수는 파일이 정한다 — 설정의 항목 수는 이 run에 쓰이지 않는다")
@@ -356,7 +385,7 @@ def run(
         try:
             # 형식은 템플릿이 아니라 여기서 얹는다 (`with_format`). 장면 구성은 형식과 무관하다.
             scenes = with_format(
-                shorts_type.scene_template(content, config=config), args.video_format
+                shorts_type.scene_template(content, config=config), video_format
             )
             validate_scenes(scenes)
         except SchemaError as error:
@@ -473,7 +502,7 @@ def run(
             raise
         logger.info("%s 생성 완료", output.name)
 
-    return context, issues
+    return context, issues, output
 
 
 def _warn_about(
@@ -495,7 +524,7 @@ def _warn_about(
 
 def _resolve_input(
     args: argparse.Namespace, config: Config, shorts_type: ShortsType
-) -> SourceInput | AuthoredContent:
+) -> SourceInput | AuthoredContent | AuthoredSplit:
     """CLI 인자를 파이프라인이 받는 입력 하나로 바꾼다 (#94).
 
     **"입력이 없다" 갈래가 없다.** argparse의 배타 그룹이 정확히 하나를 보장하므로(종료 코드
@@ -506,6 +535,8 @@ def _resolve_input(
         ContentFileError: 완성된 콘텐츠 파일이 타입의 형식을 어겼을 때 (#144).
     """
     if (content_file := getattr(args, "content_file", None)) is not None:
+        if args.video_format == ALL_FORMATS:
+            return shorts_type.split_content(content_file, config=config)
         return shorts_type.load_content(
             content_file, config=config, video_format=args.video_format
         )
@@ -689,12 +720,56 @@ def main(argv: list[str] | None = None) -> int:
         print(f"입력 오류:\n{error}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
 
+    if isinstance(source, AuthoredSplit):
+        return _run_split(args, config, shorts_type, source)
+
+    code, context, issues, _ = _execute(args, config, shorts_type, source)
+    if code != EXIT_OK:
+        return code
+
+    if issues and args.fail_on_flagged:
+        # 산출물은 이미 다 썼다. 멈추는 것은 이후 단계이지 이번 실행의 결과물이 아니다.
+        print(
+            f"검수 필요 항목이 {len(issues)}건이다 (--fail-on-flagged). "
+            f"산출물은 {context.run_dir}에 남아 있다.",
+            file=sys.stderr,
+        )
+        return EXIT_FLAGGED
+
+    return EXIT_OK
+
+
+def _execute(
+    args: argparse.Namespace,
+    config: Config,
+    shorts_type: ShortsType,
+    source: SourceInput | AuthoredContent,
+    *,
+    context: RunContext | None = None,
+    video_format: str | None = None,
+    part: str | None = None,
+    notes: tuple[str, ...] = (),
+) -> tuple[int, RunContext | None, list[ContentIssue], Path | None]:
+    """`run()` 한 번과 그 실패의 콘솔 문구. (종료 코드, run, 검수 항목, 최종 mp4)를 돌려준다.
+
+    실패해도 run 디렉터리는 남는다 — 나눈 실행(#154)이 실패한 편의 하위 디렉터리를 `--resume`
+    대상으로 안내하려면 그 경로가 필요하다(`context`).
+    """
     try:
-        context, issues = run(args, config, shorts_type, source)
+        context, issues, output = run(
+            args,
+            config,
+            shorts_type,
+            source,
+            context=context,
+            video_format=video_format,
+            part=part,
+            notes=notes,
+        )
     except OSError as error:
         # 쓰기 권한이 없거나 경로가 파일인 경우. 스택트레이스 대신 원인을 남긴다.
         print(f"run 디렉터리에 쓸 수 없다: {error}", file=sys.stderr)
-        return EXIT_RUNTIME_ERROR
+        return EXIT_RUNTIME_ERROR, context, [], None
     except (
         LLMError,
         SchemaError,
@@ -712,17 +787,89 @@ def main(argv: list[str] | None = None) -> int:
         # 콘솔만 보는 CLI 사용자가 원인을 잃는다 — run.log에는 여전히 남는다.
         if raw := getattr(error, "raw", ""):
             print(raw, file=sys.stderr)
+        return EXIT_RUNTIME_ERROR, context, [], None
+    return EXIT_OK, context, issues, output
+
+
+def _part_names(split: AuthoredSplit) -> list[str]:
+    """편마다 하위 run 디렉터리 이름. 롱폼은 `long`, 쇼츠는 `short-01`부터 (PRD 6.2)."""
+    names = []
+    shorts = 0
+    for part in split.parts:
+        if part.video_format == "long":
+            names.append("long")
+        else:
+            shorts += 1
+            names.append(f"short-{shorts:02d}")
+    return names
+
+
+def _run_split(
+    args: argparse.Namespace,
+    config: Config,
+    shorts_type: ShortsType,
+    split: AuthoredSplit,
+) -> int:
+    """한 파일을 나눈 편마다 run 하나를 돌린다 (#154, `--format all`).
+
+    **한 편이 실패해도 나머지를 계속 만든다.** 쇼츠 한 편의 렌더 실패 때문에 이미 쓴 문제로 만들
+    수 있는 나머지 영상을 버리면, 사람은 고칠 것이 없는 편까지 다시 돌려야 한다. 종료 코드는 처음
+    실패한 편의 코드이고, 실패가 없을 때만 `--fail-on-flagged`의 코드가 뜻을 가진다.
+
+    **상위 디렉터리는 run 디렉터리가 아니다** — `run.log`도 산출물도 없고, 이어 돌리기는 실패한
+    하위 디렉터리에 한다. 각 하위가 온전한 run이라 이어 돌리기에 새 규칙이 필요 없다.
+    """
+    for note in split.notes:
+        print(f"경고: {note}", file=sys.stderr)
+
+    started_at = datetime.now()
+    try:
+        parent = create_run_dir(args.output_root, started_at)
+    except OSError as error:
+        print(f"run 디렉터리에 쓸 수 없다: {error}", file=sys.stderr)
         return EXIT_RUNTIME_ERROR
 
-    if issues and args.fail_on_flagged:
-        # 산출물은 이미 다 썼다. 멈추는 것은 이후 단계이지 이번 실행의 결과물이 아니다.
+    names = _part_names(split)
+    results: list[tuple[str, int, list[ContentIssue], Path | None]] = []
+    for position, (name, part) in enumerate(zip(names, split.parts, strict=True), start=1):
+        print(f"[{position}/{len(names)}] {name} 시작", file=sys.stderr)
+        try:
+            context = start_named_run(parent, name, datetime.now())
+        except OSError as error:
+            print(f"run 디렉터리에 쓸 수 없다: {error}", file=sys.stderr)
+            results.append((name, EXIT_RUNTIME_ERROR, [], None))
+            continue
+        code, _, issues, output = _execute(
+            args,
+            config,
+            shorts_type,
+            part.authored,
+            context=context,
+            video_format=part.video_format,
+            part=f"나눈 실행 {parent}의 {position}/{len(names)}번째 편 ({name})",
+            notes=split.notes,
+        )
+        results.append((name, code, issues, output))
+
+    failures = [code for _, code, _, _ in results if code != EXIT_OK]
+    flagged = sum(len(issues) for _, _, issues, _ in results)
+    # 요약은 stdout이다 — 진행 로그(stderr)와 섞이지 않고, 스크립트가 받아 쓸 수 있는 결과다.
+    print(f"{parent} — {len(results) - len(failures)}/{len(results)}편 완성")
+    for name, code, issues, output in results:
+        if code == EXIT_OK:
+            remark = f" (검수 필요 {len(issues)}건)" if issues else ""
+            print(f"  {name}  완성  {output}{remark}")
+        else:
+            print(f"  {name}  실패  이어 돌리기: shorts-maker --resume {parent / name}")
+
+    if failures:
+        return failures[0]
+    if flagged and args.fail_on_flagged:
         print(
-            f"검수 필요 항목이 {len(issues)}건이다 (--fail-on-flagged). "
-            f"산출물은 {context.run_dir}에 남아 있다.",
+            f"검수 필요 항목이 {flagged}건이다 (--fail-on-flagged). 산출물은 {parent}에 남아 있다.",
             file=sys.stderr,
         )
         return EXIT_FLAGGED
-
     return EXIT_OK
 
 

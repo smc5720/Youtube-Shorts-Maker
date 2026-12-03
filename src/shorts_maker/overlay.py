@@ -627,16 +627,16 @@ def _minutes(seconds: int) -> str:
     return f"{minutes}분" if not rest else f"{minutes}분 {rest}초"
 
 
-def _index_label(question_id: Any, ordinal: int, total: int, *, fmt: str) -> str:
-    """문제 인덱스 문구. 세로 `Q{question_id} / {총}`(5.2), 가로 `문제 {n} / 총 {M}`(11.5).
+def _index_label(ordinal: int, total: int, *, fmt: str) -> str:
+    """문제 인덱스 문구. 세로 `Q{n} / {총}`(5.2), 가로 `문제 {n} / 총 {M}`(11.5).
 
-    **가로의 n은 `question_id`가 아니라 영상 안의 순번이다** — 한 파일을 나눈 쇼츠(#154)는
-    id가 6~10일 수 있고, 순번이면 id가 어떻게 매겨졌든 화면이 `n ≤ M`을 지킨다. 세로 문구를
-    순번으로 바꾸는 것은 #154의 일이다.
+    **n은 `question_id`가 아니라 영상 안의 순번이다** (두 형식 공통). 한 파일을 나눈 쇼츠(#154)는
+    id가 6~10일 수 있고, id를 그대로 쓰면 두 번째 묶음이 `Q8 / 5`가 된다 — 순번이면 id가 어떻게
+    매겨졌든 화면이 `n ≤ M`을 지킨다.
     """
     if fmt == "long":
         return f"문제 {ordinal} / 총 {total}"
-    return f"Q{question_id} / {total}"
+    return f"Q{ordinal} / {total}"
 
 
 def _headers(
@@ -653,7 +653,7 @@ def _headers(
     자연히 새 인스턴스가 된다.
     """
     runs: list[tuple[str, str, tuple[int, int], bool]] = []
-    # 장면 순서대로 처음 나온 `question_id`에 1부터 매긴 순번 (확정 스펙 11.5).
+    # 장면 순서대로 처음 나온 `question_id`에 1부터 매긴 순번 (확정 스펙 5.2·11.5).
     ordinals: dict[Any, int] = {}
     for scene, (start, end) in zip(scene_list, frame_spans, strict=True):
         dimmed = scene["role"] == "answer"
@@ -662,7 +662,7 @@ def _headers(
             question_id = scene["question_id"]
             ordinal = ordinals.setdefault(question_id, len(ordinals) + 1)
             pieces.append(
-                ("index", _index_label(question_id, ordinal, total_questions, fmt=fmt))
+                ("index", _index_label(ordinal, total_questions, fmt=fmt))
             )
 
         for name, text in pieces:

@@ -207,13 +207,14 @@ metadata:
 | 칸 | 필수 | 없을 때 / 제약 |
 | --- | --- | --- |
 | `hook` · `cta` | 필수 | `quiz.hook_max_len` · `quiz.cta_max_len` |
-| `questions` | 필수 | **형식에 따라 쇼츠(`--format short`, 기본) 3~5문제, 롱폼(`--format long`) 10~30문제.** 파일의 문제 수가 영상의 문제 수다(`quiz.question_count`보다 우선) |
+| `questions` | 필수 | **형식에 따라 쇼츠(`--format short`, 기본) 3~5문제, 롱폼(`--format long`) 10~30문제, 롱폼 + 쇼츠 여러 편(`--format all`) 3~30문제.** 파일의 문제 수가 영상의 문제 수다(`quiz.question_count`보다 우선) |
 | `questions[].question` · `answer` · `explanation` | 필수 | `quiz.<칸>_max_len` |
 | `questions[].countdown_sec` | 선택 | config `quiz.countdown_sec`. 1 이상의 정수 |
 | `questions[].difficulty` | 선택 | `medium`. `easy` / `medium` / `hard` |
 | `metadata.titles` | 필수 | 정확히 3개, 각 `metadata.title_max_len` 이하 |
 | `metadata.description` | 필수 | |
 | `metadata.tags` | 필수 | 1 ~ `metadata.tag_max_count`개 |
+| `shorts_metadata` | 선택 | `metadata`와 같은 모양·제약. **`--format all`이 나눈 쇼츠 전부가 쓴다**(#154). 없으면 나눈 쇼츠도 `metadata`를 쓴다. 롱폼과 `--format short`·`long` 한 편은 언제나 `metadata`다 — 그때도 칸은 검사한다 |
 
 - **칸 이름은 `quiz.json`·`metadata.json`의 이름이다.** 코드가 정하는 칸(`id`·`category`·
   `language`·`verify`·`schema_version`·`type`·`metadata.source`)은 적을 수 없고, 모르는 칸은
@@ -232,6 +233,16 @@ metadata:
   `scenes.json`의 `format` 칸으로 남긴다. 롱폼은 이 입력에서만 만든다 — `--topic`·`--text-file`·
   `--url`과 함께 온 `--format long`은 거부한다(종료 코드 3). 롱폼의 목표 길이(약 5~15분)는
   경고하지 않는다(PRD 6.3).
+- **`--format all`은 한 파일에서 롱폼 1편과 3~5문제 쇼츠 여러 편을 만든다** (#154). N문제를
+  `ceil(N / 5)`묶음으로 파일 순서대로 고르게 나누고 크기 차이가 나면 앞 묶음이 하나 더 크다
+  (10 → 5·5, 11 → 4·4·3, 30 → 5×6). N이 10 미만이면 롱폼을 건너뛰고 경고한 뒤 쇼츠만 만든다
+  (종료 코드 0). N이 3 미만이거나 30 초과면 run 디렉터리 전에 거부한다(종료 코드 3).
+  - **각 쇼츠의 `quiz.json`은 그 묶음의 문제만 담고 `id`는 파일 번호 그대로다** — 두 번째 묶음이
+    5~8이다. 화면의 인덱스는 id가 아니라 영상 안의 순번이라 `Q1 / 4`부터 나온다(D1 5.2).
+    `hook`·`cta`는 모든 편이 같은 문장을 쓴다 — 문제 수를 적은 후킹(`이 10문제…`)은 쇼츠에서 맞지
+    않으므로 그런 문장을 쓰려면 `--format all`이 아니라 형식별로 따로 돌린다.
+  - 나누는 규칙은 `quiz_file.split`이고 파이프라인에는 `ShortsType.content_splitter`로 노출된다 —
+    `content_loader`와 같은 성격이다. 디렉터리 배치는 PRD 6.2.
 - **형식 오류는 run 디렉터리를 만들기 전에 멈춘다**(종료 코드 3). 위반을 전부 모아 "문제 N의 칸"
   으로 말한다. 파서는 `types/quiz/quiz_file.py`이고 파이프라인에는 `ShortsType.content_loader`
   훅으로 노출된다 — `config_check`와 같은 성격이며 교체 가능한 축이 아니다(1장).
@@ -491,6 +502,14 @@ assets/
   `config.SPEC`이 아니라 타입(`content_loader`)이 run 디렉터리 전에 본다. 롱폼을 LLM 경로에
   열지 않은 것은 그 경로의 문제 수가 `quiz.question_count`(3~5)이기 때문이다 — 받아 주면 세로
   문제 수로 가로 영상이 나온다.
+- **한 파일 → 롱폼 1편 + 3~5문제 쇼츠 여러 편은 `--format all`이다** (2026-12-03 사용자 확정, #154).
+  분할 규칙·거부 범위는 3.4. 쇼츠 메타데이터는 선택 칸 `shorts_metadata` 하나를 모든 묶음이
+  공유한다 — 묶음 경계가 문제 수로 정해져 사람이 묶음별로 미리 적을 수 없다. 한 편이 실패해도
+  나머지를 만들고 종료 코드만 0이 아니며(처음 실패한 편의 코드), 이어 돌리기는 실패한 하위 run
+  디렉터리에 `--resume`이다.
+- **세로 문제 인덱스 `Q{n} / {M}`의 n은 `question_id`가 아니라 영상 안의 순번이다** (같은 날 확정,
+  #154). 나눈 쇼츠의 두 번째 묶음이 `Q8 / 5`가 되지 않게 가로의 진행 표시(D1 11.5)와 같은 규칙을
+  쓴다. 바뀐 것은 n의 뜻 하나이고 문구 형식은 그대로다.
 
 ### 9.2 미해결
 
