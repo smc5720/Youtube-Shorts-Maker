@@ -184,9 +184,13 @@ def test_cli_type_choices_and_help_come_from_the_registry(
 
 
 def test_registered_type_runs_without_touching_pipeline_code(
-    dummy_type: ShortsType, tmp_path: Path
+    dummy_type: ShortsType, tmp_path: Path, stub_llm: object
 ) -> None:
-    """더미 타입 등록만으로 CLI가 그 타입으로 돈다 — #8의 핵심 완료 조건."""
+    """더미 타입 등록만으로 CLI가 그 타입으로 돈다 — #8의 핵심 완료 조건.
+
+    메타데이터 생성이 LLM을 부르므로 `stub_llm`이 필요하다. 이전에는 없어서 실제 claude
+    CLI를 불렀다 — 로그인된 개발 머신에서만 통과하고 돌릴 때마다 과금됐다 (#142).
+    """
     exit_code = main(["--topic", "주제", "--type", DUMMY_TYPE, "--out", str(tmp_path), "-v"])
 
     assert exit_code == 0
