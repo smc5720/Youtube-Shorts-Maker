@@ -18,11 +18,21 @@ KNOWN_VERSIONS = (1,)
 
 TYPE = "quiz"
 DIFFICULTIES = ("easy", "medium", "hard")
-VERIFY_STATUSES = ("verified", "unverified", "flagged")
+AUTHORED = "authored"
+"""사람이 완성해 넣은 문제 (#144). **검증 결과가 아니라 "검증 대상이 아니다"이다.**
+
+`--quiz-file` 경로가 초안에 적는 값이고, 블라인드 검증(#10)도 임계값 판정(#11)도 이 문제를
+건드리지 않는다. 사람이 쓴 정답을 같은 모델에게 다시 물어 `verified`로 만들면 이름만 검증이고,
+`verify`를 비워 두면 `quiz_review`가 "검증 미완료"로 flagged를 단다 — 둘 다 사실이 아니다.
+"""
+
+VERIFY_STATUSES = ("verified", "unverified", "flagged", AUTHORED)
 
 _VERIFY_FIELDS = {
     "status": text(choices=VERIFY_STATUSES),
-    "confidence": number(minimum=0.0, maximum=1.0),
+    # `authored`만 없다 — 검증하지 않은 문제에 확신도를 적으면 지어낸 숫자다.
+    # 나머지 상태에서 필수인 것은 `_check_confidence`가 강제한다.
+    "confidence": number(minimum=0.0, maximum=1.0, required=False),
     # 근거를 대지 못하는 검증도 있다. 필수로 만들면 모델이 출처를 지어내는 쪽으로
     # 압력을 받는다 — 사실 검증(퀴즈 스펙 5장)의 목적과 반대다.
     "source": text(required=False),
@@ -74,11 +84,31 @@ def _check_unique_ids(data: Any, errors: list[str]) -> None:
             seen[question_id] = index
 
 
+def _check_confidence(data: Any, errors: list[str]) -> None:
+    """`confidence`는 검증을 거친 상태에서만 있고, 그때는 반드시 있다.
+
+    상태에 따라 필수 여부가 갈리는 규칙이라 필드 선언으로 적을 수 없다. 검증기가 낸 상태에서
+    값이 빠지면 임계값 판정(`quiz_review`)이 근거 없이 돈다.
+    """
+    for index, question in enumerate(data["questions"]):
+        entry = question.get("verify")
+        if entry is None:
+            continue
+        has_confidence = "confidence" in entry
+        if entry["status"] == AUTHORED and has_confidence:
+            errors.append(
+                f"questions[{index}].verify.confidence: {AUTHORED} 문제에는 없어야 한다 "
+                "(검증하지 않은 문제다)"
+            )
+        elif entry["status"] != AUTHORED and not has_confidence:
+            errors.append(f"questions[{index}].verify.confidence: 필수 필드가 없다")
+
+
 QUIZ_SCHEMA = Schema(
     name="quiz.json",
     versions=KNOWN_VERSIONS,
     root=_ROOT,
-    checks=(_check_unique_ids,),
+    checks=(_check_unique_ids, _check_confidence),
 )
 
 

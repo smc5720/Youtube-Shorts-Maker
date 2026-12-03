@@ -9,7 +9,7 @@
 | 서브 장르 | 상식/지식 퀴즈 (`general_knowledge`) |
 | 문제 수 | 3~5개 연속형 (기본 4개) |
 | 정답 형식 | 주관식 (정답 공개형, 선택지 없음) |
-| 콘텐츠 확보 | LLM 자동 생성 |
+| 콘텐츠 확보 | 사람이 완성한 YAML 파일(`--quiz-file`, LLM 없음, 3.4) 또는 LLM 자동 생성 |
 | TTS 범위 | 질문 + 정답 낭독 (해설은 자막만) |
 | 사운드 | 카운트다운 비프 / 정답 효과음 기본 탑재 (자체 생성, 7장) |
 | 사실 검증 | 2차 LLM 검증 단계 기본 포함 |
@@ -111,7 +111,9 @@ PRD 쪽 서술은 [7.4.1](../PRD.md#741-scenesjson-단일-계약).
 ```
 
 - `difficulty`: `easy` | `medium` | `hard`. 장면 배치가 이 순서를 따른다.
-- `verify.status`: `verified` | `unverified` | `flagged`.
+- `verify.status`: `verified` | `unverified` | `flagged` | `authored`. 앞의 셋은 검증 단계(5장)가
+  내고, `authored`는 사람이 완성해 넣은 문제다(3.4) — `confidence`가 **없고**, 나머지 셋에서는
+  필수다(`schemas/quiz.py`의 `_check_confidence`).
 - **`verify`는 `quiz_generator`가 만든 직후에는 없다** — `quiz_verifier`가 채우므로 검증기는
   이 필드를 필수로 요구하지 않는다. `source`는 근거를 대지 못하는 검증도 있으므로 선택이다.
 
@@ -172,6 +174,61 @@ PRD 쪽 서술은 [7.4.1](../PRD.md#741-scenesjson-단일-계약).
 
 장면 배열을 복사하지 않고 `scenes.json` 경로만 참조한다. 필드 목록은
 [PRD 7.10](../PRD.md#710-프로젝트-파일).
+
+### 3.4 완성된 문제 파일 (`--quiz-file`, #144)
+
+문제·정답·해설·업로드 메타데이터를 **다 쓴** YAML 파일을 받아 LLM 없이 영상을 만든다. 형식은
+2026-12-03 사용자가 확정했다(9.1). 예시는 저장소의 [`examples/quiz.yaml`](../../examples/quiz.yaml)이다.
+
+```yaml
+hook: 상식 고수만 다 맞히는 퀴즈
+cta: 몇 개 맞혔는지 댓글로!
+questions:
+  - question: 태양계에서 가장 큰 행성은?
+    answer: 목성
+    explanation: 지름이 지구의 약 11배다
+  - question: 훈민정음을 반포한 해는?
+    answer: 1446년
+    explanation: 세종 28년에 반포했다
+    countdown_sec: 4          # 선택
+  - question: 물이 끓는 온도는 섭씨 몇 도일까? (1기압)
+    answer: 100도
+    explanation: 1기압에서 물은 섭씨 100도에서 끓는다
+    difficulty: easy          # 선택
+metadata:
+  titles:
+    - 상식 퀴즈 3문제, 다 맞히면 상위 10%
+    - 이거 다 알면 상식왕
+    - 3초 안에 맞혀 보세요
+  description: 행성, 한글, 물의 끓는점까지 상식 퀴즈 세 문제
+  tags: [상식, 퀴즈, 쇼츠]
+```
+
+| 칸 | 필수 | 없을 때 / 제약 |
+| --- | --- | --- |
+| `hook` · `cta` | 필수 | `quiz.hook_max_len` · `quiz.cta_max_len` |
+| `questions` | 필수 | 쇼츠는 3~5문제. **파일의 문제 수가 영상의 문제 수다**(`quiz.question_count`보다 우선) |
+| `questions[].question` · `answer` · `explanation` | 필수 | `quiz.<칸>_max_len` |
+| `questions[].countdown_sec` | 선택 | config `quiz.countdown_sec`. 1 이상의 정수 |
+| `questions[].difficulty` | 선택 | `medium`. `easy` / `medium` / `hard` |
+| `metadata.titles` | 필수 | 정확히 3개, 각 `metadata.title_max_len` 이하 |
+| `metadata.description` | 필수 | |
+| `metadata.tags` | 필수 | 1 ~ `metadata.tag_max_count`개 |
+
+- **칸 이름은 `quiz.json`·`metadata.json`의 이름이다.** 코드가 정하는 칸(`id`·`category`·
+  `language`·`verify`·`schema_version`·`type`·`metadata.source`)은 적을 수 없고, 모르는 칸은
+  오류다 — 오타를 조용히 버리면 필수 칸 누락과 원인이 둘로 갈린다.
+- **값은 적은 글자 그대로다** (`yaml.BaseLoader`). 기본 로더는 `1446`을 정수로, `010`을 8로,
+  `no`를 `false`로 바꾼다. 정수가 필요한 `countdown_sec`만 코드가 변환한다.
+- **문제 순서는 파일 순서다.** LLM 경로처럼 난이도로 다시 정렬하지 않고, `id`는 1부터 그 순서로
+  매긴다.
+- **모든 문제의 `verify`는 `{"status": "authored"}`다.** 블라인드 검증(5.1)도 임계값 판정(5.2)도
+  돌지 않고, `--fail-on-flagged`에도 걸리지 않는다.
+- **메타데이터도 파일에서 온다.** `metadata_generator`를 부르지 않고 `source`는 `null`이다 —
+  로컬 파일 경로는 업로드 설명에 붙일 출처가 아니다. 원문 입력이 아니므로 `source.json`도 없다.
+- **형식 오류는 run 디렉터리를 만들기 전에 멈춘다**(종료 코드 3). 위반을 전부 모아 "문제 N의 칸"
+  으로 말한다. 파서는 `types/quiz/quiz_file.py`이고 파이프라인에는 `ShortsType.content_loader`
+  훅으로 노출된다 — `config_check`와 같은 성격이며 교체 가능한 축이 아니다(1장).
 
 ## 4. 파이프라인
 
@@ -288,6 +345,8 @@ confidence = 일치율 × 평균 자기 확신도
 | 재답변이 원래 정답과 갈림 | `flagged` |
 | 위 어디에도 걸리지 않음 | `verified` |
 
+사람이 완성해 넣은 문제(3.4)는 이 표를 지나지 않는다 — 검증기가 돌지 않고 `authored`로 온다.
+
 - `verified`는 **"정답이 맞다"가 아니라 "검증 단계가 결함을 찾지 못했다"**는 뜻이다.
 - **임계값은 여기서 적용하지 않는다** (5.2). 재답변 불일치와 질문 모호는 임계값과 무관한
   실검출이라 바로 `flagged`가 되고, 임계값은 남은 `verified`를 확신도 축에서 자른다.
@@ -312,6 +371,7 @@ confidence = 일치율 × 평균 자기 확신도
 | `verified` | `confidence` < 임계값 | `flagged` (사유: 임계값 미달) |
 | `unverified` | — | `flagged` (검증기가 적은 사유를 유지) |
 | `flagged` | — | `flagged` (사유를 덮어쓰지 않는다) |
+| `authored` | — | `authored` (판정하지 않는다, 3.4) |
 
 - **임계값 키는 `llm.verifier.confidence_threshold` 하나다** (기본 0.8). 같은 뜻의 키를 `quiz`
   아래에 새로 만들지 않는다. 임계값과 정확히 같은 값은 통과다 (`<`로 자른다).
@@ -402,7 +462,25 @@ assets/
   제목·태그로 남는다. **`countdown_sec`을 고친 것이 장면에 도달하는 자리도 여기다** — 재생성
   전에는 화면의 숫자와 장면 길이가 갈려 있다.
 
-## 9. 미해결 결정사항
+## 9. 결정사항
+
+### 9.1 확정
+
+- **완성된 문제 파일의 형식은 YAML이다** (2026-12-03 사용자 확정, #144). 마크다운·구분자 줄 안과
+  비교했다 — YAML은 파서가 이미 의존성이고(config), 오류에 줄 번호가 붙고, 선택 칸·중첩
+  (`metadata`)과 앞으로의 보기 목록(#111)을 담기 쉽다. 단점인 따옴표 함정(`1446`이 정수가 됨)은
+  `BaseLoader`로 막는다. 형식은 3.4.
+- **그 파일에서 메타데이터는 필수다** (같은 날 확정). 빠진 칸을 claude CLI로 채우면 "영상 생성 때
+  LLM을 부르지 않는다"(PRD 14.1 제품 방향)에 예외가 생기고, 기계적으로 채운 제목은 업로드에 쓸 수
+  없는 자리 채우기다.
+- **사람이 쓴 문제의 `verify.status`는 새 값 `authored`다** (같은 날 확정). 대안은 `verify`를 비우고
+  파일 경로에서 검수 단계를 건너뛰는 것이었으나, 같은 `quiz.json`이 다른 경로(앱·재생성)를 지나면
+  "`verify` 없음 → flagged"가 다시 걸린다. `authored`는 파일만 봐도 출처를 알 수 있고 검수 판정이
+  그대로 통과시킨다. 소유 관계는 그대로다 — 판정을 바꾸는 것은 여전히 검증기와 `quiz_review.py`
+  이고, 이 값은 파일 경로가 초안에 적는 값이다. **앱도 `authored`를 확인 대상으로 보지 않는다**
+  (`StatusBadge.needsCheck`).
+
+### 9.2 미해결
 
 - 문제 인덱스(`Q2 / 4`) 표기 채택 여부. D1 시안이 발주 범위에 없던 요소로 넣었고 빼도 다른 좌표에
   영향이 없다 — 지금은 구현돼 있으므로 "빼기로 하면 뺀다" 쪽이다.

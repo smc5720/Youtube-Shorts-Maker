@@ -17,7 +17,7 @@ import pytest
 from shorts_maker.config import Config, defaults, load_config
 from shorts_maker.llm import LLMError
 from shorts_maker.schemas import validate_quiz
-from shorts_maker.schemas.quiz import VERIFY_STATUSES
+from shorts_maker.schemas.quiz import AUTHORED, VERIFY_STATUSES
 from shorts_maker.types.quiz.quiz_verifier import (
     FLAGGED,
     SOURCE_MAX_LEN,
@@ -422,7 +422,8 @@ def test_verified_content_passes_the_quiz_schema(stub_llm: StubLLM) -> None:
 
 
 def test_every_status_is_one_the_schema_knows() -> None:
-    assert {VERIFIED, UNVERIFIED, FLAGGED} == set(VERIFY_STATUSES)
+    # `authored`는 검증기가 내는 값이 아니다 — 사람이 완성한 문제 파일 경로가 적는다 (#144).
+    assert {VERIFIED, UNVERIFIED, FLAGGED, AUTHORED} == set(VERIFY_STATUSES)
 
 
 def test_source_is_omitted_rather_than_left_empty(stub_llm: StubLLM) -> None:

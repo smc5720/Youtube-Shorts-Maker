@@ -274,6 +274,29 @@ def test_quiz_accepts_verify_without_source() -> None:
     validate_quiz(data)
 
 
+def test_quiz_accepts_authored_without_confidence() -> None:
+    """사람이 완성해 넣은 문제는 검증 대상이 아니다 (#144). 확신도를 적으면 지어낸 숫자다."""
+    data = quiz()
+    data["questions"][0]["verify"] = {"status": "authored"}
+
+    validate_quiz(data)
+
+
+def test_quiz_rejects_confidence_on_authored() -> None:
+    data = quiz()
+    data["questions"][0]["verify"] = {"status": "authored", "confidence": 1.0}
+
+    assert_reports(failures(validate_quiz, data), "questions[0].verify.confidence")
+
+
+def test_quiz_still_requires_confidence_on_verifier_statuses() -> None:
+    """선택 필드로 바꾼 것은 `authored` 때문이다. 검증기 상태에서 빠지면 임계값이 근거 없이 돈다."""
+    data = quiz()
+    data["questions"][0]["verify"] = {"status": "verified"}
+
+    assert_reports(failures(validate_quiz, data), "questions[0].verify.confidence")
+
+
 def test_quiz_rejects_confidence_out_of_range() -> None:
     data = quiz()
     data["questions"][0]["verify"]["confidence"] = 1.5

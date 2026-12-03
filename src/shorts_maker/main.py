@@ -15,6 +15,9 @@
 - 무엇이 검수 대상인지는 타입이 정한다. 파이프라인은 `ContentIssue` 세 칸을 읽어 옮길 뿐
   `confidence`도 임계값도 모른다 (퀴즈 스펙 1.1).
 
+- **`--quiz-file`은 LLM을 부르지 않는 갈래다** (#144). 사람이 완성한 콘텐츠와 메타데이터를
+  타입이 읽고(`ShortsType.load_content`), 생성기·메타데이터 생성기 자리를 그 내용이 대신한다.
+  파일 형식은 타입이 소유하므로 여기는 플래그 이름 말고 칸 이름을 모른다.
 - 입력 세 갈래는 **배타 그룹**이고 정확히 하나가 필수다. 무엇이 들어왔는지를 하나의 값으로
   합치는 것은 `source.py`이며, 파이프라인이 받는 것은 `SourceInput` 하나다 (#94, #95).
   가져오기·추출·거부도 그쪽에 있다 — 여기는 어느 갈래였는지만 본다.
@@ -74,6 +77,8 @@ from .schemas import (
 )
 from .shorts_types import (
     DEFAULT_TYPE,
+    AuthoredContent,
+    ContentFileError,
     ContentIssue,
     ShortsType,
     ShortsTypeError,
@@ -119,6 +124,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="shorts-maker",
         description=(
             "주제 한 줄·원문 파일·링크 중 하나를 입력받아 세로형 쇼츠를 생성한다. "
+            "문제를 다 쓴 파일은 --quiz-file로 넣으면 LLM 없이 그대로 만든다. "
             "실패한 실행은 --resume으로 이어 돌린다."
         ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
@@ -150,6 +156,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=argparse.SUPPRESS,
         metavar="링크",
         help="본문을 추출할 링크. trafilatura가 필요하다 (pip install 'youtube-shorts-maker[source]')",
+    )
+    # 완성된 문제 파일 (#144). `--text-file`과 이름이 비슷하지만 그쪽은 LLM이 문제를 만들
+    # 원문이고, 이쪽은 문제·정답·해설·업로드 메타데이터가 다 적힌 파일이다.
+    inputs.add_argument(
+        "--quiz-file",
+        dest="content_file",
+        type=Path,
+        default=argparse.SUPPRESS,
+        metavar="경로",
+        help="문제·정답·해설·메타데이터를 다 쓴 YAML 파일. LLM을 부르지 않는다 (형식: docs/types/quiz.md)",
     )
     # **네 번째 입력이다** (#36). 앞의 셋과 배타인 이유는 이쪽이 만들 것을 이미 가진 run
     # 디렉터리를 가리키기 때문이다 — 함께 주면 새로 만들 것인지 이어 돌릴 것인지 말할 수 없다.
@@ -226,16 +242,25 @@ def run(
     args: argparse.Namespace,
     config: Config,
     shorts_type: ShortsType,
-    source: SourceInput,
+    source: SourceInput | AuthoredContent,
 ) -> tuple[RunContext, list[ContentIssue]]:
-    """run 디렉터리를 만들고 실행 정보를 로그에 남긴다. 검수 필요 항목을 함께 돌려준다."""
+    """run 디렉터리를 만들고 실행 정보를 로그에 남긴다. 검수 필요 항목을 함께 돌려준다.
+
+    `source`가 `AuthoredContent`면 콘텐츠와 메타데이터가 이미 완성돼 있다 (#144) — 생성기와
+    메타데이터 생성기 자리를 그 내용이 대신하고, 나머지 단계는 같은 길을 지난다.
+    """
+    authored = source if isinstance(source, AuthoredContent) else None
     context = start_run(args.output_root, datetime.now())
 
     with run_logging(context.log_path, verbose=args.verbose) as logger:
         logger.info("run 시작 %s", context.started_at.isoformat(timespec="seconds"))
         logger.info("run 디렉터리 %s", context.run_dir)
         logger.info("타입 %s", shorts_type.name)
-        logger.info("주제 %s", source.topic)
+        if authored is not None:
+            logger.info("완성된 콘텐츠 파일 %s — LLM을 부르지 않는다", authored.path)
+            logger.info("콘텐츠 항목 수는 파일이 정한다 — 설정의 항목 수는 이 run에 쓰이지 않는다")
+        else:
+            logger.info("주제 %s", source.topic)
         logger.debug("콘텐츠 생성기 %s", _callable_name(shorts_type.generator))
         logger.debug("장면 템플릿 %s", _callable_name(shorts_type.scene_template))
         # 타입 전용 산출물 목록을 남긴다. 나중에 "왜 script.txt가 없지"를 run.log로 답한다.
@@ -263,7 +288,7 @@ def run(
         # 입력 기록 (#94). **설정 기록 다음, 콘텐츠 생성보다 앞이다** — 어느 단계에서
         # 실패하든 "무엇을 입력으로 받았는지"가 남아야 한다. `--topic` 경로에는 기록이 없고
         # 없는 것이 실패가 아니다 (PRD 6.2 표).
-        if source.record is not None:
+        if authored is None and source.record is not None:
             written = write_artifact(context.run_dir, SOURCE_SCHEMA.name, source.record)
             logger.info(
                 # 출처를 함께 낸다. 링크 경로에서 이 값은 **리다이렉트가 도착한 URL**이라
@@ -285,13 +310,17 @@ def run(
                     written.name,
                 )
 
-        logger.info("콘텐츠 생성 중 — 모델 호출은 수십 초가 걸린다")
-        try:
-            content = shorts_type.generator(topic=source.topic, config=config)
-        except (LLMError, SchemaError) as error:
-            # run.log에 원인을 남기고 넘긴다. 콘솔 메시지는 main이 낸다.
-            logger.error("콘텐츠 생성 실패 — %s", error)
-            raise
+        if authored is not None:
+            # 파일은 run 디렉터리를 만들기 전에 이미 검증했다 (`main`).
+            content = authored.content
+        else:
+            logger.info("콘텐츠 생성 중 — 모델 호출은 수십 초가 걸린다")
+            try:
+                content = shorts_type.generator(topic=source.topic, config=config)
+            except (LLMError, SchemaError) as error:
+                # run.log에 원인을 남기고 넘긴다. 콘솔 메시지는 main이 낸다.
+                logger.error("콘텐츠 생성 실패 — %s", error)
+                raise
 
         # 판정을 산출물보다 먼저 확정한다. 경고만 하고 파일에는 남기지 않으면 콘솔을
         # 놓친 사람과 앱(#30)이 다른 상태를 보게 된다.
@@ -318,16 +347,21 @@ def run(
         # 퀴즈 스펙 4장의 파이프라인 그림은 메타데이터를 렌더 뒤에 두지만, 입력은 장면
         # 초안이고 오디오 길이·렌더 결과와 무관하다 (PRD 7.8). 렌더가 붙어도 여기서
         # 옮길 이유가 없다 — 렌더가 실패해도 남아야 하는 산출물이다 (PRD 6.2 표).
-        logger.info("메타데이터 생성 중")
-        try:
-            # 출처는 입력이 정한다 — 링크 경로만 값이 있고 `source.json`의 `url`과 같은
-            # 값이다 (#100). 여기서 그 파일을 다시 읽지 않는다.
-            metadata = metadata_generator.generate(
-                scenes, config=config, source=source.attribution
-            )
-        except (LLMError, SchemaError) as error:
-            logger.error("메타데이터 생성 실패 — %s", error)
-            raise
+        if authored is not None:
+            # 사람이 파일에 적은 제목·설명·태그다. 없으면 파일 단계에서 이미 멈췄다 —
+            # 빠진 칸을 LLM으로 채우면 이 경로의 "LLM 호출 0회"가 깨진다 (#144).
+            metadata = authored.metadata
+        else:
+            logger.info("메타데이터 생성 중")
+            try:
+                # 출처는 입력이 정한다 — 링크 경로만 값이 있고 `source.json`의 `url`과 같은
+                # 값이다 (#100). 여기서 그 파일을 다시 읽지 않는다.
+                metadata = metadata_generator.generate(
+                    scenes, config=config, source=source.attribution
+                )
+            except (LLMError, SchemaError) as error:
+                logger.error("메타데이터 생성 실패 — %s", error)
+                raise
         metadata_path = write_artifact(context.run_dir, METADATA_SCHEMA.name, metadata)
         logger.info("%s 생성 완료", metadata_path.name)
 
@@ -434,7 +468,9 @@ def _warn_about(
         logger.warning("  %s: %s — %s", issue.subject, issue.summary, issue.reason)
 
 
-def _resolve_input(args: argparse.Namespace, config: Config) -> SourceInput:
+def _resolve_input(
+    args: argparse.Namespace, config: Config, shorts_type: ShortsType
+) -> SourceInput | AuthoredContent:
     """CLI 인자를 파이프라인이 받는 입력 하나로 바꾼다 (#94).
 
     **"입력이 없다" 갈래가 없다.** argparse의 배타 그룹이 정확히 하나를 보장하므로(종료 코드
@@ -442,7 +478,10 @@ def _resolve_input(args: argparse.Namespace, config: Config) -> SourceInput:
 
     Raises:
         SourceError: 원문을 읽을 수 없거나, 링크에서 본문을 얻지 못했을 때.
+        ContentFileError: 완성된 콘텐츠 파일이 타입의 형식을 어겼을 때 (#144).
     """
+    if (content_file := getattr(args, "content_file", None)) is not None:
+        return shorts_type.load_content(content_file, config=config)
     if (topic := getattr(args, "topic", None)) is not None:
         return from_topic(topic)
     # 수집 시각은 여기서 잰다. run 시작 시각과 같은 값이 아니다 — run 디렉터리는 이
@@ -605,8 +644,8 @@ def main(argv: list[str] | None = None) -> int:
     # 수 없으므로 빈 run 디렉터리를 남기지 않는다. `SchemaError`가 여기 있는 것은 방어선이다
     # — 만든 기록이 계약을 어겼다면 `source.py`의 결함이고, 스택트레이스보다 원인 문구가 낫다.
     try:
-        source = _resolve_input(args, config)
-    except (SourceError, SchemaError) as error:
+        source = _resolve_input(args, config, shorts_type)
+    except (SourceError, ContentFileError, SchemaError) as error:
         print(f"입력 오류:\n{error}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
 

@@ -12,6 +12,9 @@
   아니라 "판단 근거가 없다"이고, 근거 없이 통과시키면 검증 단계를 둔 뜻이 없다. 원래
   사유는 검증기가 적은 `source`에 그대로 남으므로 "검증 미완료"와 "재답변 불일치"는
   경고에서 계속 구분된다.
+- **`authored`는 판정하지 않는다** (#144). 사람이 완성해 넣은 문제는 검증기가 돈 적이 없고
+  `confidence`도 없다. 임계값을 대면 전부 flagged가 되어 `--fail-on-flagged`가 사람이 쓴
+  파일 전체를 막는다 — 검수할 결함을 찾은 것이 아닌데도.
 - **두 번 불러도 결과가 같다.** 판정 사유를 먼저 `source`에 쓰고 경고 문구를 거기서
   만든다. 앱(#30)이 같은 콘텐츠에 다시 부를 때 사유가 겹쳐 쌓이지 않는다.
 
@@ -25,6 +28,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from ... import PACKAGE_LOGGER
+from ...schemas.quiz import AUTHORED
 from ...shorts_types import ContentIssue
 from .quiz_verifier import FLAGGED, SOURCE_MAX_LEN, VERIFIED
 
@@ -85,7 +89,7 @@ def _finalize(entry: dict[str, Any], *, threshold: float) -> None:
     (#10 측정 4장), 임계값은 남은 `verified`를 확신도 축에서 자르는 안전망이다. 이미
     실검출로 잡힌 문제에 "임계값 미달"을 덧쓰면 더 구체적인 사유를 잃는다.
     """
-    if entry["status"] == FLAGGED:
+    if entry["status"] in (FLAGGED, AUTHORED):
         return
     if entry["status"] == VERIFIED and entry["confidence"] >= threshold:
         return
