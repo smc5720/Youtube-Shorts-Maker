@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>가로 루프 · 주관식</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:"Pretendard";font-weight:500;src:url(/_blob/548b5b2e62c4515e322a98820aa31dde) format("opentype")}
+@font-face{font-family:"Pretendard";font-weight:700;src:url(/_blob/5ba43ca4c3559243c38c54dcc6f137d1) format("opentype")}
+@font-face{font-family:"Pretendard";font-weight:800;src:url(/_blob/0946fc3370b967731010dc7f3933974c) format("opentype")}
+body{margin:0}
+@keyframes fh1{0.000%{opacity:1;transform:none}94.667%{opacity:1;transform:none;animation-timing-function:cubic-bezier(0.4, 0, 1, 1)}96.667%{opacity:0;transform:translateY(-16px)}100%{opacity:0;transform:translateY(-16px)}}
+@keyframes fh2{0.000%{opacity:0;transform:translateY(-16px);animation-timing-function:cubic-bezier(0.16, 1, 0.3, 1)}3.000%{opacity:1;transform:none}100%{opacity:1;transform:none}}
+@keyframes fh3{0.000%{opacity:0;transform:translateY(270px) scale(0.94);animation-timing-function:cubic-bezier(0.16, 1, 0.3, 1)}3.667%{opacity:1;transform:translateY(200px) scale(1)}42.667%{opacity:1;transform:translateY(200px) scale(1);animation-timing-function:cubic-bezier(0.65, 0, 0.35, 1)}45.667%{opacity:1;transform:translateY(0) scale(1)}62.667%{opacity:1;transform:translateY(0) scale(1);animation-timing-function:cubic-bezier(0.16, 1, 0.3, 1)}65.333%{opacity:0.7;transform:translateY(0) scale(1)}100%{opacity:0.7;transform:translateY(0) scale(1)}}
+@keyframes fh4{0%{opacity:0;transform:scale(0.6)}63.467%{opacity:0;transform:scale(0.6);animation-timing-function:cubic-bezier(0.16, 1, 0.3, 1)}66.667%{opacity:1;transform:scale(1);animation-timing-function:linear}73.333%{opacity:0.6;transform:scale(1)}100%{opacity:0.6;transform:scale(1)}}
+@keyframes fh5{0%{opacity:0;transform:translateY(32px) scale(0.9)}63.467%{opacity:0;transform:translateY(32px) scale(0.9);animation-timing-function:cubic-bezier(0.34, 1.56, 0.64, 1)}66.467%{opacity:1;transform:none}100%{opacity:1;transform:none}}
+@keyframes fh6{0%{opacity:0;transform:translateY(10px)}64.000%{opacity:0;transform:translateY(10px);animation-timing-function:cubic-bezier(0.16, 1, 0.3, 1)}66.000%{opacity:1;transform:none}100%{opacity:1;transform:none}}
+@keyframes fh7{0%{opacity:0;transform:scale(0.6)}63.667%{opacity:0;transform:scale(0.6);animation-timing-function:cubic-bezier(0.34, 1.56, 0.64, 1)}66.667%{opacity:1;transform:scale(1)}100%{opacity:1;transform:scale(1)}}
+@keyframes fh8{0%{opacity:0;transform:translateY(24px)}68.667%{opacity:0;transform:translateY(24px);animation-timing-function:cubic-bezier(0.16, 1, 0.3, 1)}71.667%{opacity:1;transform:none}100%{opacity:1;transform:none}}
+@keyframes fh9{0%{opacity:0;transform:scale(0.6)}42.667%{opacity:0;transform:scale(0.6);animation-timing-function:cubic-bezier(0.34, 1.56, 0.64, 1)}45.667%{opacity:1;transform:scale(1)}62.667%{opacity:1;transform:scale(1);animation-timing-function:cubic-bezier(0.4, 0, 1, 1)}63.467%{opacity:0;transform:scale(0.92)}100%{opacity:0;transform:scale(0.92)}}
+@keyframes fh10{0%{stroke-dashoffset:0px}42.667%{stroke-dashoffset:0px;animation-timing-function:linear}62.667%{stroke-dashoffset:917.3px}100%{stroke-dashoffset:917.3px}}
+@keyframes fh11{0%{transform:scale(1);opacity:.6}42.600%{transform:scale(1);opacity:.6}42.667%{transform:scale(1.2);opacity:1;animation-timing-function:cubic-bezier(0.16, 1, 0.3, 1)}46.000%{transform:scale(1);opacity:.6}49.333%{transform:scale(1.2);opacity:1;animation-timing-function:cubic-bezier(0.16, 1, 0.3, 1)}52.667%{transform:scale(1);opacity:.6}56.000%{transform:scale(1.2);opacity:1;animation-timing-function:cubic-bezier(0.16, 1, 0.3, 1)}59.333%{transform:scale(1);opacity:.6}100%{transform:scale(1);opacity:.6}}
+@keyframes fh12{0%{opacity:0;transform:scale(1.4)}42.660%{opacity:0;transform:scale(1.4)}42.667%{opacity:1;transform:scale(1.4);animation-timing-function:cubic-bezier(0.34, 1.56, 0.64, 1)}44.667%{opacity:1;transform:scale(1)}49.327%{opacity:1;transform:scale(1)}49.333%{opacity:0;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+@keyframes fh13{0%{opacity:0;transform:scale(1.4)}49.327%{opacity:0;transform:scale(1.4)}49.333%{opacity:1;transform:scale(1.4);animation-timing-function:cubic-bezier(0.34, 1.56, 0.64, 1)}51.333%{opacity:1;transform:scale(1)}55.993%{opacity:1;transform:scale(1)}56.000%{opacity:0;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+@keyframes fh14{0%{opacity:0;transform:scale(1.4)}55.993%{opacity:0;transform:scale(1.4)}56.000%{opacity:1;transform:scale(1.4);animation-timing-function:cubic-bezier(0.34, 1.56, 0.64, 1)}58.000%{opacity:1;transform:scale(1)}63.460%{opacity:1;transform:scale(1)}63.467%{opacity:0;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+</style>
+</helmet>
+<div style="position: relative; width: 1920px; height: 1080px; overflow: hidden; background: linear-gradient(180deg, #100D22 0%, #120F28 50%, #0C0A1B 100%); font-family: Pretendard, sans-serif; color: #FFFFFF; -webkit-font-smoothing: antialiased">
+<div aria-hidden="true" style="position: absolute; left: 144px; top: -212px; width: 1632px; height: 1632px; border-radius: 50%; background: radial-gradient(circle, rgba(110,86,200,0.16) 0%, rgba(0,0,0,0) 66%)"></div>
+<div aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: radial-gradient(ellipse 120% 70% at 50% 45%, rgba(0,0,0,0) 55%, rgba(4,3,12,0.55) 100%)"></div>
+<div style="position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; animation: fh1 15.0s linear infinite">
+<div style="position: absolute; left: 360px; top: 80px; width: 1200px; display: flex; flex-direction: column; align-items: center; gap: 12px; animation: fh2 15.0s linear infinite">
+<p style="margin: 0; text-align: center; font-size: 30px; line-height: 36px; font-weight: 700; color: #B9B2D6; font-variant-numeric: tabular-nums">문제 <span style="color: #FFFFFF; font-weight: 800">30</span> / 총 30</p>
+<div style="position: relative; width: 480px; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.16); overflow: hidden"><div style="height: 8px; border-radius: 4px; background: linear-gradient(90deg, #2EE6D6, #FF3D9A); width: 100.00%"></div></div>
+</div>
+<div aria-hidden="true" style="position: absolute; left: 210px; top: 340px; width: 1500px; height: 760px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,196,61,0.30) 0%, rgba(255,140,120,0.10) 55%, rgba(0,0,0,0) 100%); animation: fh4 15.0s linear infinite"></div>
+<div style="position: absolute; left: 360px; width: 1200px; box-sizing: border-box; padding: 40px; border-radius: 40px; background: linear-gradient(180deg, rgba(255,255,255,0.11), rgba(255,255,255,0.05)); border: 2px solid rgba(255,255,255,0.16); box-shadow: 0 40px 100px rgba(5,2,20,0.45), inset 0 1px 0 rgba(255,255,255,0.18); bottom: 600px; animation: fh3 15.0s linear infinite">
+<h1 style="margin: 0; text-align: center; text-wrap: balance; font-weight: 800; letter-spacing: -0.02em; word-break: keep-all; overflow-wrap: break-word; color: #FFFFFF; font-size: 56px; line-height: 76px">대한민국에서 가장 높은 산으로 제주도 한가운데에 솟아 있는 산의 이름은?</h1>
+</div>
+<div style="position: absolute; left: 780px; top: 564px; width: 360px; height: 360px; animation: fh9 15.0s linear infinite">
+<div aria-hidden="true" style="position: absolute; left: 18px; top: 18px; width: 324px; height: 324px; border-radius: 50%; background: radial-gradient(circle, rgba(46,230,214,0.24) 0%, rgba(0,0,0,0) 72%); animation: fh11 15.0s linear infinite"></div>
+<svg width="360" height="360" viewBox="0 0 360 360" aria-hidden="true" style="position: absolute; left: 0; top: 0; transform: rotate(-90deg); filter: drop-shadow(0 0 20px rgba(255,61,154,0.5))">
+<defs><linearGradient id="fhring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2EE6D6"></stop><stop offset="1" stop-color="#FF3D9A"></stop></linearGradient></defs>
+<circle cx="180" cy="180" r="146" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="16"></circle>
+<circle cx="180" cy="180" r="146" fill="none" stroke="url(#fhring)" stroke-width="16" stroke-linecap="round" stroke-dasharray="917.3" stroke-dashoffset="0" style="animation: fh10 15.0s linear infinite"></circle>
+</svg>
+<p style="position: absolute; left: 0; top: 0; width: 360px; height: 360px; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 170px; line-height: 1; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: #FFFFFF; text-shadow: 0 0 40px rgba(46,230,214,0.45); animation: fh12 15.0s linear infinite">3</p>
+<p style="position: absolute; left: 0; top: 0; width: 360px; height: 360px; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 170px; line-height: 1; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: #FFFFFF; text-shadow: 0 0 40px rgba(46,230,214,0.45); animation: fh13 15.0s linear infinite">2</p>
+<p style="position: absolute; left: 0; top: 0; width: 360px; height: 360px; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 170px; line-height: 1; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: #FFFFFF; text-shadow: 0 0 40px rgba(46,230,214,0.45); animation: fh14 15.0s linear infinite">1</p>
+</div>
+<div style="position: absolute; left: 360px; top: 524px; width: 1200px; box-sizing: border-box; padding: 36px; border-radius: 44px; border: 3px solid transparent; background: linear-gradient(#1A1036, #1A1036) padding-box, linear-gradient(135deg, #FFE68A 0%, #FFB938 45%, #FF6FA8 100%) border-box; box-shadow: 0 40px 100px rgba(5,2,20,0.45); display: flex; flex-direction: column; align-items: center; gap: 12px; animation: fh5 15.0s linear infinite">
+<p style="margin: 0; padding: 6px 20px; border-radius: 999px; background: linear-gradient(135deg, #FFE68A 0%, #FFB938 45%, #FF6FA8 100%); color: #1A1036; font-size: 26px; line-height: 34px; font-weight: 800; white-space: nowrap; animation: fh6 15.0s linear infinite">정답</p>
+<p style="margin: 0; text-align: center; text-wrap: balance; font-weight: 800; letter-spacing: -0.03em; word-break: keep-all; background: linear-gradient(180deg, #FFF4B8 0%, #FFC43D 100%); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: 120px; line-height: 132px; animation: fh7 15.0s linear infinite">한라산</p>
+<p style="margin: 4px 0 0; text-align: center; text-wrap: balance; font-size: 34px; line-height: 52px; font-weight: 500; letter-spacing: -0.01em; word-break: keep-all; color: #D6D0EE; animation: fh8 15.0s linear infinite">해발 1947미터로 남한에서 가장 높고 정상에는 백록담이라는 화구호가 있습니다</p>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,466 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-03T12:37:02Z"
+ },
+ "title": "영상 디자인 v2",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1080,
+   "h": 1920,
+   "title": "최장 · question"
+  },
+  "V-L-countdown-start.dc.html": {
+   "x": 1160,
+   "y": 0,
+   "w": 1080,
+   "h": 1920,
+   "title": "최장 · countdown 시작 (3)"
+  },
+  "V-L-countdown-mid.dc.html": {
+   "x": 2320,
+   "y": 0,
+   "w": 1080,
+   "h": 1920,
+   "title": "최장 · countdown 중간 (2, 1.5초)"
+  },
+  "V-L-answer-reveal.dc.html": {
+   "x": 3480,
+   "y": 0,
+   "w": 1080,
+   "h": 1920,
+   "title": "최장 · answer 공개 직후"
+  },
+  "V-L-answer-caption.dc.html": {
+   "x": 4640,
+   "y": 0,
+   "w": 1080,
+   "h": 1920,
+   "title": "최장 · answer 해설 표시 후 (+0.9초)"
+  },
+  "V-S-question.dc.html": {
+   "x": 0,
+   "y": 2340,
+   "w": 1080,
+   "h": 1920,
+   "title": "최단 · question"
+  },
+  "V-S-countdown-mid.dc.html": {
+   "x": 1160,
+   "y": 2340,
+   "w": 1080,
+   "h": 1920,
+   "title": "최단 · countdown 중간"
+  },
+  "V-S-answer-caption.dc.html": {
+   "x": 2320,
+   "y": 2340,
+   "w": 1080,
+   "h": 1920,
+   "title": "최단 · answer"
+  },
+  "V-O-answer-caption.dc.html": {
+   "x": 3480,
+   "y": 2340,
+   "w": 1080,
+   "h": 1920,
+   "title": "정답 1자 · answer"
+  },
+  "V-LA-answer-caption.dc.html": {
+   "x": 4640,
+   "y": 2340,
+   "w": 1080,
+   "h": 1920,
+   "title": "긴 정답 · answer"
+  },
+  "VScene.dc.html": {
+   "x": 6200,
+   "y": 0,
+   "w": 1080,
+   "h": 1920,
+   "title": "공유 컴포넌트 · VScene (모든 세로 장면이 이 배치를 씀)"
+  },
+  "V-Flow.dc.html": {
+   "x": 6200,
+   "y": 2340,
+   "w": 1080,
+   "h": 1920,
+   "title": "▶ 애니메이션 루프 · 최장 문장 (15초, CSS만)"
+  },
+  "V-hook-L.dc.html": {
+   "x": 0,
+   "y": 4680,
+   "w": 1080,
+   "h": 1920,
+   "title": "세로 hook · 최장 (35자)"
+  },
+  "V-hook-S.dc.html": {
+   "x": 1160,
+   "y": 4680,
+   "w": 1080,
+   "h": 1920,
+   "title": "세로 hook · 최단"
+  },
+  "V-cta-L.dc.html": {
+   "x": 2320,
+   "y": 4680,
+   "w": 1080,
+   "h": 1920,
+   "title": "세로 cta · 최장"
+  },
+  "V-cta-S.dc.html": {
+   "x": 3480,
+   "y": 4680,
+   "w": 1080,
+   "h": 1920,
+   "title": "세로 cta · 최단"
+  },
+  "V-C4-question.dc.html": {
+   "x": 0,
+   "y": 7020,
+   "w": 1080,
+   "h": 1920,
+   "title": "보기 4개 · question"
+  },
+  "V-C4-countdown.dc.html": {
+   "x": 1160,
+   "y": 7020,
+   "w": 1080,
+   "h": 1920,
+   "title": "보기 4개 · countdown 중간"
+  },
+  "V-C4-answer.dc.html": {
+   "x": 2320,
+   "y": 7020,
+   "w": 1080,
+   "h": 1920,
+   "title": "보기 4개 · answer (정답 보기 강조)"
+  },
+  "V-C2-question.dc.html": {
+   "x": 3480,
+   "y": 7020,
+   "w": 1080,
+   "h": 1920,
+   "title": "보기 2개 · question"
+  },
+  "V-C2-answer.dc.html": {
+   "x": 4640,
+   "y": 7020,
+   "w": 1080,
+   "h": 1920,
+   "title": "보기 2개 · answer"
+  },
+  "V-T2-question.dc.html": {
+   "x": 0,
+   "y": 9360,
+   "w": 1080,
+   "h": 1920,
+   "title": "Paper · question"
+  },
+  "V-T2-answer.dc.html": {
+   "x": 1160,
+   "y": 9360,
+   "w": 1080,
+   "h": 1920,
+   "title": "Paper · answer"
+  },
+  "V-T3-question.dc.html": {
+   "x": 2320,
+   "y": 9360,
+   "w": 1080,
+   "h": 1920,
+   "title": "Mint · question"
+  },
+  "V-T3-answer.dc.html": {
+   "x": 3480,
+   "y": 9360,
+   "w": 1080,
+   "h": 1920,
+   "title": "Mint · answer"
+  },
+  "H-L-question.dc.html": {
+   "x": 0,
+   "y": 11700,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 최장 · question"
+  },
+  "H-L-countdown-start.dc.html": {
+   "x": 2000,
+   "y": 11700,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 최장 · countdown 시작"
+  },
+  "H-L-countdown-mid.dc.html": {
+   "x": 4000,
+   "y": 11700,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 최장 · countdown 중간"
+  },
+  "H-L-answer-reveal.dc.html": {
+   "x": 6000,
+   "y": 11700,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 최장 · answer 공개 직후"
+  },
+  "H-L-answer-caption.dc.html": {
+   "x": 8000,
+   "y": 11700,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 최장 · answer 해설 후"
+  },
+  "H-S-question.dc.html": {
+   "x": 0,
+   "y": 13200,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 최단 · question"
+  },
+  "H-S-answer.dc.html": {
+   "x": 2000,
+   "y": 13200,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 최단 · answer"
+  },
+  "H-O-answer.dc.html": {
+   "x": 4000,
+   "y": 13200,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 정답 1자 · answer"
+  },
+  "H-LA-answer.dc.html": {
+   "x": 6000,
+   "y": 13200,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 긴 정답 · answer"
+  },
+  "H-hook-L.dc.html": {
+   "x": 0,
+   "y": 14700,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 hook · 최장"
+  },
+  "H-hook-S.dc.html": {
+   "x": 2000,
+   "y": 14700,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 hook · 최단"
+  },
+  "H-cta-L.dc.html": {
+   "x": 4000,
+   "y": 14700,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 cta · 최장"
+  },
+  "H-cta-S.dc.html": {
+   "x": 6000,
+   "y": 14700,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 cta · 최단"
+  },
+  "H-C4-question.dc.html": {
+   "x": 0,
+   "y": 16200,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 보기 4개 · question"
+  },
+  "H-C4-countdown.dc.html": {
+   "x": 2000,
+   "y": 16200,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 보기 4개 · countdown 중간"
+  },
+  "H-C4-answer.dc.html": {
+   "x": 4000,
+   "y": 16200,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 보기 4개 · answer"
+  },
+  "H-C2-question.dc.html": {
+   "x": 6000,
+   "y": 16200,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 보기 2개 · question"
+  },
+  "H-C2-answer.dc.html": {
+   "x": 8000,
+   "y": 16200,
+   "w": 1920,
+   "h": 1080,
+   "title": "가로 · 보기 2개 · answer"
+  },
+  "HScene.dc.html": {
+   "x": 8000,
+   "y": 13200,
+   "w": 1920,
+   "h": 1080,
+   "title": "공유 컴포넌트 · HScene (모든 가로 장면이 이 배치를 씀)"
+  },
+  "V-HookCta-Flow.dc.html": {
+   "x": 4640,
+   "y": 4680,
+   "w": 1080,
+   "h": 1920,
+   "title": "▶ 루프 · hook → cta (CSS만)"
+  },
+  "V-Choice-Flow.dc.html": {
+   "x": 5800,
+   "y": 7020,
+   "w": 1080,
+   "h": 1920,
+   "title": "▶ 루프 · 보기 4개 (CSS만)"
+  },
+  "H-Flow.dc.html": {
+   "x": 10000,
+   "y": 11700,
+   "w": 1920,
+   "h": 1080,
+   "title": "▶ 가로 루프 · 주관식 최장 (CSS만)"
+  },
+  "Spec.dc.html": {
+   "x": 7800,
+   "y": 0,
+   "w": 2000,
+   "h": 9000,
+   "title": "2단계 표 · 타이밍 · 텍스트 수치 · 테마"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "V-L-countdown-start.dc.html",
+  "V-L-countdown-mid.dc.html",
+  "V-L-answer-reveal.dc.html",
+  "V-L-answer-caption.dc.html",
+  "V-S-question.dc.html",
+  "V-S-countdown-mid.dc.html",
+  "V-S-answer-caption.dc.html",
+  "V-O-answer-caption.dc.html",
+  "V-LA-answer-caption.dc.html",
+  "VScene.dc.html",
+  "V-Flow.dc.html",
+  "V-hook-L.dc.html",
+  "V-hook-S.dc.html",
+  "V-cta-L.dc.html",
+  "V-cta-S.dc.html",
+  "V-C4-question.dc.html",
+  "V-C4-countdown.dc.html",
+  "V-C4-answer.dc.html",
+  "V-C2-question.dc.html",
+  "V-C2-answer.dc.html",
+  "V-T2-question.dc.html",
+  "V-T2-answer.dc.html",
+  "V-T3-question.dc.html",
+  "V-T3-answer.dc.html",
+  "H-L-question.dc.html",
+  "H-L-countdown-start.dc.html",
+  "H-L-countdown-mid.dc.html",
+  "H-L-answer-reveal.dc.html",
+  "H-L-answer-caption.dc.html",
+  "H-S-question.dc.html",
+  "H-S-answer.dc.html",
+  "H-O-answer.dc.html",
+  "H-LA-answer.dc.html",
+  "H-hook-L.dc.html",
+  "H-hook-S.dc.html",
+  "H-cta-L.dc.html",
+  "H-cta-S.dc.html",
+  "H-C4-question.dc.html",
+  "H-C4-countdown.dc.html",
+  "H-C4-answer.dc.html",
+  "H-C2-question.dc.html",
+  "H-C2-answer.dc.html",
+  "HScene.dc.html",
+  "V-HookCta-Flow.dc.html",
+  "V-Choice-Flow.dc.html",
+  "H-Flow.dc.html",
+  "Spec.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -300,
+   "text": "세로 1080×1920 · Aurora · 주관식 최장 문장 (점선 = 안전 영역)",
+   "kind": "title1",
+   "maxW": 7280
+  },
+  "t2": {
+   "x": 0,
+   "y": 2040,
+   "text": "세로 · 최단 문장 · 정답 길이 경계",
+   "kind": "title1",
+   "maxW": 5720
+  },
+  "t3": {
+   "x": 0,
+   "y": 4380,
+   "text": "세로 · hook · cta (최장·최단)",
+   "kind": "title1",
+   "maxW": 7280
+  },
+  "t4": {
+   "x": 0,
+   "y": 6720,
+   "text": "세로 · 보기 선택형 (4개 · 2개)",
+   "kind": "title1",
+   "maxW": 7280
+  },
+  "t5": {
+   "x": 0,
+   "y": 9060,
+   "text": "세로 · 나머지 테마 Paper · Mint (배치 공유)",
+   "kind": "title1",
+   "maxW": 7280
+  },
+  "t6": {
+   "x": 0,
+   "y": 11400,
+   "text": "가로 1920×1080 · Aurora · 주관식 최장 문장",
+   "kind": "title1",
+   "maxW": 11920
+  },
+  "t7": {
+   "x": 0,
+   "y": 12900,
+   "text": "가로 · 최단 · 정답 길이 경계",
+   "kind": "title1",
+   "maxW": 11920
+  },
+  "t8": {
+   "x": 0,
+   "y": 14400,
+   "text": "가로 · hook · cta",
+   "kind": "title1",
+   "maxW": 11920
+  },
+  "t9": {
+   "x": 0,
+   "y": 15900,
+   "text": "가로 · 보기 선택형 (4개 · 2개, 2×2 격자)",
+   "kind": "title1",
+   "maxW": 11920
+  }
+ },
+ "designSystems": []
+}
