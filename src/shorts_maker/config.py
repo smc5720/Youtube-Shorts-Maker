@@ -218,6 +218,9 @@ SPEC: dict[str, Any] = {
         "answer_max_len": Setting(20, "int"),  # T2 2줄 (5.4)
         "cta_max_len": Setting(24, "int"),  # 68px 2줄 (5.5)
         "explanation_max_len": Setting(60, "int"),  # 36px 3줄 안 (5.4)
+        # 보기 하나 (#165·#166, 확정 스펙 5.7). 생성 필드가 아니다 — 보기는 완성된 문제 파일에만
+        # 있고(퀴즈 스펙 9.1) 그래서 `CAPPED_FIELDS`에 없다. 48px 한 줄 17자에서 라벨 `A. ` 3자를 뺐다.
+        "choice_max_len": Setting(14, "int"),
     },
     # 업로드용 메타데이터 (#13). 상한이 config에 있는 이유는 YouTube의 하드 리밋이 아니라
     # 운영 기준이기 때문이다 — 제목 100자는 허용되지만 모바일 검색 결과에서 잘린다.

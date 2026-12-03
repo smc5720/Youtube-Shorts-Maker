@@ -1,0 +1,37 @@
+# 보기 선택형 문제 파일 예시 (#166). 형식: docs/types/quiz.md 3.4
+#
+#   shorts-maker --quiz-file examples/quiz-choices.yaml
+#   shorts-maker --frames outputs/run-…          # 장면별 정지 프레임으로 화면 확인
+#
+# examples/quiz.yaml과 같은 형식에 choices만 더했다. 규칙:
+#   - 모든 문제에 choices가 있거나 모두 없어야 한다 (섞이면 거부)
+#   - 문제마다 2~4개, 서로 달라야 하고, 각 14자 이하 (quiz.choice_max_len)
+#   - answer는 choices 중 하나와 글자 그대로 같아야 한다
+#   - 화면에는 A·B·C·D 라벨이 붙고 낭독하지 않는다. 정답 장면에서 정답 보기가 강조된다
+
+hook: 넷 중 하나, 상식 고수라면 3초 컷
+cta: 몇 개 맞혔는지 댓글로!
+
+questions:
+  - question: 태양계에서 가장 큰 행성은?
+    answer: 목성
+    explanation: 지름이 지구의 약 11배다
+    choices: [수성, 목성, 토성, 해왕성]
+  - question: 훈민정음을 반포한 해는?
+    answer: 1446년
+    explanation: 세종 28년에 반포했다
+    choices: [1443년, 1446년, 1592년]
+  - question: 물이 끓는 온도는 섭씨 몇 도일까? (1기압)
+    answer: 100도
+    explanation: 1기압에서 물은 섭씨 100도에서 끓는다
+    choices:
+      - 90도
+      - 100도
+
+metadata:
+  titles:
+    - 보기 중에 고르는 상식 퀴즈 3문제
+    - 넷 중 하나, 다 맞히면 상식왕
+    - 3초 안에 골라 보세요
+  description: 행성, 한글, 물의 끓는점까지 보기 중에 고르는 상식 퀴즈 세 문제
+  tags: [상식, 퀴즈, 상식퀴즈, 쇼츠]

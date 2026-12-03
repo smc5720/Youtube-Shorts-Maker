@@ -36,7 +36,15 @@ import yaml
 from ...schemas import SchemaError
 from ...schemas.metadata import SCHEMA_VERSION as METADATA_SCHEMA_VERSION
 from ...schemas.metadata import TITLE_COUNT, validate_metadata
-from ...schemas.quiz import AUTHORED, DIFFICULTIES, SCHEMA_VERSION, TYPE, validate_quiz
+from ...overlay import choice_line
+from ...schemas.quiz import (
+    AUTHORED,
+    CHOICE_COUNT,
+    DIFFICULTIES,
+    SCHEMA_VERSION,
+    TYPE,
+    validate_quiz,
+)
 from ...schemas.scenes import DEFAULT_FORMAT, FORMATS
 from ...shorts_types import AuthoredContent, AuthoredPart, AuthoredSplit, ContentFileError
 from .quiz_generator import (
@@ -56,7 +64,7 @@ SHORTS_METADATA = "shorts_metadata"
 """선택 칸 (#154). 한 파일을 나눈 쇼츠 모두가 쓰는 메타데이터이고 모양은 `metadata`와 같다.
 없으면 나눈 쇼츠도 `metadata`를 쓴다. 롱폼과 `--format short|long` 한 편은 언제나 `metadata`다."""
 QUESTION_REQUIRED = ("question", "answer", "explanation")
-QUESTION_OPTIONAL = ("difficulty", "countdown_sec")
+QUESTION_OPTIONAL = ("difficulty", "countdown_sec", "choices")
 METADATA_FIELDS = ("titles", "description", "tags")
 
 DEFAULT_DIFFICULTY = "medium"
@@ -247,6 +255,7 @@ def _content(
             question = _question(item, number=number, config=config, caps=caps, errors=errors)
             if question is not None:
                 questions.append(question)
+        _check_choices_everywhere(raw, errors=errors)
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -298,8 +307,62 @@ def _question(
             f"{where} countdown_sec: 1 이상의 정수(초)여야 한다. 받은 값: {countdown!r}"
         )
 
+    if "choices" in item:
+        choices = _choices(item, where=where, config=config, errors=errors)
+        if choices:
+            question["choices"] = choices
+            answer = question["answer"]
+            if answer and answer not in choices:
+                errors.append(
+                    f"{where} answer: 보기(choices) 중 하나와 글자 그대로 같아야 한다. "
+                    f"받은 값: {answer!r} — 보기: {', '.join(repr(c) for c in choices)}"
+                )
+
     question["verify"] = {"status": AUTHORED}
     return question
+
+
+def _choices(
+    item: dict[str, Any], *, where: str, config: Config, errors: list[str]
+) -> list[str]:
+    """보기 2~4개 (#166, 퀴즈 스펙 9.1). 글자 수·중복·화면 한 줄을 본다."""
+    label = f"{where} choices"
+    low, high = CHOICE_COUNT
+    choices = _texts(
+        item, "choices", label=label, cap=config.get("quiz.choice_max_len"),
+        cap_key="quiz.choice_max_len", errors=errors,
+    )
+    raw = item.get("choices")
+    if isinstance(raw, list) and not low <= len(raw) <= high:
+        errors.append(f"{label}: {low}~{high}개여야 한다. 받은 값: {len(raw)}개")
+    seen: set[str] = set()
+    for position, choice in enumerate(choices):
+        if choice in seen:
+            errors.append(f"{label}: 같은 보기가 두 번 있다 — {choice!r}")
+        seen.add(choice)
+        if position < high and len(choice) <= config.get("quiz.choice_max_len"):
+            # 라벨을 붙인 한 줄이 화면 한 줄에 들어가는가 (#158과 같은 검사, 렌더러 표 기준).
+            line = line_violation("choices", choice_line(position, choice))
+            if line is not None:
+                errors.append(f"{label} {position + 1}번째: {line}")
+    return choices
+
+
+def _check_choices_everywhere(raw: list[Any], *, errors: list[str]) -> None:
+    """보기는 파일 안에서 전부 있거나 전부 없다 (퀴즈 스펙 9.1).
+
+    섞이면 영상 중간에 화면 형식이 바뀌고 `--format all`이 나눈 편마다 형식이 갈린다.
+    """
+    items = [item for item in raw if isinstance(item, dict)]
+    having = [number for number, item in enumerate(raw, start=1)
+              if isinstance(item, dict) and "choices" in item]
+    if having and len(having) != len(items):
+        missing = [str(number) for number, item in enumerate(raw, start=1)
+                   if isinstance(item, dict) and "choices" not in item]
+        errors.append(
+            "choices: 모든 문제에 있거나 모두 없어야 한다 — "
+            f"보기가 없는 문제: {', '.join(missing)}"
+        )
 
 
 def _metadata(

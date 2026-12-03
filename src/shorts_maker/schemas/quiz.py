@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .core import Object, Schema, integer, items, number, section, text
+from .core import Object, Scalar, Schema, integer, items, number, section, text
 
 SCHEMA_VERSION = 1
 KNOWN_VERSIONS = (1,)
@@ -27,6 +27,9 @@ AUTHORED = "authored"
 """
 
 VERIFY_STATUSES = ("verified", "unverified", "flagged", AUTHORED)
+
+CHOICE_COUNT = (2, 4)
+"""보기 선택형 문제의 보기 수 (퀴즈 스펙 9.1, #111·#166). 문제마다 달라도 된다."""
 
 _VERIFY_FIELDS = {
     "status": text(choices=VERIFY_STATUSES),
@@ -50,6 +53,12 @@ _QUESTION = Object(
         # **초안에는 없다.** `quiz_generator`(#9)가 만든 직후에는 비어 있고
         # `quiz_verifier`(#10)가 채운다. 필수로 두면 #9가 자기 산출물을 검증할 수 없다.
         "verify": section(_VERIFY_FIELDS, required=False),
+        # 보기 선택형일 때만 있다 (#166, 퀴즈 스펙 9.1). 완성된 문제 파일에서만 오고 LLM 경로는
+        # 만들지 않는다(`_MODEL_OMITS_QUESTION`). 정답 위치를 따로 적는 칸은 없다 — `answer`가
+        # 보기 중 하나와 글자 그대로 같다(`_check_choices`). 두면 정답이 두 곳에 생긴다.
+        "choices": items(
+            Scalar("str"), min_items=CHOICE_COUNT[0], max_items=CHOICE_COUNT[1], required=False
+        ),
     }
 )
 
@@ -104,11 +113,36 @@ def _check_confidence(data: Any, errors: list[str]) -> None:
             errors.append(f"questions[{index}].verify.confidence: 필수 필드가 없다")
 
 
+def _check_choices(data: Any, errors: list[str]) -> None:
+    """보기는 파일 안에서 전부 있거나 전부 없고, 정답은 보기 중 하나다 (퀴즈 스펙 9.1).
+
+    섞이면 영상 중간에 화면 형식이 바뀌고, `--format all`이 나눈 편마다 형식이 갈린다.
+    """
+    questions = data["questions"]
+    with_choices = [index for index, question in enumerate(questions) if "choices" in question]
+    if with_choices and len(with_choices) != len(questions):
+        missing = [f"questions[{index}]" for index in range(len(questions))
+                   if index not in with_choices]
+        errors.append(
+            f"choices: 모든 문제에 있거나 모두 없어야 한다 — 없는 문제: {', '.join(missing)}"
+        )
+    for index in with_choices:
+        question = questions[index]
+        choices = question["choices"]
+        if len(set(choices)) != len(choices):
+            errors.append(f"questions[{index}].choices: 같은 보기가 두 번 있다")
+        if question["answer"] not in choices:
+            errors.append(
+                f"questions[{index}].answer: 보기 중 하나와 글자 그대로 같아야 한다. "
+                f"받은 값: {question['answer']!r}"
+            )
+
+
 QUIZ_SCHEMA = Schema(
     name="quiz.json",
     versions=KNOWN_VERSIONS,
     root=_ROOT,
-    checks=(_check_unique_ids, _check_confidence),
+    checks=(_check_unique_ids, _check_confidence, _check_choices),
 )
 
 
@@ -117,11 +151,13 @@ QUIZ_SCHEMA = Schema(
 _MODEL_OMITS_ROOT = ("schema_version", "type", "category", "language")
 """모델에게 묻지 않는 최상위 필드 — 전부 코드가 정한다 (버전, 타입 이름, 고정 분류·언어)."""
 
-_MODEL_OMITS_QUESTION = ("id", "countdown_sec", "verify")
+_MODEL_OMITS_QUESTION = ("id", "countdown_sec", "verify", "choices")
 """모델에게 묻지 않는 문제 필드.
 
 `id`는 난이도 정렬 뒤에 코드가 1부터 다시 매기고, `countdown_sec`은 config가 정하며,
 `verify`는 `quiz_verifier`(#10)가 채운다. 물어봐야 버려지는 값에 토큰을 쓰지 않는다.
+`choices`는 LLM 경로가 만들지 않는 칸이다(퀴즈 스펙 9.1) — 오답 보기의 품질을 검증할 방법이
+정해질 때까지 그 경로는 주관식이다.
 """
 
 

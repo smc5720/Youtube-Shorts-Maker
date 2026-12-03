@@ -58,6 +58,9 @@ LINE_ELEMENTS: dict[str, str] = {
     "answer": "answer",
     "explanation": "explanation",
     "cta": "cta",
+    # 보기 하나 (#166). 생성 필드가 아니라 `CAPPED_FIELDS`에 없다 — 완성된 문제 파일만 쓴다.
+    # 검사하는 문구는 라벨을 붙인 한 줄(`overlay.choice_line`)이다.
+    "choices": "choice",
 }
 """상한 필드 → 그 글을 그리는 오버레이 요소 (`scene_template`이 옮기는 자리, #158).
 
@@ -66,7 +69,10 @@ LINE_ELEMENTS: dict[str, str] = {
 온다 — 여기는 요소 이름만 안다.
 """
 
-if set(LINE_ELEMENTS) != set(CAPPED_FIELDS):  # pragma: no cover - 표를 잘못 적었을 때만 걸린다
+AUTHORED_ONLY_FIELDS = ("choices",)
+"""완성된 문제 파일에만 있는 화면 칸 (#166). 상한은 `quiz.choice_max_len`이다."""
+
+if set(LINE_ELEMENTS) != {*CAPPED_FIELDS, *AUTHORED_ONLY_FIELDS}:  # pragma: no cover - 표를 잘못 적었을 때만
     raise RuntimeError(f"LINE_ELEMENTS {sorted(LINE_ELEMENTS)}가 {sorted(CAPPED_FIELDS)}와 다르다")
 
 GENERATED_FORMATS = ("short",)

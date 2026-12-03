@@ -94,6 +94,10 @@ shorts-maker --quiz-file 문제11개.yaml --format all    # 롱폼 1편 + 쇼츠
 `shorts_metadata`를 적습니다(모든 쇼츠가 같이 씁니다). 한 편이 실패하면 나머지는 그대로 만들고,
 요약에 나온 대로 그 하위 디렉터리에 `--resume`을 하면 됩니다.
 
+문제마다 `choices`(보기 2~4개)를 적으면 **보기 선택형**이 됩니다 — 질문 아래 A·B·C·D 보기가
+뜨고 정답 장면에서 정답 보기가 강조됩니다. 모든 문제에 적거나 모두 빼야 하고, `answer`는 보기 중
+하나와 글자가 같아야 합니다. 예시는 [`examples/quiz-choices.yaml`](examples/quiz-choices.yaml)입니다.
+
 칸이 빠졌거나 글자 수 상한을 넘었거나 문제 수가 형식의 범위를 벗어나면, run 디렉터리를 만들기 전에
 "문제 2 answer: 필수 칸이 없다"처럼 위치를 말하며 멈춥니다(종료 코드 3). 사람이 쓴 문제는
 검증 대상이 아니므로 `--fail-on-flagged`에도 걸리지 않습니다. Claude Code에게 "이 형식으로
