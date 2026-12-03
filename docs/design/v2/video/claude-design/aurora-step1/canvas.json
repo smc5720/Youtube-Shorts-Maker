@@ -1,0 +1,129 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-03T12:37:02Z"
+ },
+ "title": "영상 디자인 v2",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1080,
+   "h": 1920,
+   "title": "최장 · question"
+  },
+  "V-L-countdown-start.dc.html": {
+   "x": 1160,
+   "y": 0,
+   "w": 1080,
+   "h": 1920,
+   "title": "최장 · countdown 시작 (3)"
+  },
+  "V-L-countdown-mid.dc.html": {
+   "x": 2320,
+   "y": 0,
+   "w": 1080,
+   "h": 1920,
+   "title": "최장 · countdown 중간 (2, 1.5초)"
+  },
+  "V-L-answer-reveal.dc.html": {
+   "x": 3480,
+   "y": 0,
+   "w": 1080,
+   "h": 1920,
+   "title": "최장 · answer 공개 직후"
+  },
+  "V-L-answer-caption.dc.html": {
+   "x": 4640,
+   "y": 0,
+   "w": 1080,
+   "h": 1920,
+   "title": "최장 · answer 해설 표시 후 (+0.9초)"
+  },
+  "V-S-question.dc.html": {
+   "x": 0,
+   "y": 2340,
+   "w": 1080,
+   "h": 1920,
+   "title": "최단 · question"
+  },
+  "V-S-countdown-mid.dc.html": {
+   "x": 1160,
+   "y": 2340,
+   "w": 1080,
+   "h": 1920,
+   "title": "최단 · countdown 중간"
+  },
+  "V-S-answer-caption.dc.html": {
+   "x": 2320,
+   "y": 2340,
+   "w": 1080,
+   "h": 1920,
+   "title": "최단 · answer"
+  },
+  "V-O-answer-caption.dc.html": {
+   "x": 3480,
+   "y": 2340,
+   "w": 1080,
+   "h": 1920,
+   "title": "정답 1자 · answer"
+  },
+  "V-LA-answer-caption.dc.html": {
+   "x": 4640,
+   "y": 2340,
+   "w": 1080,
+   "h": 1920,
+   "title": "긴 정답 · answer"
+  },
+  "VScene.dc.html": {
+   "x": 6200,
+   "y": 0,
+   "w": 1080,
+   "h": 1920,
+   "title": "공유 컴포넌트 · VScene (모든 세로 장면이 이 배치를 씀)"
+  },
+  "V-Flow.dc.html": {
+   "x": 6200,
+   "y": 2340,
+   "w": 1080,
+   "h": 1920,
+   "title": "▶ 애니메이션 루프 · 최장 문장 (15초, CSS만, 반복 재생)"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "V-L-countdown-start.dc.html",
+  "V-L-countdown-mid.dc.html",
+  "V-L-answer-reveal.dc.html",
+  "V-L-answer-caption.dc.html",
+  "V-S-question.dc.html",
+  "V-S-countdown-mid.dc.html",
+  "V-S-answer-caption.dc.html",
+  "V-O-answer-caption.dc.html",
+  "V-LA-answer-caption.dc.html",
+  "VScene.dc.html",
+  "V-Flow.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -300,
+   "text": "세로 1080×1920 · 테마 Aurora · 최장 문장 (점선 = 안전 영역)",
+   "kind": "title1",
+   "maxW": 7280
+  },
+  "t2": {
+   "x": 0,
+   "y": 2040,
+   "text": "최단 문장 · 정답 길이 경계",
+   "kind": "title1",
+   "maxW": 5720
+  }
+ },
+ "designSystems": []
+}
