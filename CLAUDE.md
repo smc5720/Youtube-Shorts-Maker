@@ -26,7 +26,7 @@ YouTube Shorts Maker — 세로형 쇼츠 자동 생성 엔진 + 편집 앱.
   쪼갰다.** #150(`scenes.json`의 `format` 칸, 형식 → 캔버스·파일명 표
   `video_renderer.CANVASES`), #151(가로 배치 스펙, D1 확정 스펙 11장), #152(렌더, 배치 표
   `overlay.LAYOUTS`), #153(`--format long`), #154(`--format all`, 한 파일 → 롱폼 + 쇼츠 여러 편)가
-  끝났다. **다음은 #147 체크리스트에서 고른다** (#158, 3절의 사용자 확인 항목).
+  끝났다. **다음은 #147 체크리스트에서 고른다** — #158(어절 줄바꿈 줄 수 검사)도 끝났고 남은 것은 3절의 사용자 확인 항목이다. **줄 수 검사는 `overlay.line_overflow` 하나이고 타입 패키지는 칸 → 요소 이름(`LINE_ELEMENTS`)만 든다**.
   **`--format all`의 상위 디렉터리는 run이 아니다** — 편마다 하위(`long/`·`short-01/`…)가 온전한
   run이고 `--resume`도 그쪽에 한다. 어떻게 나눌지는 타입의 `content_splitter`(`quiz_file.split`)가
   정한다 — 파이프라인이 나누면 `questions`를 알게 된다. **나눈 쇼츠의 `quiz.json` id는 파일

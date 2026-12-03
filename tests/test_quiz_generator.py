@@ -441,6 +441,27 @@ def test_every_overrun_is_reported_at_once(stub_llm: StubLLM) -> None:
     assert "questions[1].answer" in message
 
 
+
+WRAPS_TO_FOUR_LINES = "다음 중 대한민국에서 가장 높은 산으로 해발 1,947미터인 산의 이름은?"
+"""41자 — 글자 수 상한(45) 안이지만 어절 단위 줄바꿈으로 질문 T2(15자/줄)에서 4줄이 된다 (#158)."""
+
+
+def test_line_overrun_takes_the_same_stop_path_as_a_length_overrun(stub_llm: StubLLM) -> None:
+    """글자 수 안이어도 화면 줄 수를 넘으면 글자 수 초과와 같은 `LLMError`로 멈춘다 (#158)."""
+    assert len(WRAPS_TO_FOUR_LINES) <= DEFAULT_CAPS["question"]
+    payload = model_output(count=3)
+    payload["questions"] = [question(), question(question=WRAPS_TO_FOUR_LINES), question()]
+    stub_llm.reply(payload)
+
+    with pytest.raises(LLMError) as error:
+        generate(topic="주제", config=config_with(**{"quiz.question_count": 3}))
+
+    assert stub_llm.call_count == 1  # 재생성하지 않는다
+    assert error.value.retryable is False
+    message = str(error.value)
+    assert "questions[1].question" in message
+    assert "4줄" in message and "3줄까지" in message
+
 @pytest.mark.parametrize(("cap", "accepted"), [(12, True), (11, False)])
 def test_length_caps_are_read_from_config(stub_llm: StubLLM, cap: int, accepted: bool) -> None:
     """상한은 코드에 박힌 값이 아니라 config에서 온다 — 같은 응답의 판정이 상한으로 갈린다.

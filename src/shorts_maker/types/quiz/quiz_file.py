@@ -45,6 +45,7 @@ from .quiz_generator import (
     MAX_QUESTIONS,
     MIN_QUESTIONS,
     length_caps,
+    line_violation,
 )
 
 if TYPE_CHECKING:
@@ -364,7 +365,10 @@ def _text(
     cap: int | None = None,
     errors: list[str],
 ) -> str:
-    """비어 있지 않은 문자열 칸 하나. 상한은 config의 `quiz.<칸>_max_len`이다."""
+    """비어 있지 않은 문자열 칸 하나. 상한은 config의 `quiz.<칸>_max_len`이다.
+
+    상한이 있는 칸은 화면 줄 수도 본다(#158) — 상한이 있는 칸이 곧 화면에 그려지는 칸이다.
+    """
     value = node.get(field)
     if value is None:
         errors.append(f"{label}: 필수 칸이 없다")
@@ -381,6 +385,13 @@ def _text(
         errors.append(
             f"{label}: {cap}자 이하여야 한다 ({key}). 받은 값: {len(value)}자 — {value!r}"
         )
+    elif cap is not None:
+        # 글자 수 안이어도 어절 줄바꿈 때문에 줄 수를 넘을 수 있다 (#158). 한 파일이 롱폼과
+        # 쇼츠를 함께 만들 수 있으므로(#154) `--format`과 무관하게 모든 형식을 본다 — 같은
+        # 파일을 `--format all`로 다시 돌렸을 때 처음 드러나면 고칠 기회를 한 번 잃는다.
+        line = line_violation(field, value)
+        if line is not None:
+            errors.append(f"{label}: {line}")
     return value
 
 

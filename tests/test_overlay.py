@@ -21,7 +21,14 @@ import pytest
 
 from shorts_maker import overlay, video_renderer
 from shorts_maker.assets import caption_styles
-from shorts_maker.overlay import CENTER_X, OverlayError, build, resolve_fonts
+from shorts_maker.overlay import (
+    CENTER_X,
+    LAYOUTS,
+    OverlayError,
+    build,
+    line_overflow,
+    resolve_fonts,
+)
 from shorts_maker.schemas import project as project_schema
 from shorts_maker.video_renderer import CANVAS_HEIGHT, CANVAS_WIDTH, align
 
@@ -1512,3 +1519,19 @@ def test_the_longest_answer_and_explanation_never_touch(tmp_path: Path) -> None:
     assert ANSWER_BOX[0] <= answer[1] and answer[3] <= ANSWER_BOX[1]
     assert band_box(frame, ANSWER_BOX[1] + 1, 1300) is None
     assert explanation[1] >= 1300
+
+
+# --- 입력 단계의 줄 수 검사 (#158) ----------------------------------------
+
+
+def test_line_overflow_reads_the_render_tables() -> None:
+    """입력 검사는 렌더와 같은 표·같은 줄바꿈을 지난다 — 세로에서 넘치고 가로에서는 들어간다."""
+    text = "다음 중 대한민국에서 가장 높은 산으로 해발 1,947미터인 산의 이름은?"
+    tier = LAYOUTS["short"].elements["heading"].tier_for(text)
+
+    overflow = line_overflow("heading", text)
+    assert overflow is not None
+    assert (overflow.fmt, overflow.lines) == ("short", 4)
+    assert (overflow.max_lines, overflow.size) == (tier.max_lines, tier.size)
+    assert line_overflow("heading", text, formats=("long",)) is None
+    assert line_overflow("heading", "태양계에서 가장 큰 행성은?") is None
