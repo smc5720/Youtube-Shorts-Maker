@@ -335,6 +335,43 @@ def test_record_is_validated_like_any_config(tmp_path: Path) -> None:
     assert "tts.voise" in str(error_info.value)
 
 
+REMOVED_SECTION = "source:\n  max_chars: 200000\n"
+"""#129에서 지운 섹션 (`config.RETIRED_SECTIONS`)."""
+
+
+def test_a_removed_section_is_still_rejected_in_the_users_config(tmp_path: Path) -> None:
+    """#180 — 지운 섹션을 버리는 것은 기록을 다시 읽을 때뿐이다. 사용자 설정에서는 오타와
+    같은 모르는 키다."""
+    write_config(tmp_path, REMOVED_SECTION)
+
+    with pytest.raises(ConfigError, match="source: 알 수 없는 설정 키다"):
+        load_config(search_from=tmp_path)
+
+
+def test_a_record_with_a_removed_section_is_read_without_it(tmp_path: Path) -> None:
+    write_record(
+        tmp_path, load_config(search_from=tmp_path, overrides={"tts.voice": "기록된목소리"})
+    )
+    record = tmp_path / RUN_CONFIG_FILENAME
+    record.write_text(record.read_text(encoding="utf-8") + REMOVED_SECTION, encoding="utf-8")
+
+    restored = load_run_config(tmp_path)
+
+    assert restored.get("tts.voice") == "기록된목소리"
+    assert "source" not in restored.data
+
+
+def test_a_record_with_another_unknown_key_is_still_rejected(tmp_path: Path) -> None:
+    write_record(tmp_path, load_config(search_from=tmp_path))
+    record = tmp_path / RUN_CONFIG_FILENAME
+    record.write_text(
+        record.read_text(encoding="utf-8") + "sauce:\n  max_chars: 1\n", encoding="utf-8"
+    )
+
+    with pytest.raises(ConfigError, match="sauce: 알 수 없는 설정 키다"):
+        load_run_config(tmp_path)
+
+
 def test_missing_record_names_the_directory_and_the_file(tmp_path: Path) -> None:
     """이 파일이 생기기 전에 만들어진 run 디렉터리가 실제 실패 경로다."""
     with pytest.raises(ConfigError) as error_info:

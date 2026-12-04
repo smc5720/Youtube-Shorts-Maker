@@ -35,7 +35,8 @@ YouTube Shorts Maker — 세로형 쇼츠 자동 생성 엔진 + 편집 앱.
   SRT 제거(#130)는 닫았다.
 - **지운 것.** 원문 파일·링크 입력(`--text-file`·`--url`, #129)과 `source.py`·`source.json`·
   `source` extra(trafilatura). **`metadata.json`의 `source` 칸은 남겼다** — 늘 `null`이지만 지우면
-  그 경로로 만든 옛 run이 스키마 위반으로 열리지 않는다. 다시 여는 조건은 본문을 실제로 읽는
+  그 경로로 만든 옛 run이 스키마 위반으로 열리지 않는다. 같은 이유로 옛 `config.used.yaml`의 `source` 섹션은 **기록을 다시 읽을 때만**
+  버린다(`config.RETIRED_SECTIONS`, #180) — 사용자 `config.yaml`에서는 여전히 모르는 키다. 다시 여는 조건은 본문을 실제로 읽는
   생성기다.
 - **폐기·닫은 것.** #109의 "사용자 API 키 + Messages API" 결론과 그 구현 #141. #138에서 넘어온 앱
   이슈들(#147 3절). #32(요약·대본)·#33(ASS)·#136(기본 배경음악)은 `not planned`.
