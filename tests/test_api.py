@@ -24,7 +24,7 @@ from typing import Any
 
 import pytest
 
-from shorts_maker import api, audio_mix, project, video_renderer
+from shorts_maker import api, assets, audio_mix, project, video_renderer
 from shorts_maker.config import load_config
 from shorts_maker.run_context import serialize_artifact, write_artifact
 from shorts_maker.schemas.project import PROJECT_SCHEMA
@@ -296,9 +296,75 @@ def test_presets_carry_the_music_file_formats_the_app_may_offer() -> None:
     """
     result = result_of(call("presets"))
 
-    assert set(result) == {"music_files"}
+    assert set(result) == {"music_files", "themes", "default_theme"}
     assert result["music_files"] == list(audio_mix.MUSIC_FILE_EXTENSIONS)
     assert all(entry.startswith(".") for entry in result["music_files"])
+
+
+def test_presets_carry_the_themes_from_the_theme_table() -> None:
+    """앱 스펙 9.2 — 테마 이름·라벨·색을 앱에 적으면 렌더가 아는 목록과 갈린다 (#203)."""
+    result = result_of(call("presets"))
+
+    assert result["themes"] == [
+        {"name": name, "label": assets.theme_labels()[name], "tokens": tokens}
+        for name, tokens in assets.theme_presets().items()
+    ]
+    assert result["default_theme"] == assets.DEFAULT_THEME
+
+
+# --- 편집 화면의 판정과 상한 (#203) ------------------------------------------------------
+
+
+def test_limits_come_from_the_type(tmp_path: Path) -> None:
+    """값의 모양은 타입이 정한다 — 이 모듈은 레지스트리를 지날 뿐이다."""
+    from shorts_maker.config import Config, defaults
+
+    assert result_of(call("limits", type="quiz")) == get_type("quiz").limits(
+        Config(defaults(), source=None)
+    )
+
+
+def test_limits_read_the_given_config_file(tmp_path: Path) -> None:
+    """cwd의 config.yaml이 아니라 앱이 넘긴 경로를 읽는다 — 백엔드의 cwd는 앱이 정한다."""
+    path = tmp_path / "config.yaml"
+    path.write_text("quiz:\n  countdown_sec: 7\n", encoding="utf-8")
+
+    result = result_of(call("limits", type="quiz", config=str(path)))
+
+    assert result["countdown_sec"]["default"] == 7
+
+
+def test_a_broken_config_file_is_a_config_error(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("quiz:\n  countdown_sec: 셋\n", encoding="utf-8")
+
+    assert error_of(call("limits", type="quiz", config=str(path)))["code"] == "config"
+
+
+def test_check_field_returns_the_structured_problems() -> None:
+    result = result_of(call("check_field", type="quiz", path=["questions", 2, "question"],
+                            value="가" * 46))
+
+    assert result["length"] == 46
+    assert result["max_length"] == 45
+    assert set(result["lines"]) == {"short", "long"}
+    [problem] = result["problems"]
+    assert problem["kind"] == "too_long"
+    assert problem["path"] == ["questions", 2, "question"]
+    assert problem["values"]["max_length"] == 45
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"path": "hook", "value": "후킹"},
+        {"path": ["hook"], "value": 3},
+        {"path": [True], "value": "후킹"},
+        {"path": ["questions", 1, "countdown_sec"], "value": "3"},
+    ],
+)
+def test_check_field_rejects_what_is_not_a_text_field(params: dict[str, Any]) -> None:
+    assert error_of(call("check_field", type="quiz", **params))["code"] == "bad_request"
 
 
 def test_presets_does_not_need_a_run_directory() -> None:

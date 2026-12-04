@@ -121,6 +121,15 @@ def theme_presets() -> dict[str, dict[str, str]]:
     return themes
 
 
+def theme_labels() -> dict[str, str]:
+    """테마 이름 → 사람에게 보이는 이름(`label`, 예: 오로라) (#203). 순서는 `theme_presets`와 같다.
+
+    앱이 테마 목록을 그릴 때 쓴다 — 이름·라벨·색을 앱에 적으면 렌더가 아는 목록과 갈린다(앱 스펙 9.2).
+    """
+    entries = _read_presets(THEMES_FILE)
+    return {name: entries[name]["label"] for name in theme_presets()}
+
+
 def theme_names() -> tuple[str, ...]:
     """v2 테마 이름. `render.theme` 설정이 허용하는 이름이다 (config가 호출한다)."""
     return tuple(theme_presets())

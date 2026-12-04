@@ -52,10 +52,10 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any, TextIO
 
-from . import audio_mix, video_renderer
+from . import assets, audio_mix, video_renderer
 from . import regenerate as regenerate_module
 from .captions import CaptionError
-from .config import ConfigError
+from .config import Config, ConfigError, defaults, load_config
 from .regenerate import RegenerateCancelled
 from .run_context import commit_staged, serialize_artifact, stage_text, staging_path
 from .schemas import SchemaError, load_project, validate_project
@@ -193,10 +193,69 @@ def method_presets(params: dict[str, Any]) -> Any:
     D1 그리기 코드와 함께 사라졌다. 남은 것은 배경음악 형식이다. 테마 선택은 앱에 넣지 않는다
     (앱은 얼렸다, PRD 14.1 "편집 앱").
     """
+    labels = assets.theme_labels()
     return {
         # 배경음악으로 받는 사용자 파일 (#35). 번들 음악이 없으므로(PRD 8장) 프리셋 목록도 없다.
         "music_files": list(audio_mix.MUSIC_FILE_EXTENSIONS),
+        # 영상 테마 (#203, 앱 스펙 9.2). 색은 장면 페이지가 쓰는 토큰 그대로다 — 앱이 테마 타일
+        # 둘레 같은 장식에 쓸 수는 있어도 장면을 다시 그리지 않는다(스펙 9.5, 썸네일은 정지 프레임).
+        "themes": [
+            {"name": name, "label": labels[name], "tokens": tokens}
+            for name, tokens in assets.theme_presets().items()
+        ],
+        "default_theme": assets.DEFAULT_THEME,
     }
+
+
+def method_limits(params: dict[str, Any]) -> Any:
+    """편집 화면의 상한·범위·기본값 (#203, 앱 스펙 9.2) — `{type, config?}`.
+
+    값의 모양은 타입이 정한다(`ShortsType.form_limits`). 이 모듈은 타입을 모른다.
+    """
+    shorts_type = _shorts_type(params)
+    try:
+        return shorts_type.limits(_config(params))
+    except ShortsTypeError as error:
+        raise ApiError("bad_request", str(error)) from error
+
+
+def method_check_field(params: dict[str, Any]) -> Any:
+    """칸 하나의 판정 (#203, 앱 스펙 9.1) — `{type, path, value, config?}`.
+
+    앱은 입력이 멈출 때마다 이것을 부른다. 글자 수·줄 수를 앱이 세지 않는다 — 줄 수 식은 이미
+    두 벌(장면 스크립트·`text_fit`)이고 세 번째 벌은 시안처럼 갈린다(스펙 5장).
+    """
+    shorts_type = _shorts_type(params)
+    path = params.get("path")
+    if not isinstance(path, list) or not all(
+        isinstance(part, str) or (isinstance(part, int) and not isinstance(part, bool))
+        for part in path
+    ):
+        raise ApiError("bad_request", "params.path는 칸 이름과 1부터 센 번호의 목록이어야 한다")
+    value = params.get("value")
+    if not isinstance(value, str):
+        raise ApiError("bad_request", "params.value는 문자열이어야 한다")
+    try:
+        return shorts_type.check_field(tuple(path), value, config=_config(params))
+    except (ShortsTypeError, ValueError) as error:
+        raise ApiError("bad_request", str(error)) from error
+
+
+def _config(params: dict[str, Any]) -> Config:
+    """`params.config`(config.yaml 경로)의 설정, 없으면 기본값 (#203).
+
+    **cwd의 `config.yaml`을 찾지 않는다** — 백엔드의 cwd는 앱이 정한다(CLAUDE.md "run 디렉터리를 다시
+    여는 코드"). 앱이 어느 설정 파일을 쓸지는 문제 파일 열기(#204)가 정한다.
+    """
+    value = params.get("config")
+    if value is None:
+        return Config(defaults(), source=None)
+    if not isinstance(value, str) or not value.strip():
+        raise ApiError("bad_request", "params.config는 config.yaml 경로여야 한다")
+    try:
+        return load_config(Path(value).expanduser())
+    except ConfigError as error:
+        raise ApiError("config", "설정 파일을 읽을 수 없다", error.messages) from error
 
 
 def method_open(params: dict[str, Any]) -> Any:
@@ -604,6 +663,8 @@ METHODS: dict[str, Handler] = {
     "ping": _plain(method_ping),
     "env": _plain(method_env),
     "presets": _plain(method_presets),
+    "limits": _plain(method_limits),
+    "check_field": _plain(method_check_field),
     "open": _plain(method_open),
     "save": _plain(method_save),
     "scenes": _plain(method_scenes),
