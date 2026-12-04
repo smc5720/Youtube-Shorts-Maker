@@ -245,7 +245,7 @@ def theme_presets() -> dict[str, dict[str, str]]:
 
     값은 CSS에 그대로 들어가는 문자열이다(`rgba(...)`, `linear-gradient(...)`) — 자막 스타일처럼
     `#RRGGBB`로 검사하지 않는다. **세 테마가 같은 토큰 이름을 가져야 한다** — 배치를 공유하므로
-    장면 스크립트(`html/vertical.js`)는 테마를 가리지 않고 같은 이름을 읽는다. 하나라도 빠지면
+    장면 스크립트(`html/scenes.js`)는 테마를 가리지 않고 같은 이름을 읽는다. 하나라도 빠지면
     CSS에 `undefined`가 들어가 경고 없이 그 요소만 투명해진다.
     """
     themes: dict[str, dict[str, str]] = {}

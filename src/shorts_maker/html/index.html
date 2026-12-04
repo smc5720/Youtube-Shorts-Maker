@@ -11,26 +11,6 @@
   * { box-sizing: border-box; }
   #stage { position: relative; overflow: hidden; font-family: "Pretendard"; }
 
-  /* --- 최소 장면 (#174, minimal.js) --- */
-  .layer  { position: absolute; inset: 0; visibility: hidden;
-            background: linear-gradient(160deg, #141833 0%, #2B2160 55%, #4A2A7A 100%); }
-  .glow   { position: absolute; left: 50%; top: 50%; width: 140vmin; height: 140vmin;
-            transform: translate(-50%, -50%);
-            background: radial-gradient(circle, rgba(255, 213, 74, 0.45) 0%, rgba(255, 213, 74, 0) 65%); }
-  .card   { position: absolute; left: 50%; top: 50%; width: 70vmin; padding: 6vmin 0;
-            margin-left: -35vmin; transform: translateY(-50%);
-            border-radius: 48px; background: rgba(255, 255, 255, 0.12);
-            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35); text-align: center; color: #FFFFFF;
-            animation: card-in 0.4s cubic-bezier(0.33, 1, 0.68, 1) both; }
-  .role   { font-weight: 500; font-size: 5vmin; line-height: 1; color: #FFD54A; }
-  .index  { font-weight: 800; font-size: 26vmin; line-height: 1.1; }
-  .detail { font-weight: 700; font-size: 6vmin; line-height: 1; }
-
-  @keyframes card-in {
-    from { opacity: 0; transform: translateY(calc(-50% + 80px)); }
-    to   { opacity: 1; transform: translateY(-50%); }
-  }
-
   /* --- 검증용 마커 (engine.js) --- */
   .engine-marker { position: absolute; left: 0; top: 0; z-index: 1000; display: flex; visibility: hidden; }
   .engine-marker > div { width: 24px; height: 24px; }
@@ -39,7 +19,6 @@
 <body>
 <div id="stage"></div>
 <script src="engine.js"></script>
-<script src="minimal.js"></script>
-<script src="vertical.js"></script>
+<script src="scenes.js"></script>
 </body>
 </html>

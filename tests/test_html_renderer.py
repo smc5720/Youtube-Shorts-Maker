@@ -5,7 +5,7 @@
 headless shell·FFmpeg 중 하나라도 없으면 건너뛴다.
 
 **렌더는 모듈 스코프 픽스처의 세 번뿐이다** — 같은 세로 입력 두 번(결정성)과 가로 한 번.
-세로는 v2 장면(#175)이고 가로는 #176까지 검증용 최소 장면이다.
+두 캔버스 모두 v2 장면이다(세로 #175, 가로 #176).
 렌더 하나가 이 머신에서 10초 남짓이라 테스트마다 돌리면 그만큼 붙는다.
 """
 
@@ -35,11 +35,6 @@ from shorts_maker.video_renderer import (
     align,
 )
 from test_video_renderer import project_with, scenes_with
-
-DURATIONS = (1.0, 0.517, 1.233, 0.7, 0.45)
-"""장면 길이. **정수 초가 아닌 값으로 둔다** — `align()`의 반올림이 경계에 걸려야 경계 테스트가
-반올림을 다시 계산한 엔진을 잡는다(30 / 16 / 37 / 21 / 14프레임 = 118프레임). 프레임 수가
-동시에 찍는 페이지 수(6)의 배수가 아니어서 마지막 묶음이 짧다."""
 
 
 @functools.cache
@@ -84,17 +79,22 @@ V2_SHORT = (
 )
 """세로 입력 — v2 장면(#175)이 그리는 실제 구성이다: 주관식 블록과 보기형 블록 하나씩. 정답
 글로우(큰 `radial-gradient`)와 카운트다운 링처럼 결정성이 깨지던 요소가 들어 있다. 장면 길이는
-`DURATIONS`처럼 정수 초가 아니다(30 / 16 / 30 / 37 / 21 / 30 / 33 / 14프레임 = 211프레임)."""
+**정수 초가 아닌 값으로 둔다** — `align()`의 반올림이 경계에 걸려야 경계 테스트가 반올림을 다시
+계산한 엔진을 잡는다(30 / 16 / 30 / 37 / 21 / 30 / 33 / 14프레임 = 211프레임). 프레임 수가 동시에
+찍는 페이지 수(6)의 배수가 아니어서 마지막 묶음이 짧다."""
+
+
+V2_LONG = tuple(
+    scene | {"choices": ["수성", "목성", "토성", "해왕성"]} if "choices" in scene else scene
+    for scene in V2_SHORT
+)
+"""가로 입력 — 세로와 같은 구성에 보기만 넷이다. 가로 보기는 2×2 격자라(스펙 1장) 세로와 다른
+마크업이 그 자리에서 갈린다. 장면 길이는 세로와 같다(211프레임)."""
 
 
 def scenes_for(format_: str) -> dict[str, Any]:
-    if format_ == "short":
-        scenes = {"schema_version": 1, "type": "quiz", "scenes": [dict(s) for s in V2_SHORT]}
-    else:
-        # 가로는 #176까지 검증용 최소 장면이 그린다.
-        scenes = scenes_with(*DURATIONS)
-        for number, scene in enumerate(scenes["scenes"]):
-            scene["question_id"] = number + 1
+    source = V2_SHORT if format_ == "short" else V2_LONG
+    scenes = {"schema_version": 1, "type": "quiz", "scenes": [dict(s) for s in source]}
     scenes["format"] = format_
     return scenes
 
