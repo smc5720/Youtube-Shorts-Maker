@@ -20,60 +20,19 @@
 (function () {
   "use strict";
 
-  // 시안의 배치 표(G) — 두 시안 스크립트의 `const G`를 그대로 옮겼다.
-  const LAYOUTS = {
-    // `VScene`. 텍스트 컬럼 x 160–920, 중심 540.
-    vertical: {
-      W: 1080, H: 1920, cx: 540, qBottom: 820, qShift: 360, qInner: 672,
-      qTiers: [[64, 84, 4], [56, 76, 4]],
-      aTiers: [[144, 156, 1], [88, 104, 1], [68, 80, 3]],
-      hookW: 760, hookTiers: [[76, 96, 3], [64, 84, 4]], ctaTiers: [[64, 84, 3]],
-      chQBottom: 800, chTop: 832, chRowH: 92, chGap: 14, chCols: 1, chLeft: 160, chW: 760, chAfter: 40,
-      miniBox: 180, C: 1005.3, miniC: 452.4, glowW: 1240, glowH: 1040, colW: 760, progBarW: 760,
-    },
-    // `HScene`. 카드 컬럼 x 360–1560, 보기 격자만 x 200–1720, 중심 960.
-    horizontal: {
-      W: 1920, H: 1080, cx: 960, qBottom: 480, qShift: 200, qInner: 1120,
-      qTiers: [[56, 76, 3], [50, 68, 3]],
-      aTiers: [[120, 132, 1], [72, 84, 2]],
-      hookW: 1200, hookTiers: [[72, 92, 2]], ctaTiers: [[60, 76, 2]],
-      chQBottom: 460, chTop: 500, chRowH: 88, chGap: 16, chCols: 2, chLeft: 200, chW: 1520, chAfter: 36,
-      miniBox: 170, C: 917.3, miniC: 427.3, glowW: 1500, glowH: 760, colW: 1200, progBarW: 480,
-    },
-  };
-
-  // 시안 마크업의 치수 중 `G`에 없는 것. [글자 크기, 줄 높이] 쌍은 시안 스타일 문자열 그대로다.
-  const SIZES = {
-    vertical: {
-      colLeft: 160, colTop: 260, colH: 1240, bgGlowTop: 259, glowTop: { hook: 360, cta: 440, answer: 590 },
-      pill: [32, 40], punch: [80, 96], tail: [34, 44],
-      progress: { bar: "segments", gap: 16, label: [34, 44] },
-      card: { pad: 44, radius: 44 },
-      bigRing: { size: 400, top: 860, disc: 360, discAt: 20, r: 160, stroke: 18, num: 200 },
-      miniRing: { size: 180, disc: 162, discAt: 9, r: 72, stroke: 12, num: 80 },
-      row: { radius: 28, label: 52, labelFont: 27, text: [42, 56], chip: [28, 36], chipTop: -24 },
-      caption: [36, 56],
-      answer: { top: 864, pad: 44, radius: 48, gap: 18 },
-    },
-    horizontal: {
-      colLeft: 360, colTop: 80, colH: 880, bgGlowTop: -212, glowTop: { hook: 140, cta: 220, answer: 340 },
-      pill: [30, 37], punch: [76, 92], tail: [32, 42],
-      progress: { bar: "continuous", gap: 12, label: [30, 36] },
-      card: { pad: 40, radius: 40 },
-      bigRing: { size: 360, top: 564, disc: 324, discAt: 18, r: 146, stroke: 16, num: 170 },
-      miniRing: { size: 170, disc: 153, discAt: 8, r: 68, stroke: 12, num: 76 },
-      row: { radius: 26, label: 48, labelFont: 24, text: [40, 52], chip: [26, 34], chipTop: -23 },
-      caption: [34, 52],
-      answer: { top: 524, pad: 36, radius: 44, gap: 12 },
-    },
-  };
+  // 시안의 배치 표(`layouts`, 시안 스크립트의 `const G` 그대로)와 마크업 치수(`sizes`)는
+  // `layouts.json`에 있고 `payload.tables`로 온다(#186). **입력 단계 줄 수 검사(`text_fit.py`)가 같은
+  // 파일을 읽는다** — 표를 여기 다시 적으면 화면과 검사가 다른 숫자를 보게 된다. 캔버스마다 `G`가
+  // 배치 표, `S`가 치수다. 보기 줄의 여백·간격·테두리(`S.row.pad`·`gap`·`border`)와 해설의 최대 줄
+  // 수(`S.caption[2]`)는 검사가 보기 폭·해설 줄 수를 계산하려고 표에 둔 값이다.
+  let TABLES = null;
 
   // 지금 그리는 캔버스의 표. `drawScenes`가 페이로드의 캔버스로 정한다.
-  let G = LAYOUTS.vertical;
-  let S = SIZES.vertical;
+  let G = null;
+  let S = null;
 
-  // 글자 크기 단계 추정식 (스펙 3장). **입력 단계 줄 수 검사(#177)가 Python으로 같은 답을 내야
-  // 한다** — 상수를 바꾸면 그쪽도 함께 바꾼다.
+  // 글자 크기 단계 추정식 (스펙 3장). **입력 단계 줄 수 검사(`text_fit.py`, #186)가 Python으로 같은
+  // 답을 내야 한다** — 상수를 바꾸면 그쪽도 함께 바꾼다(`tests/test_text_fit.py`가 두 구현을 대조한다).
   const cw = (c) => (/[가-힣ㄱ-ㆎ]/.test(c) ? 0.864 : c === " " ? 0.23
     : /[0-9]/.test(c) ? 0.67 : /[A-Z]/.test(c) ? 0.74 : /[a-z]/.test(c) ? 0.56 : c === "%" ? 0.97 : 0.42);
   const textW = (s, size, ls) => {
@@ -406,19 +365,20 @@
         + `grid-template-columns: repeat(${G.chCols}, minmax(0, 1fr)); gap: ${G.chGap}px`, content);
       choices.forEach((text, i) => {
         const good = answer && i === correct;
-        const row = el("div", `position: relative; height: ${G.chRowH}px; box-sizing: border-box; padding: 0 24px; `
-          + `border-radius: ${S.row.radius}px; display: flex; align-items: center; gap: 20px; `
-          + `border: 2px solid ${t.chBorder}; background: ${t.chFill}`, list);
+        const row = el("div", `position: relative; height: ${G.chRowH}px; box-sizing: border-box; padding: 0 ${S.row.pad}px; `
+          + `border-radius: ${S.row.radius}px; display: flex; align-items: center; gap: ${S.row.gap}px; `
+          + `border: ${S.row.border}px solid ${t.chBorder}; background: ${t.chFill}`, list);
         rowContent(row, t, LABELS[i], text, false);
         const steps = [[0.25 + 0.07 * i, 0.45, { opacity: 1, transform: "translateY(0px)" }, EASE.out]];
         if (answer && !good) steps.push([reveal + 0.12, 0.3, { opacity: 0.35 }, EASE.out]);
         play(row, total, { opacity: 0, transform: "translateY(24px)" }, steps);
         if (good) {
           // 정답 보기 강조층: 같은 줄을 금색으로 다시 그려 위에 얹고 나타나게 한다. 확대는 없다.
-          const lit = hidden(el("div", "position: absolute; left: -2px; top: -2px; right: -2px; bottom: -2px; "
-            + `box-sizing: border-box; padding: 0 24px; border-radius: ${S.row.radius}px; display: flex; `
-            + "align-items: center; gap: 20px; "
-            + `border: 2px solid transparent; background: linear-gradient(${t.chOkFill}, ${t.chOkFill}) padding-box, `
+          const b = S.row.border;
+          const lit = hidden(el("div", `position: absolute; left: -${b}px; top: -${b}px; right: -${b}px; bottom: -${b}px; `
+            + `box-sizing: border-box; padding: 0 ${S.row.pad}px; border-radius: ${S.row.radius}px; display: flex; `
+            + `align-items: center; gap: ${S.row.gap}px; `
+            + `border: ${b}px solid transparent; background: linear-gradient(${t.chOkFill}, ${t.chOkFill}) padding-box, `
             + `${t.aBorder} border-box`, row));
           rowContent(lit, t, LABELS[i], text, true);
           part(lit, "answer");
@@ -505,8 +465,9 @@
   // `from`·`to`는 프레임이고 Python `align()` 값(`payload.scenes[i].start`·`frames`)에서 그대로 온다.
   window.drawScenes = function (stage, payload) {
     const canvas = payload.height > payload.width ? "vertical" : "horizontal";
-    G = LAYOUTS[canvas];
-    S = SIZES[canvas];
+    TABLES = payload.tables;
+    G = TABLES.layouts[canvas];
+    S = TABLES.sizes[canvas];
     const t = payload.theme.tokens;
     const fps = payload.fps;
     const words = payload.text;
@@ -537,5 +498,6 @@
   };
 
   // 시험·도구가 같은 추정식을 부를 수 있게 내놓는다 (tests/test_v2_scenes.py).
-  window.v2 = { layouts: LAYOUTS, cw, textW, lineCount, pick };
+  // 표는 페이로드로 오므로 `engine.init` 뒤에 읽힌다.
+  window.v2 = { get layouts() { return TABLES.layouts; }, get sizes() { return TABLES.sizes; }, cw, textW, lineCount, pick };
 })();
