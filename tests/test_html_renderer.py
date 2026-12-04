@@ -5,6 +5,7 @@
 headless shell·FFmpeg 중 하나라도 없으면 건너뛴다.
 
 **렌더는 모듈 스코프 픽스처의 세 번뿐이다** — 같은 세로 입력 두 번(결정성)과 가로 한 번.
+세로는 v2 장면(#175)이고 가로는 #176까지 검증용 최소 장면이다.
 렌더 하나가 이 머신에서 10초 남짓이라 테스트마다 돌리면 그만큼 붙는다.
 """
 
@@ -66,11 +67,35 @@ needs_engine = pytest.mark.skipif(
 )
 
 
+V2_SHORT = (
+    {"role": "hook", "kicker": "상식 퀴즈", "text": "상식 고수만 다 맞히는 퀴즈", "duration": 1.0},
+    {"role": "question", "heading": "세계에서 가장 긴 강은?", "text": "세계에서 가장 긴 강은?",
+     "duration": 0.517},
+    {"role": "countdown", "heading": "세계에서 가장 긴 강은?", "seconds": 1, "duration": 1.0},
+    {"role": "answer", "heading": "세계에서 가장 긴 강은?", "text": "나일강",
+     "caption": "길이가 약 6650킬로미터다", "duration": 1.233},
+    {"role": "question", "heading": "태양계에서 가장 큰 행성은?", "text": "태양계에서 가장 큰 행성은?",
+     "choices": ["수성", "목성", "토성"], "duration": 0.7},
+    {"role": "countdown", "heading": "태양계에서 가장 큰 행성은?", "choices": ["수성", "목성", "토성"],
+     "seconds": 1, "duration": 1.0},
+    {"role": "answer", "heading": "태양계에서 가장 큰 행성은?", "text": "목성", "choices": ["수성", "목성", "토성"],
+     "correct_choice": 1, "caption": "지름이 지구의 약 11배다", "duration": 1.1},
+    {"role": "cta", "text": "몇 개 맞혔는지 댓글로!", "duration": 0.45},
+)
+"""세로 입력 — v2 장면(#175)이 그리는 실제 구성이다: 주관식 블록과 보기형 블록 하나씩. 정답
+글로우(큰 `radial-gradient`)와 카운트다운 링처럼 결정성이 깨지던 요소가 들어 있다. 장면 길이는
+`DURATIONS`처럼 정수 초가 아니다(30 / 16 / 30 / 37 / 21 / 30 / 33 / 14프레임 = 211프레임)."""
+
+
 def scenes_for(format_: str) -> dict[str, Any]:
-    scenes = scenes_with(*DURATIONS)
+    if format_ == "short":
+        scenes = {"schema_version": 1, "type": "quiz", "scenes": [dict(s) for s in V2_SHORT]}
+    else:
+        # 가로는 #176까지 검증용 최소 장면이 그린다.
+        scenes = scenes_with(*DURATIONS)
+        for number, scene in enumerate(scenes["scenes"]):
+            scene["question_id"] = number + 1
     scenes["format"] = format_
-    for number, scene in enumerate(scenes["scenes"]):
-        scene["question_id"] = number + 1
     return scenes
 
 
@@ -98,7 +123,7 @@ def test_the_page_gets_the_frame_boundaries_from_align() -> None:
     assert [(s["start"], s["start"] + s["frames"]) for s in data["scenes"]] == list(
         timeline.frame_spans
     )
-    assert [s["index"] for s in data["scenes"]] == list(range(len(DURATIONS)))
+    assert [s["index"] for s in data["scenes"]] == list(range(len(scenes["scenes"])))
     assert (data["fps"], data["width"], data["height"]) == (30, 1080, 1920)
 
 

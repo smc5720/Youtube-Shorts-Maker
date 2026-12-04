@@ -35,6 +35,9 @@ FONTS_DIR = ASSETS_DIR / "fonts"
 SFX_DIR = ASSETS_DIR / "sfx"
 BACKGROUNDS_FILE = ASSETS_DIR / "backgrounds" / "presets.json"
 CAPTION_STYLES_FILE = ASSETS_DIR / "caption-styles" / "presets.json"
+THEMES_FILE = ASSETS_DIR / "themes" / "presets.json"
+DEFAULT_THEME = "aurora"
+"""영상 스펙 v2의 기본 테마 (tables.md 4장)."""
 
 SFX_SUFFIX = ".mp3"
 """번들 효과음의 확장자 (#18). 파일 stem이 `scenes.json`의 `sfx` 값이므로 확장자를 붙이는
@@ -234,6 +237,38 @@ def caption_styles() -> dict[str, CaptionStyle]:
             answer_border_bonus=_require(entry, "answer_border_bonus", int, where),
         )
     return styles
+
+
+@lru_cache(maxsize=1)
+def theme_presets() -> dict[str, dict[str, str]]:
+    """영상 스펙 v2 테마의 색 토큰 표 — 이름 → {토큰 → CSS 값} (#175, tables.md 4장).
+
+    값은 CSS에 그대로 들어가는 문자열이다(`rgba(...)`, `linear-gradient(...)`) — 자막 스타일처럼
+    `#RRGGBB`로 검사하지 않는다. **세 테마가 같은 토큰 이름을 가져야 한다** — 배치를 공유하므로
+    장면 스크립트(`html/vertical.js`)는 테마를 가리지 않고 같은 이름을 읽는다. 하나라도 빠지면
+    CSS에 `undefined`가 들어가 경고 없이 그 요소만 투명해진다.
+    """
+    themes: dict[str, dict[str, str]] = {}
+    for name, entry in _read_presets(THEMES_FILE).items():
+        where = f"{THEMES_FILE.parent.name}/{THEMES_FILE.name}의 {name}"
+        _require(entry, "label", str, where)
+        tokens = _require(entry, "tokens", dict, where)
+        if not all(isinstance(value, str) and value for value in tokens.values()):
+            raise AssetError(f"{where}: 토큰 값은 비어 있지 않은 문자열이다")
+        themes[name] = dict(tokens)
+    first = next(iter(themes.values()))
+    for name, tokens in themes.items():
+        if tokens.keys() != first.keys():
+            differ = sorted(tokens.keys() ^ first.keys())
+            raise AssetError(f"테마 {name}의 토큰 이름이 다른 테마와 다르다: {', '.join(differ)}")
+    if DEFAULT_THEME not in themes:
+        raise AssetError(f"기본 테마 {DEFAULT_THEME}가 {THEMES_FILE.name}에 없다")
+    return themes
+
+
+def theme_names() -> tuple[str, ...]:
+    """v2 테마 이름. 사용자 설정 키는 #177이 연다."""
+    return tuple(theme_presets())
 
 
 def background_preset_names() -> tuple[str, ...]:

@@ -24,7 +24,7 @@ YouTube Shorts Maker — 세로형 쇼츠 자동 생성 엔진 + 편집 앱.
 - **남은 것.** 영상 디자인 v2는 확정 스펙(`docs/design/v2/video-spec.md`, #115)까지 끝났고 **남은
   것은 새 렌더러 #135다.** 리파인먼트가 끝났다(2026-12-04, PRD 14.1 "새 렌더러") — **캡처는
   Electron이 아니라 Playwright(b2)이고**(CLI 사용자에게 Electron을 요구하지 않는다), **FFmpeg
-  렌더러는 대체 경로로 남기지 않고 완전히 교체한다.** 하위는 #174(엔진 — `html_renderer.py`, `SHORTS_MAKER_RENDERER=html`로만 켜진다) → #175(세로 v2) →
+  렌더러는 대체 경로로 남기지 않고 완전히 교체한다.** 하위는 #174(엔진 — `html_renderer.py`, `SHORTS_MAKER_RENDERER=html`로만 켜진다) → #175(세로 v2 — `html/vertical.js`, 가로는 아직 최소 장면) →
   #176(가로 v2) → #177(기본 전환·FFmpeg 그리기 코드 삭제·줄 수 검사 v2)이고 한 웨이브씩
   리파인먼트한다. #177 전까지 기본은 현행 FFmpeg 렌더러이고 그 구현 기준은 D1 확정 스펙이다. **롱폼은 #135를 기다리지 않고 현행 렌더러에 가로 배치를 더했다** — #108의 HTML 렌더
   결론을 뒤집은 것이 아니라 순서를 정한 것이다.
@@ -251,6 +251,11 @@ v2에서 틀리기 쉬운 것 (대조에서 실측, #115):
   여는 데 0.7~1.9초가 들고 실행 인자와 무관하다 — 정지 프레임은 그래서 페이지를 적게 띄운다.
 - **캡처는 `page.screenshot`이 아니라 CDP `Page.captureScreenshot`의 `optimizeForSpeed`다** —
   무손실 PNG 그대로 압축 수준만 낮춰 약 세 배 빠르다. JPEG는 손실이라 쓰지 않는다(#108).
+- **장면 요소의 움직임은 요소마다 Web Animations 애니메이션 하나다**(`vertical.js`의 `play`, #175).
+  같은 속성에 둘을 걸면 아직 시작하지 않은 쪽이 `fill: backwards`로 앞의 결과를 덮어, 진입한 카드가
+  다음 움직임 시각까지 처음 상태로 돌아가 보인다. 블록이 레이어 하나인 것과 함께 스펙 4장을 지키는 자리다.
+- **시안 대조는 픽스처와 한다**(`tests/fixtures/v2/vertical-boards.json`). 시안 파일을 테스트가 직접
+  읽지 않는다 — 다시 뽑는 것은 `tools/v2_board_geometry.py`이고, 재는 함수(`measure.js`)는 두 쪽이 같다.
 - **headless shell 리비전은 playwright 패키지 버전에 묶인다.** 패키지를 올리면 이미 받아 둔
   브라우저(이 머신의 `chromium_headless_shell-1223`)를 쓰지 못하고 "Executable doesn't exist"로
   멈춘다 — 그 원문에 상자 문자가 섞여 cp949 콘솔에 찍으면 `UnicodeEncodeError`다.

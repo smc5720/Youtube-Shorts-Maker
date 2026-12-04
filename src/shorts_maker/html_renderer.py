@@ -13,7 +13,8 @@
   렌더한 뒤 성공했을 때만 바꿔 끼우고(#36), 진행은 `RenderProgress`로 보고하고, 돌고 있는
   ffmpeg는 `video_renderer.kill_active`가 죽일 수 있다.
 - **기본 렌더러가 아니다.** `video_renderer.RENDERER_ENV`로만 켜지고, 기본 전환은 #177이다.
-  장면은 검증용 최소 장면(`html/minimal.js`)이고 v2 장면은 #175·#176이다.
+  세로 캔버스는 v2 장면(`html/vertical.js`, #175)이고, 가로는 아직 검증용 최소 장면
+  (`html/minimal.js`)이다 — #176이 바꾼다.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from pathlib import Path
 from typing import IO, Any, AsyncIterator
 
 from . import PACKAGE_LOGGER, video_renderer
-from .assets import FONT_FILES, AssetError, font_path
+from .assets import DEFAULT_THEME, FONT_FILES, AssetError, font_path, theme_presets
 from .run_context import commit_staged, staging_path
 from .schemas.scenes import validate_scenes_final
 from .video_renderer import (
@@ -240,16 +241,27 @@ def payload(
     장면 필드는 `scenes.json`의 것을 그대로 싣는다 — 무엇을 그릴지는 장면 스크립트가 정하고
     이 함수는 고르지 않는다(공통 코드가 장면 필드를 알게 되는 자리를 만들지 않는다).
 
+    장면 밖에서 오는 것은 둘이다 (#175). 테마의 색 토큰(`assets.theme_presets` — 색을 장면
+    스크립트에 적지 않는다)과, 장면이 아니라 프로젝트 설정인 문구·시각(`render.cta_punch`·
+    `cta_tail`·`caption_onset_sec`). 테마는 `render.theme`에서 읽고 없으면 기본 테마다 —
+    **사용자 설정 키는 아직 없다**(#177이 config에 연다).
+
     Raises:
-        RenderError: 번들 폰트가 없을 때.
+        RenderError: 번들 폰트·테마 프리셋이 없거나 `render.theme`이 모르는 이름일 때.
     """
     try:
         fonts = [
             {"family": "Pretendard", "weight": weight, "url": font_path(weight).as_uri()}
             for weight in sorted(FONT_FILES)
         ]
+        themes = theme_presets()
     except AssetError as error:
-        raise RenderError(f"번들 폰트를 읽을 수 없다 — {error}") from error
+        raise RenderError(f"번들 에셋을 읽을 수 없다 — {error}") from error
+
+    render_section = project["render"]
+    theme = render_section.get("theme", DEFAULT_THEME)
+    if theme not in themes:
+        raise RenderError(f"모르는 테마다: {theme!r}. 있는 테마: {', '.join(themes)}")
 
     entries = []
     for index, (scene, (start, end)) in enumerate(zip(scenes["scenes"], timeline.frame_spans)):
@@ -260,6 +272,12 @@ def payload(
         "height": video_renderer._int_field(project, "height"),
         "fonts": fonts,
         "marker": MARKER_BITS if marker else 0,
+        "theme": {"name": theme, "tokens": themes[theme]},
+        "text": {
+            "cta_punch": render_section["cta_punch"],
+            "cta_tail": render_section["cta_tail"],
+            "caption_onset_sec": render_section["caption_onset_sec"],
+        },
         "scenes": entries,
     }
 
