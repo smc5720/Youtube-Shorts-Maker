@@ -33,6 +33,10 @@ YouTube Shorts Maker — 세로형 쇼츠 자동 생성 엔진 + 편집 앱.
   전 화면 확인은 CLI 정지 프레임(`--frames`, #163)이다. 앱 때문에 있는 장치(`scene_overrides`,
   `PREVIEW_BLIND_SECTIONS`, `captions.srt` 등)도 앱과 함께 그대로 둔다 — 덜어내기 이슈(#127·#128)와
   SRT 제거(#130)는 닫았다.
+  **2026-12-04에 앱을 처음부터 다시 디자인하기로 했다**(#194, PRD 14.1 "편집 앱: 처음부터 다시
+  디자인한다", 브리프 `docs/design/v2/app-brief.md`, 이름 #195). 새 앱은 run이 아니라 **문제 파일을
+  편집하고** 롱폼도 다룬다. 지금 앱의 화면·컴포넌트·D2 토큰은 이어 받지 않는다 — 시안 세션에
+  넘기지 말 것. 새 앱이 대신할 때까지 지금 앱은 위 얼림 규칙대로 둔다.
 - **지운 것.** 원문 파일·링크 입력(`--text-file`·`--url`, #129)과 `source.py`·`source.json`·
   `source` extra(trafilatura). **`metadata.json`의 `source` 칸은 남겼다** — 늘 `null`이지만 지우면
   그 경로로 만든 옛 run이 스키마 위반으로 열리지 않는다. 같은 이유로 옛 `config.used.yaml`의 `source` 섹션은 **기록을 다시 읽을 때만**
