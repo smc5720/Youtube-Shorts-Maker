@@ -28,6 +28,12 @@ PROVIDER_NAME = "edge_tts"
 BOUNDARY = "WordBoundary"
 """명시하지 않으면 `SentenceBoundary`가 되어 이벤트가 쓸모없어진다 (스파이크 4.7)."""
 
+REJECTED_STATUS = 403
+"""핸드셰이크 거부. 서비스가 받는 클라이언트 값(`Sec-MS-GEC-Version` 등)이 바뀌면 낡은
+edge-tts가 모두 이것을 받는다 — 7.2.8이 그렇게 막혔고 7.3.0이 풀었다 (#183). 예외 타입
+(aiohttp의 `WSServerHandshakeError`)이 아니라 `status` 속성으로 본다: aiohttp를 이 모듈이
+직접 import하지 않아도 되고, edge-tts가 감싸는 방식이 바뀌어도 상태 코드는 남는다."""
+
 HNS_PER_SEC = 10_000_000
 """edge-tts는 오프셋과 지속시간을 100나노초 단위로 준다."""
 
@@ -134,6 +140,15 @@ class EdgeTTSProvider:
         except TTSError:
             raise
         except Exception as error:
+            if getattr(error, "status", None) == REJECTED_STATUS:
+                # 서비스가 클라이언트를 거부했다. 다시 불러도 같은 값을 보내므로 재시도는
+                # 대기만 늘리고, 원문(403)만으로는 고칠 곳이 드러나지 않는다 (#183).
+                raise TTSError(
+                    f"{PROVIDER_NAME} 서비스가 연결을 거부했다 ({type(error).__name__}: "
+                    f"{error}). 설치된 edge-tts가 낡았을 수 있다 — "
+                    f"`pip install -U edge-tts`로 올린 뒤 다시 실행한다",
+                    retryable=False,
+                ) from error
             # 비공식 엔드포인트라 어떤 예외가 올라오는지 고정할 수 없다 (스파이크 5.1).
             # 성질을 특정할 수 없는 실패는 재시도 대상으로 둔다 — 네트워크 순단이 가장
             # 흔한 원인이고, 영구적 실패면 재시도 후 같은 원인이 메시지에 남는다.
