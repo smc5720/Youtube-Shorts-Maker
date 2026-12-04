@@ -3,13 +3,14 @@
 `voice.mp3`는 낭독만 담고(`timeline.py`), **효과음은 렌더 패스에서 얹는다.** 중간 파일을
 만들지 않으므로 PRD 6.2 표에 산출물이 늘지 않고, 오디오 스트림은 계속 정확히 하나다.
 
-- **오버레이와 대칭이다.** `overlay.build`가 (장면, 프레임 구간) → `drawtext` 목록을 만드는
-  것처럼, 여기는 (장면, 프레임 구간) → (추가 입력 인자, 오디오 필터 단계)를 만든다. 프레임
-  경계는 `video_renderer.align()`이 계속 소유하고 이 모듈은 받아 쓴다.
-- **카운트다운 비프의 박자는 `overlay.countdown_windows`가 소유한다.** 숫자가 갈리는 프레임과
-  소리가 놓이는 프레임이 같아야 하고, 두 곳에서 각자 세면 반올림 하나로 그림과 소리가 갈린다.
-  정답 효과음의 트리거 시각도 같은 이유로 `overlay.ANSWER_ONSET_SEC`을 읽는다 — 등장색이
-  켜지는 프레임과 같은 값이다 (D1 확정 스펙 5.4).
+- **(장면, 프레임 구간) → (추가 입력 인자, 오디오 필터 단계)다.** 프레임 경계는
+  `video_renderer.align()`이 소유하고 이 모듈은 받아 쓴다 — 장면을 그리는 페이지(`html/scenes.js`)도
+  같은 값을 받는다(`html_renderer.payload`).
+- **효과음의 박자는 이 모듈이 소유한다** (`countdown_windows`, `ANSWER_ONSET_SEC`). 그리기 코드가
+  FFmpeg 필터였을 때는 오버레이 모듈이 들고 있었고(#23), 그것을 지운 #177에서 소리 쪽으로 옮겼다.
+  **두 값은 v2 장면의 시각과 같아야 한다** — 숫자는 카운트다운 시작 + k초에 갈리고(`scenes.js`의
+  `ring`), 정답 카드는 answer 장면 + 0.12초부터 보인다. 일치는 `tests/test_v2_scenes.py`가 실제
+  페이지로 잰다.
 - **레벨을 여기서 정하지 않는다.** `sfx_volume`과 `voice_volume`은 `project.json`의 `audio`
   섹션에서 온다 (PRD 7.10). 번들 효과음이 낭독보다 peak 9.5dB / RMS 9~10dB 아래로 정규화돼
   있어(#18) 기본값 1.0에서 추가 감쇠가 필요하지 않다 — 실측은 이슈 #23에 있다.
@@ -32,7 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import PACKAGE_LOGGER, overlay
+from . import PACKAGE_LOGGER
 from .assets import AssetError, sfx_path
 
 LOGGER = logging.getLogger(f"{PACKAGE_LOGGER}.audio_mix")
@@ -46,9 +47,18 @@ CHANNEL_LAYOUT = "stereo"
 VOICE_STREAM = "1:a"
 OUTPUT_LABEL = "audio"
 """낭독 입력과 최종 출력 라벨. 입력 0은 배경 영상이고 효과음은 2번부터 붙는다
-(`video_renderer.build_command`)."""
+(`video_renderer.encode_command`)."""
 
 FIRST_SFX_INPUT = 2
+
+ANSWER_ONSET_SEC = 0.15
+"""정답 효과음의 시각 (answer 장면 시작 기준 초).
+
+**v2 장면에서 정답이 보이기 시작하는 프레임이다** (#177). 주관식은 정답 카드가 +0.12초, 글자 확대가
++0.15초에 시작하고 보기형은 정답 보기 강조가 +0.15초다(`scenes.js`). 30fps에서 이 값은 4프레임째
+(`round(4.5)`)라 주관식은 카드가 보이는 첫 프레임, 보기형은 강조가 보이기 한 프레임 전이다 — 두
+경우를 한 값으로 덮는 차이가 33ms다. D1의 같은 이름 상수(정답 등장색이 켜지는 시각)와 값이 같다.
+"""
 
 MUSIC_LABEL = "music"
 """배경음악 가지의 라벨 (#35). 낭독·효과음과 함께 `amix`로 들어간다."""
@@ -57,10 +67,9 @@ MUSIC_FILE_EXTENSIONS = (".mp3", ".m4a", ".wav")
 """배경음악으로 받는 사용자 파일의 확장자 (PRD 8장, 이슈 #35).
 
 **이 표가 목록의 유일한 소유자다.** 앱은 백엔드를 지나 조회하고(`api.method_presets`) 자기
-목록을 들지 않는다 — `video_renderer.BACKGROUND_FILE_KINDS`와 같은 이유이고, 갈리면 앱이 받은
-파일을 렌더가 거부한다.
+목록을 들지 않는다 — 갈리면 앱이 받은 파일을 렌더가 거부한다.
 
-**좁게 시작한 이유도 같다 — 실패 시점이다.** FFmpeg는 동봉하지 않고 PATH에서 찾으므로 사용자
+**좁게 시작한 이유는 실패 시점이다.** FFmpeg는 동봉하지 않고 PATH에서 찾으므로 사용자
 빌드가 무엇을 디코드하는지 알 수 없고, 넓게 열면 수십 초 걸리는 렌더 **중간에** 실패한다
 (PRD 14.1). 배경 파일과 달리 `kind`를 함께 보내지 않는 것은 음악에 종류가 없기 때문이다 —
 확장자가 정하는 것이 없으므로 표가 목록 하나로 끝난다.
@@ -267,8 +276,7 @@ def build(
 def check_music_format(value: str) -> None:
     """배경음악 경로의 확장자를 확인한다 (#35). **파일이 있는지는 보지 않는다.**
 
-    `video_renderer.background_kind`와 같은 자리다 — 이름만으로 답할 수 있어야 앱이 파일을
-    고르는 순간에 거부할 수 있고, 없는 파일은 경로를 푸는 쪽이 경로와 함께 말한다.
+    이름만으로 답할 수 있어야 앱이 파일을 고르는 순간에 거부할 수 있고, 없는 파일은 경로를 푸는 쪽이 경로와 함께 말한다.
 
     Raises:
         AudioMixError: 받지 않는 확장자일 때. 받는 형식을 함께 말한다.
@@ -317,7 +325,7 @@ def _check_music(music: Music) -> None:
     """음악 값 셋이 계약 안에 있는지 (#35).
 
     스키마가 이미 보지만 앱이 만든 프로젝트와 사람이 손으로 고친 `project.json`이 직접
-    들어온다 (`video_renderer._motion_strength`와 같은 이유). **인코딩 전에 걸린다.**
+    들어온다. **인코딩 전에 걸린다.**
 
     Raises:
         AudioMixError: 게인이 음수이거나, 감쇠 배수가 0~1 밖이거나, 전환 시간이 0 이하일 때.
@@ -393,7 +401,7 @@ def _duck(
     평가되고 그 값이 트랙 전체에 걸린다. 경고가 없고 레벨만 조금 달라져 있다.
 
     **시각을 프레임 단위로 적는다** (`t*fps`). 초로 반올림한 값을 적으면 감쇠가 한 프레임
-    늦게 시작할 수 있고, 경계의 단일 진실 공급원은 프레임 번호다 (`overlay._enable`).
+    늦게 시작할 수 있고, 경계의 단일 진실 공급원은 프레임 번호다 (`video_renderer.align`).
     빼기가 음수 리터럴이 되지 않게 `t*fps-a+f` 꼴을 유지한다 — `t*30--3`은 파싱되지 않는다.
 
     값 검증은 `_check_music`이 이미 했다 — 이 함수가 만드는 것은 표현식뿐이다.
@@ -451,8 +459,8 @@ def cues(
 
     역할마다 놓는 방식이 다르다 (퀴즈 스펙 2장).
 
-    - `countdown`: 숫자마다 하나. 박자는 `overlay.countdown_windows`가 정한다.
-    - `answer`: 정답이 등장하는 순간 하나 (`overlay.ANSWER_ONSET_SEC`).
+    - `countdown`: 숫자마다 하나. 박자는 `countdown_windows`가 정한다.
+    - `answer`: 정답이 보이기 시작하는 순간 하나 (`ANSWER_ONSET_SEC`).
     - 그 밖의 역할: 장면 시작에 하나. **`role` 목록을 여기서 닫지 않는다** — 새 역할이
       `sfx`를 들면 장면 시작에 울리는 것이 기본이고, 다른 시각이 필요할 때 그 이슈가 분기를
       추가한다.
@@ -478,7 +486,7 @@ def cues(
             found += _countdown_cues(str(name), scene.get("seconds"), span, fps=fps, where=where)
             continue
 
-        offset = overlay.ANSWER_ONSET_SEC if scene["role"] == "answer" else 0.0
+        offset = ANSWER_ONSET_SEC if scene["role"] == "answer" else 0.0
         frame = span[0] + _frames(offset, fps)
         if frame >= span[1]:
             # 확정 검증을 지난 장면은 최소 `min_duration_sec`(1.2초)이라 여기 오지 않는다.
@@ -499,14 +507,12 @@ def _countdown_cues(
 ) -> list[Cue]:
     """숫자가 갈리는 프레임마다 하나. 첫 숫자가 뜨는 순간도 전환이다 (확정 스펙 5.3)."""
     if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds < 1:
-        # 오버레이도 같은 이유로 그리지 않는다 (`draw_countdown`). 그쪽 경고와 문구가 다른
-        # 것은 사람이 어느 쪽이 빠졌는지 알아야 하기 때문이다.
         LOGGER.warning(
             "%s의 seconds가 1 이상의 정수가 아니다 — 비프를 놓지 않는다: %r", where, seconds
         )
         return []
 
-    windows = overlay.countdown_windows(seconds, span, fps=fps)
+    windows = countdown_windows(seconds, span, fps=fps)
     if len(windows) < seconds:
         LOGGER.warning(
             "%s: 장면 길이가 seconds(%d초)보다 짧아 비프 %d개만 놓는다",
@@ -515,9 +521,31 @@ def _countdown_cues(
     return [Cue(name=name, frame=start) for _, (start, _) in windows]
 
 
+def countdown_windows(
+    seconds: int, span: tuple[int, int], *, fps: int
+) -> list[tuple[int, tuple[int, int]]]:
+    """숫자 하나가 서 있는 (순번, 프레임 구간). 순번 0이 가장 큰 숫자다.
+
+    각 1.0초이고, **마지막 숫자만 장면 끝까지 늘어난다.** 확정 검증이 `duration`과 `seconds`를
+    같게 묶지만(`schemas/scenes.py`) 프레임 반올림으로 한두 프레임이 남을 수 있다. 장면이
+    `seconds`보다 짧으면 들어갈 수 있는 숫자까지만 돌려준다 — 경고는 부르는 쪽이 한다.
+
+    **v2 장면의 숫자 전환과 같은 박자다** — `scenes.js`의 `ring`이 숫자 k를 카운트다운 시작 +
+    k초에 띄우고, 그 시작은 이 구간과 같은 `align()`의 프레임 경계다.
+    """
+    start, end = span
+    windows: list[tuple[int, tuple[int, int]]] = []
+    for index in range(seconds):
+        first = start + index * fps
+        if first >= end:
+            break
+        last = end if index == seconds - 1 else min(first + fps, end)
+        windows.append((index, (first, last)))
+    return windows
+
+
 def _frames(seconds: float, fps: int) -> int:
-    """장면 시작 기준 초 → 프레임 수. `overlay._Painter._frames`와 같은 반올림이다 —
-    소리와 그림이 같은 프레임에 놓이려면 환산이 한 규칙이어야 한다."""
+    """장면 시작 기준 초 → 프레임 수 (반올림)."""
     return max(0, round(seconds * fps))
 
 

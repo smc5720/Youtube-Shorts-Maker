@@ -452,9 +452,9 @@ def run(
             raise
         project_path = write_artifact(context.run_dir, PROJECT_SCHEMA.name, project_data)
         logger.info(
-            "%s 생성 완료 — 배경 %s",
+            "%s 생성 완료 — 테마 %s",
             project_path.name,
-            project_data["background"]["value"],
+            project_data["render"]["theme"],
         )
 
         logger.info(

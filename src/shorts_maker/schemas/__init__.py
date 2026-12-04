@@ -26,7 +26,6 @@ from .metadata import (
     validate_metadata,
 )
 from .project import (
-    BACKGROUND_KINDS,
     PROJECT_SCHEMA,
     load_project,
     validate_project,
@@ -51,7 +50,6 @@ from .scenes import (
 
 __all__ = [
     "AUDIO_FIELDS",
-    "BACKGROUND_KINDS",
     "DIFFICULTIES",
     "METADATA_SCHEMA",
     "PROJECT_SCHEMA",

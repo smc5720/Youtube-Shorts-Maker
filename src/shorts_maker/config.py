@@ -24,8 +24,7 @@ from typing import Any
 import yaml
 
 from . import PACKAGE_LOGGER
-from .assets import AssetError, background_preset_names, caption_style_names
-from .schemas.project import MOTION_KINDS
+from .assets import AssetError, theme_names
 
 DEFAULT_CONFIG_FILENAME = "config.yaml"
 
@@ -182,14 +181,16 @@ SPEC: dict[str, Any] = {
         #
         # 다섯 값 전부 D1 확정 스펙의 레이아웃에서 나왔다 — 그 요소의 **가장 작은 폰트
         # 티어가 담는 최대 글자 수**다. 넘으면 텍스트가 안전 영역을 벗어나므로 렌더에서
-        # 자르는 대신 생성 단계에서 막는다 (#56).
+        # 자르는 대신 생성 단계에서 막는다 (#56). 줄 수는 따로 센다(`text_fit`, #177) — 줄이
+        # 어절 단위로 바뀌어 이 상한 안의 문장도 화면 줄 수를 넘을 수 있다.
         "hook_max_len": Setting(36, "int"),  # 64px 3줄 (확정 스펙 5.1)
         "question_max_len": Setting(45, "int"),  # 56px 3줄 = floor(840/56)×3 (5.2)
         "answer_max_len": Setting(20, "int"),  # T2 2줄 (5.4)
         "cta_max_len": Setting(24, "int"),  # 68px 2줄 (5.5)
         "explanation_max_len": Setting(60, "int"),  # 36px 3줄 안 (5.4)
         # 보기 하나 (#165·#166, 확정 스펙 5.7). 생성 필드가 아니다 — 보기는 완성된 문제 파일에만
-        # 있고(퀴즈 스펙 9.1) 그래서 `CAPPED_FIELDS`에 없다. 48px 한 줄 17자에서 라벨 `A. ` 3자를 뺐다.
+        # 있고(퀴즈 스펙 9.1) 그래서 `CAPPED_FIELDS`에 없다. D1의 48px 한 줄 17자에서 라벨 `A. ` 3자를
+        # 뺀 값이고, v2 보기 칸(42px)에는 한글 14자가 넉넉히 들어간다.
         "choice_max_len": Setting(14, "int"),
     },
     # 업로드용 메타데이터 (#13). 상한이 config에 있는 이유는 YouTube의 하드 리밋이 아니라
@@ -199,35 +200,17 @@ SPEC: dict[str, Any] = {
         "tag_max_count": Setting(10, "int"),
     },
     "render": {
-        # null이면 번들 폰트(`assets/fonts/`, #38)를 쓴다. 사용자 지정 폰트와 번들 사이의
-        # 선택 로직은 렌더러(#20)가 소유한다 — 여기는 값만 받는다.
-        "font_path": Setting(None, "str", nullable=True),
-        # 이름은 `assets/backgrounds/presets.json`이 정한다 (#38). 장면 템플릿(#12)은 이 값을
-        # 읽지 않는다 — 배경은 장면별 값이 아니라 `project.json`의 필드다.
-        # 기본값은 D1 확정 스펙 6.3에서 기본 자막 스타일과 ◎로 짝지어진 배경이다.
-        "background": Setting("deep_navy", "str", choices=background_preset_names),
-        # 자막 스타일 프리셋 이름 (`assets/caption-styles/presets.json`, #38). 프리셋이
-        # 바꾸는 것은 색과 그림자뿐이고 레이아웃은 3종이 공통이다 (확정 스펙 6.1).
-        # 앱에서 스타일을 바꾸는 경로는 `project.json`의 편집 상태이고 #26/#29가 붙인다.
-        "caption_style": Setting("impact_yellow", "str", choices=caption_style_names),
-        # CTA 화면의 고정 두 줄 (D1 확정 스펙 5.5). **채널 브랜딩이라 config에 있다** —
+        # 색 테마 (영상 스펙 v2 6장, #177). 이름은 `assets/themes/presets.json`이 정하고 렌더가
+        # 바꾸는 것은 색뿐이다 — 배치는 장면 스크립트의 표다. D1의 배경 프리셋·자막 스타일·배경
+        # 모션·사용자 폰트 키는 #177에서 지웠다(`RETIRED_KEYS`).
+        "theme": Setting("aurora", "str", choices=theme_names),
+        # CTA 화면의 고정 줄 (영상 스펙 v2 2장). **채널 브랜딩이라 config에 있다** —
         # 타입 전용 정보가 아니므로 `scenes.json`에도 `quiz.json`에도 넣지 않고, 채널마다
         # 바꾸는 값을 LLM이 매번 새로 짓게 하지도 않는다. LLM이 짓는 줄은 `scenes[-1].text`
-        # 하나다. 줄당 글자 수 상한(punch 9자 / tail 21자) 확인은 렌더러(#20)가 한다.
+        # 하나다. 글자 수 상한(punch 9자 / tail 21자) 확인은 렌더러가 한다
+        # (`html_renderer.CTA_PUNCH_MAX_LEN`). 꼬리 줄은 v2에서 기본이 빈 문자열이고 채우면 그린다.
         "cta_punch": Setting("구독 · 좋아요", "str"),
-        "cta_tail": Setting("매일 새 상식 퀴즈", "str"),
-        # 배경 모션 (#34). **`project.json`에서는 `background` 아래로 간다** — 적용 여부가
-        # 배경 종류에 달려 있어서다 (`project.build`, PRD 7.10). config가 값의 성격으로
-        # 나뉘고 프로젝트가 읽는 주체로 나뉘는 것이 그 차이다.
-        "motion": {
-            # 기본은 모션 없음이다. 이유는 `schemas/project.MOTION_NONE`에 있다 — 앱에
-            # 끄는 컨트롤이 없는 동안 기본으로 켜면 화면에서 되돌릴 수 없는 움직임이 된다.
-            "kind": Setting("none", "str", choices=lambda: MOTION_KINDS),
-            # 확대 배율의 증분. **`kind`가 `none`이면 읽지 않는다** — 켤 때의 값이므로
-            # 0으로 두지 않는다. 0.08에서 크롭 폭이 1080 → 1000px이고, 그 80단계가 영상
-            # 전체에 퍼진다 (움직임의 실질 갱신률이 fps가 아니라 이 값에서 나온다 — #34).
-            "strength": Setting(0.08, "float"),
-        },
+        "cta_tail": Setting("", "str"),
     },
 }
 
@@ -333,13 +316,21 @@ def serialize_config(config: Config) -> str:
 
 LOGGER = logging.getLogger(f"{PACKAGE_LOGGER}.config")
 
-RETIRED_SECTIONS: tuple[str, ...] = (
+RETIRED_KEYS: tuple[str, ...] = (
     "source",  # #129 — 원문 파일·링크 입력과 함께 지웠다
+    # #177 — D1 FFmpeg 그리기 코드와 함께 지웠다. 테마(`render.theme`)가 배경·자막 스타일을 대신한다.
+    "render.font_path",
+    "render.background",
+    "render.caption_style",
+    "render.motion",
 )
-"""지운 최상위 설정 섹션 (#180). **기록된 설정(`config.used.yaml`)을 다시 읽을 때만** 버린다 —
-그 전에 만든 run이 이어 돌리기·재생성에서 "알 수 없는 설정 키"로 거부되지 않게 하려는 것이다.
-사용자의 `config.yaml`(`load_config`)은 여전히 거부한다(오타를 잡는 규칙이다). `metadata.json`의
-`source` 칸을 남긴 것과 같은 이유다."""
+"""지운 설정 키 — 점으로 이은 경로이고 섹션 통째일 수도 있다 (#180, #177). **기록된 설정
+(`config.used.yaml`)을 다시 읽을 때만** 버린다 — 그 전에 만든 run이 이어 돌리기·재생성·`--frames`에서
+"알 수 없는 설정 키"로 거부되지 않게 하려는 것이다. 사용자의 `config.yaml`(`load_config`)은 여전히
+거부한다(오타를 잡는 규칙이다). `metadata.json`의 `source` 칸을 남긴 것과 같은 이유다.
+
+**지운 키 대신 새로 생긴 키는 기본값으로 채워진다** — 기록에 `render.theme`이 없으면 기본 테마다
+(`_build`가 기본값 위에 기록을 얹는다)."""
 
 
 def load_run_config(run_dir: Path) -> Config:
@@ -349,7 +340,7 @@ def load_run_config(run_dir: Path) -> Config:
     `config.yaml`을 찾는데, 그 파일은 생성 이후에 바뀌었을 수도 있고 앱 백엔드에서는 cwd를
     앱이 정한다 — 재생성이 생성 때와 다른 값으로 도는 경로가 그것이다 (PRD 14.1).
 
-    지운 섹션(`RETIRED_SECTIONS`)은 버리고 읽는다 — 그 밖의 모르는 키는 여전히 오류다.
+    지운 키(`RETIRED_KEYS`)는 버리고 읽는다 — 그 밖의 모르는 키는 여전히 오류다.
 
     Raises:
         ConfigError: 기록이 없거나(이 파일이 생기기 전에 만들어진 run 디렉터리다) 계약을
@@ -366,11 +357,15 @@ def load_run_config(run_dir: Path) -> Config:
             ]
         )
     recorded = _read_yaml(path)
-    for key in RETIRED_SECTIONS:
-        if key in recorded:
+    for dotted in RETIRED_KEYS:
+        *parents, leaf = dotted.split(".")
+        cursor: Any = recorded
+        for part in parents:
+            cursor = cursor.get(part) if isinstance(cursor, dict) else None
+        if isinstance(cursor, dict) and leaf in cursor:
             # 기록은 그 실행의 사실이라 파일은 고치지 않고 읽을 때만 버린다.
-            LOGGER.debug("%s의 지운 설정 섹션 %s를 버리고 읽는다", path, key)
-            del recorded[key]
+            LOGGER.debug("%s의 지운 설정 키 %s를 버리고 읽는다", path, dotted)
+            del cursor[leaf]
     return _build(recorded, path, None)
 
 

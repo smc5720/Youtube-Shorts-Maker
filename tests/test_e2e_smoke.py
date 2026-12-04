@@ -37,7 +37,6 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import shutil
 import struct
 import subprocess
 from collections.abc import Iterator, Mapping
@@ -48,6 +47,7 @@ from typing import Any
 import pytest
 
 from conftest import StubLLM
+from test_html_renderer import needs_engine
 
 from shorts_maker import narration
 from shorts_maker.captions import CAPTIONS_NAME
@@ -76,10 +76,8 @@ from shorts_maker.video_renderer import (
     align,
 )
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
-    reason="FFmpeg가 없다 — 전 구간 스모크는 실측이 진짜여야 한다",
-)
+# FFmpeg와 장면 페이지를 그리는 Chromium이 둘 다 있어야 한다 (#177부터 렌더가 브라우저를 띄운다).
+pytestmark = needs_engine
 
 TOPIC = "세계 지리 상식"
 SPLIT_QUESTION_COUNT = 10

@@ -274,7 +274,7 @@ def test_question_id_marks_only_the_scenes_that_came_from_a_question(config: Con
 def test_the_question_becomes_the_heading_of_all_three_scenes(config: Config) -> None:
     """시안은 카운트다운·정답 장면에도 질문을 띄운다 (D1 확정 스펙 5.2~5.4).
 
-    세 장면의 값이 같아야 `drawtext` 인스턴스 하나가 두 장면을 덮을 수 있다 (5.3).
+    v2에서도 질문 카드는 블록(question → countdown → answer) 내내 같은 요소다 (영상 스펙 v2 4장).
     """
     data = build(quiz(2), config=config)
 

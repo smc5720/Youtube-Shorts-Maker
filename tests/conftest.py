@@ -13,31 +13,23 @@
 from __future__ import annotations
 
 import io
+import struct
 import subprocess
-from collections.abc import Iterator, Mapping
+import zlib
+from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from shorts_maker import html_renderer
 from shorts_maker.config import SPEC, Setting
 from shorts_maker.llm import registry
 from shorts_maker.llm.provider import LLMResult
 from shorts_maker.tts import registry as tts_registry
 from shorts_maker.tts import speech as speech_module
 from shorts_maker.tts.edge_tts import PROVIDER_NAME as TTS_PROVIDER_NAME
-
-@pytest.fixture(autouse=True)
-def default_renderer(monkeypatch: pytest.MonkeyPatch) -> None:
-    """렌더러 스위치(`SHORTS_MAKER_RENDERER`, #174)를 비운다.
-
-    개발자 셸에 켜 둔 값이 테스트로 새면 현행 렌더러를 검사하는 테스트 전부가 HTML 렌더러를
-    지난다 — 원인이 렌더처럼 보이지만 환경이다. HTML 경로가 필요한 테스트는 직접 켠다.
-    """
-    from shorts_maker.video_renderer import RENDERER_ENV
-
-    monkeypatch.delenv(RENDERER_ENV, raising=False)
-
 
 STUB_MODEL = "stub-model-1"
 """응답이 보고하는 실제 모델 ID. 요청한 별칭(`opus`)과 달라야 로그 검증이 의미가 있다."""
@@ -219,6 +211,10 @@ class StubFFmpeg:
         self.render_commands: list[list[str]] = []
         """`final_short.mp4`를 만든 명령."""
 
+        self.payloads: list[dict[str, Any]] = []
+        """장면 페이지에 넘겼을 값 (`html_renderer.payload`). 렌더·정지 프레임마다 하나다 —
+        #177부터 명령에 글자가 없어서, 무엇을 그리려 했는지는 여기서 본다."""
+
         self.mix_returncode = 0
         """0이 아니면 합성 트랙 생성이 실패한다."""
 
@@ -233,7 +229,7 @@ class StubFFmpeg:
             return subprocess.CompletedProcess(command, 0, f"{STUB_SEGMENT_SEC}\n", "")
         if tool == "ffmpeg":
             # 목적지는 FFmpeg 명령의 마지막 인자다 (`timeline.mix_voice_track`,
-            # `video_renderer.build_command`). 확장자가 어느 단계인지 말해 준다.
+            # `video_renderer.encode_command`). 확장자가 어느 단계인지 말해 준다.
             destination = Path(command[-1])
             rendering = destination.suffix == ".mp4"
             commands = self.render_commands if rendering else self.mix_commands
@@ -248,7 +244,7 @@ class StubFFmpeg:
         raise AssertionError(f"대역이 모르는 외부 명령이다: {command[0]}")
 
     def popen(self, command: list[str], **kwargs: Any) -> StubProcess:
-        """`Popen`으로 부르는 자리는 최종 렌더뿐이다 (#30, `_run_with_progress`).
+        """`Popen`으로 부르는 자리는 최종 렌더의 인코더뿐이다 (#30, `html_renderer._Encoder`).
 
         **`run` 대역과 같은 판단을 지난다** — 명령을 기록하고 목적지 파일을 쓰고 종료 코드를
         정하는 것이 한 곳에 있어야 `render_returncode`로 실패를 만드는 테스트가 두 경로에서
@@ -257,10 +253,10 @@ class StubFFmpeg:
         completed = self(command, **kwargs)
         errors = kwargs.get("stderr")
         if completed.stderr and hasattr(errors, "write"):
-            errors.write(completed.stderr)
-        # 진행 줄도 흘려 준다. 없으면 `-progress`를 읽는 쪽이 훅을 한 번도 부르지 않아,
-        # 진행률을 쓰는 코드가 대역 위에서 조용히 통과한다.
-        return StubProcess(completed.returncode, "frame=1\nprogress=end\n")
+            # 인코더의 stderr는 바이너리 임시 파일이다.
+            binary = "b" in getattr(errors, "mode", "")
+            errors.write(completed.stderr.encode("utf-8") if binary else completed.stderr)
+        return StubProcess(completed.returncode)
 
     @property
     def mix_count(self) -> int:
@@ -272,11 +268,12 @@ class StubFFmpeg:
 
 
 class StubProcess:
-    """`subprocess.Popen` 대역. 이미 끝난 프로세스처럼 답한다."""
+    """`subprocess.Popen` 대역. 프레임을 받아 버리고, 이미 끝난 프로세스처럼 답한다."""
 
-    def __init__(self, returncode: int, progress: str) -> None:
+    def __init__(self, returncode: int) -> None:
         self.returncode = returncode
-        self.stdout = io.StringIO(progress)
+        self.stdin = io.BytesIO()
+        self.stdout = None
 
     def wait(self, timeout: float | None = None) -> int:
         return self.returncode
@@ -288,16 +285,53 @@ class StubProcess:
         pass
 
 
+def _blank_png() -> bytes:
+    """1x1 검은 PNG. 캡처 대역이 돌려주는 프레임이다 — 정지 프레임을 PNG로 여는 테스트가 있다."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    return (
+        bytes([0x89]) + b"PNG" + bytes([13, 10, 26, 10])
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(bytes(4)))
+        + chunk(b"IEND", b"")
+    )
+
+
+STUB_FRAME = _blank_png()
+
+
 @pytest.fixture
 def stub_ffmpeg(monkeypatch: pytest.MonkeyPatch) -> Iterator[StubFFmpeg]:
-    """`ffprobe`·`ffmpeg` 호출을 가짜로 바꾼다.
+    """`ffprobe`·`ffmpeg` 호출과 장면 캡처(Chromium)를 가짜로 바꾼다.
 
-    **`run`과 `Popen` 둘을 바꾼다** (#30). 최종 렌더만 `Popen`을 쓰는데(진행률을 읽어야 한다)
-    하나만 바꿔 두면 **가짜 오디오를 진짜 FFmpeg가 받아** 그 경로의 테스트가 전부 실패한다.
+    **`run`과 `Popen` 둘을 바꾼다** (#30). 최종 렌더의 인코더만 `Popen`을 쓰는데(프레임을 stdin으로
+    흘린다) 하나만 바꿔 두면 **가짜 오디오를 진짜 FFmpeg가 받아** 그 경로의 테스트가 전부 실패한다.
+
+    **브라우저도 띄우지 않는다** (#177). 렌더가 장면 페이지를 캡처하게 된 뒤로, 파이프라인을 끝까지
+    도는 테스트마다 Chromium을 띄우면 그 기동(페이지당 0.7~1.9초)이 테스트 수만큼 붙는다. 페이지에
+    넘길 값(`html_renderer.payload` — 테마·CTA 상한 검사)은 그대로 만들어 보고, 찍는 것만 빈 PNG다.
+    실제 캡처는 `test_html_renderer.py`·`test_v2_scenes.py`·전 구간 스모크가 지킨다.
     """
     stub = StubFFmpeg()
-    # `speech_module.subprocess`와 `timeline_module.subprocess`,
-    # `video_renderer.subprocess`는 같은 모듈 객체다.
+    # `speech_module.subprocess`와 `timeline_module.subprocess`, `html_renderer.subprocess`는 같은
+    # 모듈 객체다.
     monkeypatch.setattr(speech_module.subprocess, "run", stub)
     monkeypatch.setattr(speech_module.subprocess, "Popen", stub.popen)
+
+    @asynccontextmanager
+    async def session(
+        project: Any, scenes: Any, *, timeline: Any, marker: bool, layout: Any
+    ) -> AsyncIterator[Any]:
+        stub.payloads.append(html_renderer.payload(project, scenes, timeline=timeline, marker=marker))
+
+        async def shoot(frames: Sequence[int]) -> list[bytes]:
+            return [STUB_FRAME] * len(frames)
+
+        yield shoot
+
+    monkeypatch.setattr(html_renderer, "_session", session)
     yield stub

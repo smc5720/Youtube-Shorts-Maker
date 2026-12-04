@@ -1,6 +1,6 @@
 """확정 `scenes.json` → `project.json` 초기 상태 (PRD 7.10, 이슈 #19).
 
-**렌더러의 입력 계약이다.** 배경·오디오·출력 규격을 렌더러가 config에서 따로 읽으면 같은
+**렌더러의 입력 계약이다.** 테마·오디오·출력 규격을 렌더러가 config에서 따로 읽으면 같은
 값을 정하는 경로가 둘이 되고, 앱(#26)이 `project.json`을 편집해도 CLI 렌더가 그 편집을
 무시한다. 그래서 config → `project.json` → 렌더러 한 방향만 둔다.
 
@@ -8,9 +8,9 @@
   생성된다 (PRD 6.2 표). 렌더가 실패한 run에도 이 파일이 남아야 사람이 값을 고쳐 다시 돌릴
   수 있다.
 - **편집 상태로 여는 것은 `review` 하나다** (#28) — 사람의 검수 기록이라 렌더러가 읽지 않고
-  값도 비어 있는 채로 시작한다. **자막 스타일·폰트·cta 문구는 편집 상태가 아니라 초기
-  상태다** — 렌더러가 실제로 읽는 값이므로 배경과 같은 자리를 지나야 한다. 여기 없으면 렌더가
-  config를 직접 열게 되고, 그 순간 앱이 편집한 프로젝트와 CLI 렌더가 갈린다 (#20).
+  값도 비어 있는 채로 시작한다. **테마·cta 문구는 편집 상태가 아니라 초기 상태다** — 렌더러가
+  실제로 읽는 값이므로 여기를 지나야 한다. 여기 없으면 렌더가 config를 직접 열게 되고, 그 순간
+  앱이 편집한 프로젝트와 CLI 렌더가 갈린다 (#20).
 - **이 단계도 타입을 모른다.** `type`은 장면 목록이 들고 있는 값을 옮길 뿐이다.
 """
 
@@ -36,15 +36,6 @@ LANGUAGE = "ko"
 맞고, 그때 두 곳이 함께 그 값을 읽는다.
 """
 
-BACKGROUND_PRESET = "preset"
-"""`render.background` 설정이 만드는 `background.kind`.
-
-설정은 번들 프리셋 이름만 받으므로(`config.SPEC`의 `choices`) CLI 경로가 만드는 종류는 이
-하나다. `color`·`image`·`video`는 사람이나 앱(#29)이 `project.json`을 편집해 넣는 값이고,
-렌더러는 네 종류를 모두 그린다 — 생성 경로가 좁은 것과 소비 경로가 좁은 것은 다른 문제다.
-"""
-
-
 def build(scenes: Mapping[str, Any], *, config: Config, run_dir: Path) -> dict[str, Any]:
     """`project.json`의 초기 상태를 만든다 (PRD 7.10).
 
@@ -68,17 +59,6 @@ def build(scenes: Mapping[str, Any], *, config: Config, run_dir: Path) -> dict[s
         "language": LANGUAGE,
         # 장면 배열을 복사하지 않는다 (PRD 7.4.1). 파일명은 스키마가 확정한다.
         "scenes": SCENES_SCHEMA.name,
-        "background": {
-            "kind": BACKGROUND_PRESET,
-            "value": str(config.get("render.background")),
-            # 배경 모션 (#34). **여기 옮겨 담지 않으면 렌더에 도달하지 않는다** — 렌더러는
-            # config를 다시 열지 않는다 (PRD 7.10). CLI 경로가 만드는 배경은 `preset`
-            # 하나이므로 이 값은 앱이 배경을 파일로 바꾼 뒤에 그림을 바꾼다.
-            "motion": {
-                "kind": str(config.get("render.motion.kind")),
-                "strength": float(config.get("render.motion.strength")),
-            },
-        },
         "audio": {
             # **파일이 있는지로 정한다.** "낭독 장면이 없으면 null"이라는 조건을 여기 다시
             # 적으면 트랙을 만드는 쪽(`timeline.finalize`)과 두 곳에서 갈린다.
@@ -94,8 +74,8 @@ def build(scenes: Mapping[str, Any], *, config: Config, run_dir: Path) -> dict[s
             "music_volume": float(config.get("audio.music_volume")),
             "music_duck": float(config.get("audio.music_duck")),
             "music_duck_fade_sec": float(config.get("audio.music_duck_fade_sec")),
-            # 효과음 게인 (#23). 렌더러가 읽는 값이므로 배경·자막 스타일과 같은 자리를
-            # 지난다 — config를 렌더가 다시 열면 앱이 편집한 값이 무시된다 (PRD 7.10).
+            # 효과음 게인 (#23). 렌더러가 읽는 값이므로 여기를 지난다 — config를 렌더가 다시
+            # 열면 앱이 편집한 값이 무시된다 (PRD 7.10).
             "sfx_volume": float(config.get("audio.sfx_volume")),
             # 낭독 게인 (#81). **스키마에서는 선택이지만 여기서는 항상 쓴다** — 선택인 것은
             # 이 필드가 생기기 전에 만들어진 run 디렉터리 때문이고, 새로 만드는 프로젝트가
@@ -108,10 +88,9 @@ def build(scenes: Mapping[str, Any], *, config: Config, run_dir: Path) -> dict[s
             "height": canvas.height,
             "fps": FPS,
             "output": canvas.output,
-            # 번인 오버레이가 읽는 값 (#20). 배경과 같은 이유로 여기를 지난다 — 렌더러가
-            # config를 다시 열면 앱이 편집한 프로젝트와 CLI 렌더가 갈린다.
-            "caption_style": str(config.get("render.caption_style")),
-            "font_path": _optional(config.get("render.font_path")),
+            # 장면 페이지가 읽는 값 (#177). 렌더러가 config를 다시 열면 앱이 편집한 프로젝트와
+            # CLI 렌더가 갈린다.
+            "theme": str(config.get("render.theme")),
             "cta_punch": str(config.get("render.cta_punch")),
             "cta_tail": str(config.get("render.cta_tail")),
             # **`timing` 섹션에서 온다** (#22). 장면 길이 하한을 계산한 #16이 읽은 값과

@@ -185,43 +185,43 @@ def test_int_is_accepted_where_float_is_expected(tmp_path: Path) -> None:
 
 
 def test_nullable_key_accepts_null_and_string(tmp_path: Path) -> None:
-    write_config(tmp_path, "render:\n  font_path: null\n")
-    assert load_config(search_from=tmp_path).get("render.font_path") is None
+    write_config(tmp_path, "audio:\n  music: null\n")
+    assert load_config(search_from=tmp_path).get("audio.music") is None
 
-    write_config(tmp_path, "render:\n  font_path: assets/fonts/x.ttf\n")
-    assert load_config(search_from=tmp_path).get("render.font_path") == "assets/fonts/x.ttf"
+    write_config(tmp_path, "audio:\n  music: music/bed.mp3\n")
+    assert load_config(search_from=tmp_path).get("audio.music") == "music/bed.mp3"
 
 
 def test_a_choice_key_rejects_a_name_off_the_list(tmp_path: Path) -> None:
     """허용 목록이 있는 키는 목록 밖 값을 실행 시작 시점에 잡는다. 목록 자체는 번들
-    프리셋(#38)에서 오고, 이름별 검증은 `test_visual_assets.py`가 본다."""
-    write_config(tmp_path, "render:\n  caption_style: 없는_스타일\n")
+    테마(`assets/themes/`, #177)에서 오고, 이름별 검증은 `test_visual_assets.py`가 본다."""
+    write_config(tmp_path, "render:\n  theme: 없는_테마\n")
 
     with pytest.raises(ConfigError) as error_info:
         load_config(search_from=tmp_path)
 
-    assert "render.caption_style" in str(error_info.value)
+    assert "render.theme" in str(error_info.value)
 
 
 def test_a_broken_choice_list_is_still_a_config_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """번들 프리셋 파일이 깨져 있어도 `load_config`는 `ConfigError`만 던진다.
+    """번들 테마 파일이 깨져 있어도 `load_config`는 `ConfigError`만 던진다.
 
     `AssetError`를 그대로 올려보내면 `main`이 잡지 못해 스택트레이스가 나고, 사용자는
     설정 오류와 구분할 수 없다 (#38).
     """
 
     def broken() -> tuple[str, ...]:
-        raise AssetError("프리셋 파일이 없다: assets/backgrounds/presets.json")
+        raise AssetError("테마 파일이 없다: assets/themes/aurora.json")
 
-    monkeypatch.setitem(SPEC["render"], "background", Setting("x", "str", choices=broken))
-    write_config(tmp_path, "render:\n  background: deep_navy\n")
+    monkeypatch.setitem(SPEC["render"], "theme", Setting("x", "str", choices=broken))
+    write_config(tmp_path, "render:\n  theme: aurora\n")
 
     with pytest.raises(ConfigError) as error_info:
         load_config(search_from=tmp_path)
 
-    assert "presets.json" in str(error_info.value)
+    assert "aurora.json" in str(error_info.value)
 
 
 def test_non_nullable_key_rejects_null(tmp_path: Path) -> None:
@@ -305,7 +305,7 @@ def test_record_round_trips_values_that_are_not_defaults(tmp_path: Path) -> None
     assert restored.get("quiz.question_count") == 5
     assert restored.get("render.cta_punch") == "구독 · 좋아요"
     # nullable 값이 문자열 "None"이 되지 않는다.
-    assert restored.get("render.font_path") is None
+    assert restored.get("audio.music") is None
 
 
 def test_record_is_read_without_looking_at_the_working_directory(
@@ -336,7 +336,19 @@ def test_record_is_validated_like_any_config(tmp_path: Path) -> None:
 
 
 REMOVED_SECTION = "source:\n  max_chars: 200000\n"
-"""#129에서 지운 섹션 (`config.RETIRED_SECTIONS`)."""
+"""#129에서 지운 섹션 (`config.RETIRED_KEYS`)."""
+
+REMOVED_RENDER_KEYS = """render:
+  font_path: null
+  background: deep_navy
+  caption_style: impact_yellow
+  cta_punch: "구독 · 좋아요"
+  cta_tail: "매일 새 상식 퀴즈"
+  motion:
+    kind: none
+    strength: 0.08
+"""
+"""#177 전의 `config.used.yaml`에 있던 render 섹션 — D1 그리기 코드만 읽던 키 넷이 섞여 있다."""
 
 
 def test_a_removed_section_is_still_rejected_in_the_users_config(tmp_path: Path) -> None:
@@ -359,6 +371,29 @@ def test_a_record_with_a_removed_section_is_read_without_it(tmp_path: Path) -> N
 
     assert restored.get("tts.voice") == "기록된목소리"
     assert "source" not in restored.data
+
+
+def test_a_record_with_the_d1_render_keys_is_read_without_them(tmp_path: Path) -> None:
+    """#177 — 옛 run이 `--resume`·`--frames`·재생성으로 다시 열린다. 남은 render 키(CTA)는 기록의
+    값 그대로이고, 새 키(`theme`)는 기본값이다."""
+    record = tmp_path / RUN_CONFIG_FILENAME
+    write_record(tmp_path, load_config(search_from=tmp_path))
+    body = record.read_text(encoding="utf-8")
+    start = body.index("render:\n")
+    record.write_text(body[:start] + REMOVED_RENDER_KEYS, encoding="utf-8")
+
+    restored = load_run_config(tmp_path)
+
+    assert set(restored.data["render"]) == {"theme", "cta_punch", "cta_tail"}
+    assert restored.get("render.cta_tail") == "매일 새 상식 퀴즈"
+    assert restored.get("render.theme") == "aurora"
+
+
+def test_the_d1_render_keys_are_unknown_in_the_users_config(tmp_path: Path) -> None:
+    write_config(tmp_path, REMOVED_RENDER_KEYS)
+
+    with pytest.raises(ConfigError, match="render.font_path: 알 수 없는 설정 키다"):
+        load_config(search_from=tmp_path)
 
 
 def test_a_record_with_another_unknown_key_is_still_rejected(tmp_path: Path) -> None:
@@ -444,13 +479,9 @@ def test_every_documented_key_has_a_default() -> None:
         "quiz.choice_max_len",
         "metadata.title_max_len",
         "metadata.tag_max_count",
-        "render.font_path",
-        "render.background",
-        "render.caption_style",
+        "render.theme",
         "render.cta_punch",
         "render.cta_tail",
-        "render.motion.kind",
-        "render.motion.strength",
     }
 
     assert set(flat_keys(config)) == expected
@@ -468,17 +499,18 @@ def test_wave1_decisions_are_the_defaults() -> None:
     assert config.get("timing.min_duration_sec") == pytest.approx(1.20)
 
 
-def test_d1_design_decisions_are_the_defaults() -> None:
-    """D1 확정 스펙 3장·5.5가 정한 값 (PRD 14.1의 "D1 영상 디자인" 결정).
+def test_design_decisions_are_the_defaults() -> None:
+    """영상 스펙 v2와 #177이 정한 값.
 
-    `countdown_sec` 3은 시안의 3 → 2 → 1과 대응한다. 4로 돌아가면 렌더러가 시안이 검증하지
-    않은 4자리를 그린다.
+    `countdown_sec` 3은 시안의 3 → 2 → 1과 대응한다. CTA 꼬리 줄은 **빈 문자열이 기본이다** —
+    D1의 "매일 새 상식 퀴즈"는 채널 문구를 대신 지어 넣은 것이라 #177에서 비웠다(비면 그리지 않는다).
     """
     config = Config(data=defaults())
 
     assert config.get("quiz.countdown_sec") == 3
+    assert config.get("render.theme") == "aurora"
     assert config.get("render.cta_punch") == "구독 · 좋아요"
-    assert config.get("render.cta_tail") == "매일 새 상식 퀴즈"
+    assert config.get("render.cta_tail") == ""
 
 
 def test_get_reports_the_missing_segment() -> None:

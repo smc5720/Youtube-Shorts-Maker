@@ -184,18 +184,21 @@ def test_eleven_questions_make_the_long_form_and_three_shorts(
 def test_the_second_short_counts_its_questions_from_one(
     tmp_path: Path, stub_ffmpeg: StubFFmpeg
 ) -> None:
-    """id 5~8인 묶음의 인덱스가 `Q1 / 4`~`Q4 / 4`다 (D1 5.2)."""
+    """id 5~8인 묶음이 네 블록으로 페이지에 간다 — 진행 표시 `문제 n / 총 4`의 n은 페이지가 블록
+    순서로 센다(`test_v2_scenes.py`의 `test_the_progress_counts_blocks_in_order_not_question_ids`).
+    quiz.json의 id는 파일 번호 그대로다 (CLAUDE.md)."""
     code, out = run_all(tmp_path, quiz_file(tmp_path, 11))
 
     assert code == EXIT_OK
     second = parent_of(out) / "short-02"
-    (command,) = [
-        c for c in stub_ffmpeg.render_commands if Path(c[-1]).parent == second
+    # 렌더마다 페이지 값 하나와 인코딩 명령 하나가 같은 순서로 남는다.
+    (position,) = [
+        index for index, command in enumerate(stub_ffmpeg.render_commands)
+        if Path(command[-1]).parent == second
     ]
-    drawn = " ".join(command)
-    for n in range(1, 5):
-        assert f"Q{n} / 4" in drawn
-    assert "Q5 / 4" not in drawn and "Q8 / 4" not in drawn
+    scenes = stub_ffmpeg.payloads[position]["scenes"]
+    questions = [scene["question_id"] for scene in scenes if scene["role"] == "question"]
+    assert questions == [5, 6, 7, 8]
 
 
 def test_seven_questions_make_two_shorts_and_warn(

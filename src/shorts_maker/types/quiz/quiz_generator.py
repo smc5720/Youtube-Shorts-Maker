@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING, Any
 
 from ...config import ConfigError
 from ...llm import LLMError, provider_for_role
-from ...overlay import line_overflow
 from ...schemas.quiz import (
     DIFFICULTIES,
     SCHEMA_VERSION,
@@ -28,6 +27,7 @@ from ...schemas.quiz import (
     content_json_schema,
     validate_quiz,
 )
+from ...text_fit import line_overflow
 from .quiz_verifier import MIN_RUNS, verify
 
 if TYPE_CHECKING:
@@ -48,25 +48,25 @@ CAPPED_FIELDS = ("hook", "cta", "question", "answer", "explanation")
 스키마에 얹히는 상한과 사람이 설정한 값이 달라진다. 상한이 없는 필드(`difficulty`)는
 여기 없다.
 
-전부 D1 확정 스펙의 레이아웃 티어에서 나온 값이라 **넘으면 렌더가 아니라 생성이 멈춘다** —
+화면 레이아웃에서 나온 값이라 **넘으면 렌더가 아니라 생성이 멈춘다** —
 렌더 단계에서 자르면 화면에서 말이 안 되는 문장이 남고 사람이 검수할 원문이 사라진다.
 """
 
 LINE_ELEMENTS: dict[str, str] = {
     "hook": "hook",
-    "question": "heading",
+    "question": "question",
     "answer": "answer",
     "explanation": "explanation",
     "cta": "cta",
     # 보기 하나 (#166). 생성 필드가 아니라 `CAPPED_FIELDS`에 없다 — 완성된 문제 파일만 쓴다.
-    # 검사하는 문구는 라벨을 붙인 한 줄(`overlay.choice_line`)이다.
+    # v2는 라벨(A–D)이 글자 앞의 원이라 검사 문구에 라벨을 붙이지 않는다 (`text_fit`).
     "choices": "choice",
 }
-"""상한 필드 → 그 글을 그리는 오버레이 요소 (`scene_template`이 옮기는 자리, #158).
+"""상한 필드 → 그 글을 그리는 장면 요소 (`scene_template`이 옮기는 자리, #158).
 
 **줄 수 상한은 글자 수 상한과 별개로 본다.** 줄바꿈이 어절 단위라 글자 수 상한 안의 문장도
-줄 수를 넘을 수 있다(D1 확정 스펙 5.6). 줄당 글자 수와 줄 수는 렌더러 표(`overlay`)에서
-온다 — 여기는 요소 이름만 안다.
+줄 수를 넘을 수 있다. 글자 크기 단계·폭·최대 줄 수는 영상 스펙 v2의 추정식(`text_fit`, #186·#177)이
+렌더러와 같은 표에서 낸다 — 여기는 요소 이름만 안다.
 """
 
 AUTHORED_ONLY_FIELDS = ("choices",)
@@ -147,7 +147,7 @@ def line_violation(
         return None
     return (
         f"{_FORMAT_LABELS.get(overflow.fmt, overflow.fmt)} 화면에서 {overflow.lines}줄이 된다 — "
-        f"{overflow.size}px 글자는 {overflow.max_lines}줄까지다. 줄은 어절 단위로 바뀌어 글자 수 "
+        f"{overflow.size:g}px 글자는 {overflow.max_lines}줄까지다. 줄은 어절 단위로 바뀌어 글자 수 "
         f"상한 안이어도 넘칠 수 있다. 문장을 줄이거나 긴 어절을 나눈다 — {value!r}"
     )
 

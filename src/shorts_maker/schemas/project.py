@@ -1,6 +1,6 @@
 """`project.json` 스키마 — 편집 앱이 프로젝트를 여는 입구 (PRD 7.10).
 
-**대부분은 생성 직후의 초기 상태다.** 렌더러가 읽는 값(배경·오디오·출력 규격·자막 스타일)이
+**대부분은 생성 직후의 초기 상태다.** 렌더러가 읽는 값(오디오·출력 규격·테마)이
 여기를 지나므로, config를 렌더가 다시 열면 앱이 편집한 프로젝트와 CLI 렌더가 갈린다.
 
 **예외가 `review` 하나다** — 앱이 소유하는 편집 상태이고 렌더러가 읽지 않는다(#28).
@@ -8,12 +8,16 @@ PRD 7.10이 "앱 프레임워크가 정해진 뒤 추가한다"고 미뤄 둔 �
 정해졌다.
 
 **`render.scene_overrides`는 앱이 쓰지만 렌더러가 읽는다** (#82, #83). 그래서 `review`와 달리
-`PREVIEW_BLIND_SECTIONS`에 들어가지 않는다 — 사람이 얹은 길이·문구·오버레이가 프리뷰 프레임을
+`PREVIEW_BLIND_SECTIONS`에 들어가지 않는다 — 사람이 얹은 길이·문구가 프리뷰 프레임을
 바꾸므로 지문에 들어가야 화면이 옛 그림에 머물지 않는다. 그 목록의 기준은 "앱이 쓰는가"도
 "렌더러가 읽는가"도 아니고 **프리뷰 프레임에 닿는가**다 (#81).
 
 경로 값은 모두 **run 디렉터리 기준 상대 경로**다. run 디렉터리를 옮기거나 이름을 바꿔도
 프로젝트가 열려야 한다.
+
+**#177에서 지운 칸이 있다** — D1 그리기 코드에만 쓰이던 배경(`background`)·자막 스타일·사용자
+폰트·텍스트 오버레이. 그 전에 만든 `project.json`은 읽을 때 그 칸을 버린다(`drop_retired`) —
+`--resume`은 `project.json`을 다시 만들지 않으므로 버리지 않으면 옛 run이 열리지 않는다.
 """
 
 from __future__ import annotations
@@ -25,15 +29,14 @@ from ..shorts_types import available_types
 from .core import (
     Field,
     Object,
-    Rule,
     Scalar,
     Schema,
     choices_from,
-    describe,
     flag,
     integer,
     items,
     number,
+    read_json,
     section,
     text,
 )
@@ -41,67 +44,6 @@ from .scenes import ROLES
 
 SCHEMA_VERSION = 1
 KNOWN_VERSIONS = (1,)
-
-BACKGROUND_KINDS = ("preset", "color", "image", "video")
-"""`preset`은 번들 프리셋 이름, `color`는 색상 값, 나머지는 사용자 파일 경로다.
-
-무료 이미지 API는 MVP 범위 밖이므로 원격 소스 종류를 두지 않는다 (PRD 14.1).
-"""
-
-MOTION_NONE = "none"
-"""모션을 걸지 않는다 — **기본값이다.**
-
-`audio.music`이 기본 `null`인 것과 같은 자리다 (#35). 앱에 이 값을 바꾸는 컨트롤이 없으므로
-(D2 확정 스펙에 모션 칸이 없다) 켜는 경로는 config 하나이고, 기본으로 켜 두면 앱에서 배경을
-파일로 바꾼 사람이 화면에서 끌 수 없는 움직임을 얻는다.
-"""
-
-MOTION_KINDS = (
-    MOTION_NONE,
-    "zoom_in",
-    "zoom_out",
-    "pan_left",
-    "pan_right",
-    "pan_up",
-    "pan_down",
-)
-"""배경에 걸 수 있는 움직임 (PRD 7.7의 "약한 zoom/pan", 이슈 #34).
-
-**이름 하나가 방향까지 정한다.** `kind` + `direction` 두 칸으로 나누면 `zoom`에 `left`가,
-`pan`에 `in`이 붙는 조합이 계약을 통과하고 그 뜻은 렌더러가 정해야 한다.
-
-`preset`·`color` 배경에서는 어느 값을 줘도 결과가 같다 — 공간 변화를 옮기는 것이므로 그림이
-균일한 소스에서는 옮길 것이 없다. 그래서 렌더러가 그 두 종류에는 필터를 붙이지 않는다
-(`video_renderer._motion`).
-"""
-
-MOTION_STRENGTH_MAX = 1.0
-"""`strength`의 상한 — 확대 배율 2배.
-
-**`zoompan`이 배율을 10에서 조용히 자르기 때문에 계약이 먼저 거부한다.** 상한이 없으면
-`strength: 20`이 검증을 지나 배율 10으로 렌더되고, 값과 그림이 갈린 이유가 어디에도 남지
-않는다. 2배로 잡은 것은 캔버스 크기(1080x1920)로 이미 맞춰진 배경을 그 이상 확대하면 화면의
-디테일이 업스케일로 뭉개지기 때문이다.
-"""
-
-_MOTION_FIELDS = {
-    "kind": text(choices=MOTION_KINDS),
-    # 확대 배율의 **증분**이다 — 0.08은 8% 더 확대한다는 뜻이고 배율 자체는 1 아래로 내려가지
-    # 않는다 (내려가면 캔버스보다 작아져 배경 경계가 프레임에 노출된다).
-    # 0을 받는 이유는 `kind`를 그대로 두고 움직임만 끄는 상태가 표현돼야 하기 때문이다.
-    "strength": number(minimum=0.0, maximum=MOTION_STRENGTH_MAX),
-}
-
-_BACKGROUND_FIELDS = {
-    "kind": text(choices=BACKGROUND_KINDS),
-    "value": text(),
-    # 배경 모션 (#34). **`render`가 아니라 여기 있다** — 적용 여부가 위 `kind`에 달려 있어서,
-    # 떨어뜨려 놓으면 "모션을 켰는데 아무 일도 없다"의 이유가 파일에서 보이지 않는다.
-    #
-    # **선택이다.** 이 필드가 생기기 전에 만들어진 run 디렉터리의 `project.json`이 열려야
-    # 하고, 없는 것은 `MOTION_NONE`과 같은 뜻이다 (`voice_volume`과 같은 이유, #81).
-    "motion": section(_MOTION_FIELDS, required=False),
-}
 
 DEFAULT_VOICE_VOLUME = 1.0
 """`voice_volume`이 없는 프로젝트가 뜻하는 값 (#81).
@@ -129,7 +71,7 @@ _AUDIO_FIELDS = {
     # 라이선스를 확인한 파일만 사용자가 지정한다. 기본은 없음 (PRD 8장, #35).
     #
     # **번들 음악이 없는 것이 이 필드가 null로 시작하는 이유다.** 받는 확장자는 스키마가 아니라
-    # 백엔드가 소유한다 (`audio_mix.MUSIC_FILE_EXTENSIONS`) — 배경 파일과 같은 이유로, 무엇을
+    # 백엔드가 소유한다 (`audio_mix.MUSIC_FILE_EXTENSIONS`) — 무엇을
     # 디코드할 수 있는지는 사용자의 FFmpeg 빌드에 달려 있어 계약이 아니라 실패 시점의 문제다.
     "music": text(nullable=True),
     # 음악 트랙의 선형 게인 (#35). **낭독 아래로 깔리는 값이라 기본값이 1이 아니다** —
@@ -150,7 +92,7 @@ _AUDIO_FIELDS = {
     # 그것은 설정으로 고를 값이 아니라 결함이다.
     "music_duck_fade_sec": number(exclusive_minimum=0.0, required=False),
     # 효과음의 선형 게인 (#23). **편집 상태가 아니라 초기 상태다** — 렌더러가 실제로 읽는
-    # 값이므로 `caption_style`과 같은 이유로 여기를 지나야 하고, config를 렌더가 다시 열면
+    # 값이므로 여기를 지나야 하고, config를 렌더가 다시 열면
     # 앱이 편집한 프로젝트와 CLI 렌더가 갈린다 (PRD 7.10). 앱(#81)의 볼륨 컨트롤이 이 필드를
     # 그대로 쓴다. 0이면 효과음이 없는 결과가 나온다.
     "sfx_volume": number(minimum=0),
@@ -170,116 +112,12 @@ _ITEM_ID = Scalar("int", minimum=1)
 (`schemas/scenes.py`) 타입 경계를 넘지 않는다. 이 모듈은 그 번호가 무엇의 번호인지 모른다.
 """
 
-OVERRIDE_EDITS = ("duration", "text", "overlays")
-"""오버라이드 항목이 실제로 얹는 값 (#82의 `duration`, #83의 `text`·`overlays`).
+OVERRIDE_EDITS = ("duration", "text")
+"""오버라이드 항목이 실제로 얹는 값 (#82의 `duration`, #83의 `text`). #83의 `overlays`는 #177에서
+지웠다(`drop_retired`).
 
 빈 항목을 거부하는 근거이므로 편집 필드를 추가할 때 이 목록도 함께 늘린다 — 빠뜨리면
 아무것도 얹지 않는 항목이 조용히 저장된다.
-"""
-
-OVERLAY_POSITIONS = (
-    "top-left",
-    "top-center",
-    "top-right",
-    "mid-left",
-    "mid-center",
-    "mid-right",
-    "bottom-left",
-    "bottom-center",
-    "bottom-right",
-)
-"""텍스트 오버레이가 붙는 9칸 (D2 확정 스펙 7.2).
-
-세로-가로 순서이고 좌표는 이 스키마가 아니라 **렌더러가 정한다**
-(`overlay.OVERLAY_ANCHORS` — 안전 영역은 D1 확정 스펙 1장의 표다).
-"""
-
-OVERLAY_COLORS = ("preset", "white", "muted")
-"""오버레이 색 후보. **자유 색이 없다** (확정 스펙 7.2).
-
-셋 다 자막 스타일 프리셋의 **역할 이름으로 옮겨진다**(`overlay.OVERLAY_COLOR_ROLES`) —
-값을 복사하면 스타일을 바꿨을 때 D1 확정 스펙 6.3의 조합 판정이 △로 내려가도 드러나지
-않는다. 렌더러에 색값을 적지 않는 것도 같은 규칙이다 (D1 확정 스펙 6장).
-"""
-
-OVERLAY_SIZES = (28, 40, 56)
-"""오버레이 폰트 크기(px, 1080x1920 기준). 확정 스펙 7.2의 세 값이다."""
-
-OVERLAY_WEIGHTS = (500, 700, 800)
-"""오버레이 폰트 웨이트. **시안의 `400 | 600 | 800`이 아니다** (확정 스펙 7.1-2).
-
-번들 Pretendard는 Medium·Bold·ExtraBold이고(`assets.FONT_FILES`) 렌더러는
-`assets.font_path(weight)`로 파일을 직접 고른다 — 400·600을 저장하면 `AssetError`로 렌더가
-멈춘다. **화면에서는 정상으로 보이고 렌더에서만 실패하는 종류의 오류라** UI에서 빼는 것만으로는
-부족하고 계약이 거부해야 한다. 앱 CSS의 `400 500` / `600 700` 범위 매핑은 UI 텍스트용 편의이고
-렌더러 계약이 아니다.
-"""
-
-TIMING_SCENE = "scene"
-"""`timing`의 기본값 — 장면 전체를 덮는다 (확정 스펙 7.2)."""
-
-_TIMING_WINDOW = Object(
-    {
-        # 장면 시작 기준 초. 끝 시각은 `video_renderer.align()`이 주는 장면 끝으로 clamp되고
-        # 넘겨도 경고가 없다 — 장면 길이를 줄이면 함께 잘리는 것이 확정 동작이다 (7.2).
-        "start": number(minimum=0.0),
-        "dur": number(exclusive_minimum=0.0),
-    }
-)
-
-
-class _Timing(Rule):
-    """`"scene"` 또는 `{start, dur}` (확정 스펙 7.2).
-
-    **모양이 둘로 갈리는 유일한 필드라 전용 규칙이다.** core에 일반 union primitive를 두면
-    "어느 후보의 오류를 보여줄지"를 정해야 하고 그 답이 필드마다 다르지만, 여기서는 값이
-    문자열인지 매핑인지가 곧 사용자의 의도라 분기가 명확하다 — 그래서 후보를 골라 그쪽 오류만
-    낸다.
-    """
-
-    def check(self, value: Any, path: str, errors: list[str]) -> None:
-        if isinstance(value, str):
-            Scalar("str", choices=(TIMING_SCENE,)).check(value, path, errors)
-        elif isinstance(value, dict):
-            _TIMING_WINDOW.check(value, path, errors)
-        else:
-            errors.append(
-                f'{path}: "{TIMING_SCENE}" 또는 {{start, dur}} 매핑이어야 한다. '
-                f"받은 값: {describe(value)}"
-            )
-
-    def to_json_schema(self) -> dict[str, Any]:
-        return {
-            "oneOf": [
-                {"type": "string", "enum": [TIMING_SCENE]},
-                _TIMING_WINDOW.to_json_schema(),
-            ]
-        }
-
-
-_OVERLAY = Object(
-    {
-        # 목록 안에서만 유일하면 된다 (아래 검증). 화면이 카드를 짚는 손잡이이고 렌더러는
-        # 순서만 본다 — 겹칠 때 나중 항목이 위다.
-        "id": text(),
-        # **줄바꿈을 허용한다.** 자동 줄바꿈이 없고 줄 하나가 `drawtext` 하나다
-        # (D1 확정 스펙 7.3, `overlay` 머리말). 폭·줄바꿈 속성이 없는 이유가 그것이다.
-        "text": text(),
-        "pos": text(choices=OVERLAY_POSITIONS),
-        # 고른 모서리에서의 거리(px). **음수를 받는다** — 안전 영역 밖으로 밀어내는 것이
-        # 사람의 선택일 수 있고, 넘치는 것은 프리뷰 정지 프레임에 그대로 보인다 (7.5).
-        "offset": section({"x": integer(), "y": integer()}),
-        "color": text(choices=OVERLAY_COLORS),
-        "size": Field(Scalar("int", choices=OVERLAY_SIZES)),
-        "weight": Field(Scalar("int", choices=OVERLAY_WEIGHTS)),
-        "timing": Field(_Timing()),
-    }
-)
-"""사람이 장면에 얹은 텍스트 하나 (확정 스펙 7.2).
-
-**`scenes.json`에 두지 않는다.** 거기 두면 재생성(#77)이 장면을 다시 만들 때 사람이 넣은
-오버레이가 사라진다 — 장면 길이(#82)와 같은 문제이고 그래서 같은 자리·같은 키를 쓴다
-(PRD 14.1).
 """
 
 _SCENE_OVERRIDE = Object(
@@ -300,16 +138,12 @@ _SCENE_OVERRIDE = Object(
         # 한 장면에서 고치면 나머지가 갈리고, 해설은 콘텐츠 필드라 문제 편집(#28)이 소유한다
         # (확정 스펙 7.3).
         "text": text(required=False),
-        # 사람이 얹은 텍스트 오버레이 (#83). **빈 목록은 얹는 값이 없다** — 마지막 항목을
-        # 지운 자리에 `[]`가 남으면 아무것도 하지 않는 오버라이드가 파일에 쌓인다. 앱이 그때
-        # 키를 지운다.
-        "overlays": items(_OVERLAY, min_items=1, required=False),
     }
 )
 """장면 하나에 사람이 얹은 편집 (PRD 14.1).
 
-**세 편집이 항목 하나를 공유한다** — 길이(#82)와 문구·오버레이(#83)가 같은 장면을 가리키므로,
-저장 위치를 나누면 같은 장면을 가리키는 키가 세 벌 생긴다.
+**두 편집이 항목 하나를 공유한다** — 길이(#82)와 문구(#83)가 같은 장면을 가리키므로, 저장 위치를
+나누면 같은 장면을 가리키는 키가 두 벌 생긴다.
 """
 
 _RENDER_FIELDS = {
@@ -317,16 +151,17 @@ _RENDER_FIELDS = {
     "height": integer(minimum=1),
     "fps": integer(minimum=1),
     "output": text(),
-    # 번인 오버레이가 읽는 값 (#20). **config가 아니라 여기서 읽는다** — 렌더가 설정
-    # 파일을 다시 열면 앱(#29)이 편집한 프로젝트와 CLI 렌더가 갈린다 (PRD 7.10).
-    # 이름 후보는 스키마가 아니라 `assets/`가 정하므로 여기서 열거하지 않는다. 없는
-    # 이름은 렌더 시작 전에 `overlay.style_for`가 쓸 수 있는 이름을 나열하며 멈춘다.
-    "caption_style": text(),
-    # null이면 번들 Pretendard 세 웨이트를 쓴다 (확정 스펙 9장).
-    "font_path": text(nullable=True),
-    # 채널 브랜딩이라 콘텐츠가 아니라 프로젝트가 들고 있다 (확정 스펙 5.5).
+    # 색 테마 (#177, 영상 스펙 v2 6장). **config가 아니라 여기서 읽는다** — 렌더가 설정 파일을
+    # 다시 열면 앱이 편집한 프로젝트와 CLI 렌더가 갈린다 (PRD 7.10). 이름 후보는 스키마가 아니라
+    # `assets/themes/`가 정하므로 여기서 열거하지 않는다 — 없는 이름은 렌더 시작 전에
+    # `html_renderer.payload`가 있는 이름을 나열하며 멈춘다. **선택이다** — #177 전의
+    # `project.json`에는 없고, 그때는 기본 테마다.
+    "theme": text(required=False),
+    # 채널 브랜딩이라 콘텐츠가 아니라 프로젝트가 들고 있다 (영상 스펙 v2 2장). 꼬리 줄은 **빈
+    # 문자열이 기본이다**(#177) — 채널 문구를 대신 지어 넣지 않고, 비면 장면 페이지가 줄을 그리지
+    # 않는다(`scenes.js`의 `drawCta`).
     "cta_punch": text(),
-    "cta_tail": text(),
+    "cta_tail": text(allow_empty=True),
     # 해설이 뜨는 시각 (장면 시작 기준 초, #22). **`timing.caption_onset_sec`의 사본이
     # 아니라 렌더러가 읽는 유일한 자리다** — 장면 길이 하한(#16)은 config에서 같은 값을
     # 읽고 이미 확정된 `duration`에 반영했다. 앱(#29)이 이 값을 키우면 렌더는 따라오지만
@@ -386,9 +221,8 @@ PREVIEW_BLIND_SECTIONS = ("review", "audio")
 그림을 정하지 않으면 결과는 같은 그림이다 (#28에서 `review`가, #81에서 `audio`가 밟았다).
 
 **#81에서 기준이 넓어졌다.** 처음에는 "렌더러가 읽지 않는 섹션"이었고 `review` 하나였는데
-(#28), 그 기준으로는 `audio`가 들어올 수 없다 — 렌더러는 오디오를 읽는다. 그런데 **프리뷰
-명령에는 오디오 체인이 아예 없다** (`video_renderer.build_preview_command` — 필터 그래프에서
-함께 들어내지 않으면 `alimiter` 출력이 연결되지 않아 실패한다, #27). 볼륨 슬라이더는 값이
+(#28), 그 기준으로는 `audio`가 들어올 수 없다 — 렌더러는 오디오를 읽는다. 그런데 **정지 프레임은
+오디오를 만들지 않는다** (`video_renderer.preview` — 인코딩이 없다). 볼륨 슬라이더는 값이
 연속으로 바뀌는 컨트롤이라 그 왕복이 편집 한 번이 아니라 드래그 한 번마다 붙는다.
 
 그래서 조건은 **"이 섹션이 프리뷰 명령에 도달하는가"**이고, 렌더 전체가 아니라 그림이
@@ -472,33 +306,11 @@ def _check_scene_overrides(data: Any, errors: list[str]) -> None:
             errors.append(
                 f"{path}: 얹는 값이 없다. 쓸 수 있는 값: {', '.join(OVERRIDE_EDITS)}"
             )
-        _check_overlay_ids(override.get("overlays"), path, errors)
 
         key = (role, question_id)
         if key in seen:
             errors.append(f"{path}: 같은 장면에 오버라이드가 두 번 있다 — {role} {question_id}")
         seen.add(key)
-
-
-def _check_overlay_ids(overlays: Any, path: str, errors: list[str]) -> None:
-    """한 장면의 오버레이 `id`가 서로 다른지 (#83).
-
-    **장면 안에서만 유일하면 된다.** 앱이 카드를 짚는 손잡이이고 다른 장면의 목록과 섞이지
-    않는다. 같은 번호가 두 번 있으면 화면에서 한 카드를 고쳤을 때 다른 카드가 함께 바뀌므로,
-    조용히 통과시키면 그 버그가 파일에 쌓인다.
-    """
-    if not isinstance(overlays, list):
-        return
-    seen: set[Any] = set()
-    for index, overlay in enumerate(overlays):
-        if not isinstance(overlay, dict):
-            continue
-        identifier = overlay.get("id")
-        if identifier in seen:
-            errors.append(
-                f"{path}.overlays[{index}].id: 같은 장면에 같은 id가 두 번 있다 — {identifier!r}"
-            )
-        seen.add(identifier)
 
 
 _ROOT = Object(
@@ -509,7 +321,6 @@ _ROOT = Object(
         # `scenes.json` 참조. 장면 배열을 여기 복사하지 않는다 — 두 곳에 같은 장면이
         # 있으면 어느 쪽이 원본인지 모호해진다 (PRD 7.4.1).
         "scenes": text(),
-        "background": section(_BACKGROUND_FIELDS),
         "audio": section(_AUDIO_FIELDS),
         "render": section(_RENDER_FIELDS),
         # **선택이다.** 필수로 만들면 이 필드가 생기기 전에 만들어진 run 디렉터리의
@@ -526,11 +337,49 @@ PROJECT_SCHEMA = Schema(
 )
 
 
+RETIRED_RENDER_FIELDS = ("caption_style", "font_path")
+"""#177에서 지운 `render` 칸. 최상위 `background`와 `scene_overrides[].overlays`도 함께 지웠다."""
+
+
+def drop_retired(data: Any) -> Any:
+    """#177 전에 만든 `project.json`에서 지운 칸을 버린 사본 (`config.RETIRED_KEYS`와 같은 규칙).
+
+    **읽을 때만 버리고 파일은 고치지 않는다.** 그 칸은 D1 그리기 코드만 읽었고 지금 렌더는 보지
+    않는다 — 버리지 않으면 스키마가 "모르는 키"로 거부해 옛 run이 `--resume`·`--frames`·앱에서
+    열리지 않는다. 오버레이만 얹혀 있던 오버라이드 항목은 얹는 값이 없어지므로 항목째 버린다.
+    모양이 틀린 값은 건드리지 않고 그대로 검증에 넘긴다.
+    """
+    if not isinstance(data, dict):
+        return data
+    cleaned = {key: value for key, value in data.items() if key != "background"}
+    render = cleaned.get("render")
+    if isinstance(render, dict):
+        render = {key: value for key, value in render.items() if key not in RETIRED_RENDER_FIELDS}
+        overrides = render.get("scene_overrides")
+        if isinstance(overrides, list):
+            kept = []
+            for override in overrides:
+                if isinstance(override, dict) and "overlays" in override:
+                    override = {key: value for key, value in override.items() if key != "overlays"}
+                    if not any(key in override for key in OVERRIDE_EDITS):
+                        continue
+                kept.append(override)
+            render["scene_overrides"] = kept
+        cleaned["render"] = render
+    return cleaned
+
+
 def validate_project(data: Any, *, source: Path | None = None) -> None:
-    """`project.json` 초기 상태를 검증한다. 위반이 있으면 `SchemaError`."""
+    """`project.json` 초기 상태를 검증한다. 위반이 있으면 `SchemaError`.
+
+    지운 칸(`drop_retired`)도 위반이다 — 새로 쓰는 프로젝트에 그 칸이 있으면 안 된다. 옛 파일을
+    여는 자리는 `load_project`다.
+    """
     PROJECT_SCHEMA.validate(data, source=source)
 
 
 def load_project(path: Path) -> dict[str, Any]:
-    """`project.json`을 읽고 검증해서 돌려준다."""
-    return PROJECT_SCHEMA.load(path)
+    """`project.json`을 읽고 지운 칸을 버린 뒤(`drop_retired`) 검증해서 돌려준다."""
+    data = drop_retired(read_json(path))
+    PROJECT_SCHEMA.validate(data, source=path)
+    return data

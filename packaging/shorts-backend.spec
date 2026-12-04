@@ -13,6 +13,13 @@
 # `assets.ASSETS_DIR`이 보는 자리는 실행 파일 옆이다(`_internal/shorts_maker/assets.py`에서
 # 두 단계 위 = dist 루트). 복사는 `app/scripts/build-backend.mjs`가 한다.
 #
+# **장면 페이지(`shorts_maker/html/`)는 `datas`로 넣는다** (#177). `assets/`와 반대로 그 파일을 찾는
+# 자리가 모듈 옆(`Path(__file__).with_name("html")`, `html_renderer.PAGE`·`text_fit.TABLES_FILE`)이라
+# `_internal/shorts_maker/html/`이 맞는 자리다. 빠지면 빌드가 아니라 첫 렌더·첫 입력 검사에서 드러난다.
+# Playwright 드라이버(node + 패키지)는 playwright가 함께 내는 PyInstaller 훅이 모은다
+# (`playwright._impl.__pyinstaller`). **브라우저는 넣지 않는다** — 사용자 캐시의 headless shell을
+# 쓴다(`backend_entry.py`가 경로를 잡는다).
+#
 # **`console=True`인 것이 의도다.** 백엔드는 stdio로만 말하므로(`api._use_utf8`이 첫 줄
 # 전에 `sys.stdout.reconfigure`를 부른다) 창 없는 서브시스템으로 빌드하면 그 호출이
 # `None`에서 터질 수 있다. 콘솔 창을 숨기는 것은 띄우는 쪽의 `windowsHide`다.
@@ -33,7 +40,9 @@ from shorts_maker.shorts_types import BUILTIN_TYPES  # noqa: E402
 a = Analysis(
     [str(REPO_ROOT / "packaging" / "backend_entry.py")],
     pathex=[str(SRC)],
-    hiddenimports=sorted(BUILTIN_TYPES.values()),
+    # `playwright.async_api`는 `html_renderer` 안에서 함수 안 import다 — 분석이 놓치지 않게 적는다.
+    hiddenimports=sorted(BUILTIN_TYPES.values()) + ["playwright.async_api"],
+    datas=[(str(SRC / "shorts_maker" / "html"), "shorts_maker/html")],
     noarchive=False,
 )
 

@@ -23,6 +23,9 @@
   보기형 해설은 더 넓은 컬럼에 그려지므로 좁은 폭으로 센 검사가 그쪽에서도 안전하다.
 - 보기는 높이 고정 한 줄이다(`white-space: nowrap`). 폭은 격자 칸에서 여백·테두리·라벨·간격을 뺀
   값이다. 라벨(A–D)은 글자 앞의 원이라 검사 문구에 붙이지 않는다(D1과 다르다).
+
+입력 검사(`quiz_generator.line_violation`)가 이 모듈의 `line_overflow`를 쓴다(#177 — 그 전에는 D1
+표의 `overlay.line_overflow`였다).
 """
 
 from __future__ import annotations
@@ -180,7 +183,7 @@ def fit(name: str, text: str, canvas: str) -> Fit:
 
 @dataclass(frozen=True)
 class LineOverflow:
-    """줄 수 상한을 넘은 형식 하나 (`overlay.LineOverflow`와 같은 칸)."""
+    """줄 수 상한을 넘은 형식 하나 (#158 — 입력 검사가 이 칸으로 거부 문구를 만든다)."""
 
     fmt: str
     lines: int

@@ -44,10 +44,9 @@ def test_the_render_section_is_the_format_spec(tmp_path: Path) -> None:
         "height": CANVAS_HEIGHT,
         "fps": FPS,
         "output": OUTPUT_NAME,
-        "caption_style": "impact_yellow",
-        "font_path": None,
+        "theme": "aurora",
         "cta_punch": "구독 · 좋아요",
-        "cta_tail": "매일 새 상식 퀴즈",
+        "cta_tail": "",
         "caption_onset_sec": 0.90,
         # 사람이 얹은 장면 편집 (#82). 생성 직후에는 비어 있고, 렌더러가 읽는 값이라
         # `review`와 달리 이 섹션에 있다.
@@ -74,16 +73,16 @@ def test_the_canvas_and_output_follow_the_scenes_format(
     assert render["output"] == output
 
 
-def test_the_overlay_settings_ride_through_the_project(tmp_path: Path) -> None:
-    """**렌더러가 config를 다시 열지 않는다** (#20). 자막 스타일·폰트·cta 문구가 여기 없으면
-    앱(#29)이 편집한 프로젝트와 CLI 렌더가 갈린다 (PRD 7.10)."""
+def test_the_render_settings_ride_through_the_project(tmp_path: Path) -> None:
+    """**렌더러가 config를 다시 열지 않는다** (#20). 테마·cta 문구가 여기 없으면 앱(#29)이 편집한
+    프로젝트와 CLI 렌더가 갈린다 (PRD 7.10). `render.theme`이 렌더에 닿는 자리가 여기다 (#177) —
+    페이지에 그 테마가 넘어가는 것은 `test_v2_scenes.py`가 본다."""
     content = project.build(
         FINAL_SCENES,
         config=config_of(
             tmp_path,
             **{
-                "render.caption_style": "neon_mint",
-                "render.font_path": "C:/fonts/mine.otf",
+                "render.theme": "mint",
                 "render.cta_punch": "구독하기",
                 "render.cta_tail": "내일도 한 문제",
             },
@@ -91,50 +90,21 @@ def test_the_overlay_settings_ride_through_the_project(tmp_path: Path) -> None:
         run_dir=tmp_path,
     )
 
-    assert content["render"]["caption_style"] == "neon_mint"
-    assert content["render"]["font_path"] == "C:/fonts/mine.otf"
+    assert content["render"]["theme"] == "mint"
     assert content["render"]["cta_punch"] == "구독하기"
     assert content["render"]["cta_tail"] == "내일도 한 문제"
+    validate_project(content)
 
 
-def test_an_unset_font_path_stays_null(tmp_path: Path) -> None:
-    """`str(None)`이 `"None"`이 되면 렌더러가 그 이름의 파일을 찾다가 죽는다."""
+def test_the_d1_sections_are_gone(tmp_path: Path) -> None:
+    """#177 — 배경·모션·자막 스타일·폰트 경로는 D1 그리기 코드만 읽었다. 새 프로젝트에 쓰지 않고,
+    쓰면 스키마가 모르는 키로 거부한다 (옛 파일을 여는 길은 `load_project`의 `drop_retired`)."""
     content = project.build(FINAL_SCENES, config=config_of(tmp_path), run_dir=tmp_path)
 
-    assert content["render"]["font_path"] is None
-
-
-def test_the_background_comes_from_the_config(tmp_path: Path) -> None:
-    """이름은 #38이 정한다. 여기서 이름을 새로 짓지 않는다."""
-    content = project.build(
-        FINAL_SCENES,
-        config=config_of(tmp_path, **{"render.background": "purple_gradient"}),
-        run_dir=tmp_path,
-    )
-
-    assert content["background"] == {
-        "kind": "preset",
-        "value": "purple_gradient",
-        # 모션은 배경과 한 섹션에 산다 (#34). 기본은 없음이고, 그 값이 여기 있어야 렌더에
-        # 도달한다 — 렌더러는 config를 다시 열지 않는다.
-        "motion": {"kind": "none", "strength": 0.08},
-    }
-
-
-def test_the_background_motion_rides_through_the_project(tmp_path: Path) -> None:
-    """**config가 아니라 이 파일이 렌더러의 입력이다** (#34, PRD 7.10). 여기 옮겨 담지 않으면
-    설정한 모션이 렌더에 도달하지 않는다."""
-    content = project.build(
-        FINAL_SCENES,
-        config=config_of(
-            tmp_path,
-            **{"render.motion.kind": "pan_left", "render.motion.strength": 0.2},
-        ),
-        run_dir=tmp_path,
-    )
-
-    assert content["background"]["motion"] == {"kind": "pan_left", "strength": 0.2}
-    validate_project(content)
+    assert "background" not in content
+    assert not {"caption_style", "font_path"} & set(content["render"])
+    with pytest.raises(SchemaError):
+        validate_project(content | {"background": {"kind": "preset", "value": "deep_navy"}})
 
 
 def test_without_a_voice_track_the_audio_is_null(tmp_path: Path) -> None:
@@ -230,7 +200,7 @@ def test_the_scene_array_is_referenced_not_copied(tmp_path: Path) -> None:
 def test_the_only_edit_state_section_is_review(tmp_path: Path) -> None:
     """앱이 소유하는 섹션은 `review` 하나다 (#28).
 
-    자막 스타일·폰트·cta 문구는 편집 상태가 아니라 렌더러가 읽는 초기 상태라 `render` 안에
+    테마·cta 문구는 편집 상태가 아니라 렌더러가 읽는 초기 상태라 `render` 안에
     있고(#20), 트랙별 볼륨도 같은 이유로 `audio`에 있다(#81). 여기 이름이 늘어나면 렌더러가
     읽지 않는 값이 하나 더 생겼다는 뜻이다 — 프리뷰 지문에서 빠지는 조건은 그것과 다르므로
     (`PREVIEW_BLIND_SECTIONS`는 "프레임에 닿지 않는 것"이다) 두 목록을 같이 움직이지 않는다.
@@ -242,7 +212,6 @@ def test_the_only_edit_state_section_is_review(tmp_path: Path) -> None:
         "type",
         "language",
         "scenes",
-        "background",
         "audio",
         "render",
         "review",
@@ -337,21 +306,7 @@ def test_a_zero_duration_override_is_rejected(tmp_path: Path) -> None:
         validate_project(with_overrides(tmp_path, {"role": "hook", "duration": 0.0}))
 
 
-# --- 자막 텍스트와 텍스트 오버레이 (#83) --------------------------------------
-
-
-def overlay_of(**overrides: Any) -> dict[str, Any]:
-    """확정 스키마를 만족하는 오버레이 하나 (D2 확정 스펙 7.2)."""
-    return {
-        "id": "o1",
-        "text": "여기 주목",
-        "pos": "bottom-center",
-        "offset": {"x": 0, "y": 40},
-        "color": "preset",
-        "size": 40,
-        "weight": 700,
-        "timing": "scene",
-    } | overrides
+# --- 자막 텍스트 (#83) --------------------------------------------------------
 
 
 def test_a_scene_override_can_carry_a_caption_text(tmp_path: Path) -> None:
@@ -365,147 +320,19 @@ def test_an_empty_caption_text_is_rejected(tmp_path: Path) -> None:
         validate_project(with_overrides(tmp_path, {"role": "hook", "text": "  "}))
 
 
-def test_a_scene_override_can_carry_overlays(tmp_path: Path) -> None:
+def test_the_two_edits_share_one_override_item(tmp_path: Path) -> None:
+    """길이·문구가 같은 장면을 가리키므로 키가 두 벌 생기지 않는다 (PRD 14.1)."""
     validate_project(
-        with_overrides(tmp_path, {"role": "hook", "overlays": [overlay_of()]})
+        with_overrides(tmp_path, {"role": "hook", "duration": 2.0, "text": "고친 문구"})
     )
 
 
-def test_the_three_edits_share_one_override_item(tmp_path: Path) -> None:
-    """길이·문구·오버레이가 같은 장면을 가리키므로 키가 세 벌 생기지 않는다 (PRD 14.1)."""
-    validate_project(
-        with_overrides(
-            tmp_path,
-            {
-                "role": "hook",
-                "duration": 2.0,
-                "text": "고친 문구",
-                "overlays": [overlay_of()],
-            },
-        )
-    )
-
-
-def test_an_overlay_weight_that_is_not_bundled_is_rejected(tmp_path: Path) -> None:
-    """시안의 400·600은 번들에 없다 — 저장되면 `font_path()`가 렌더를 멈춘다 (7.1-2).
-
-    **화면에서는 정상으로 보이고 렌더에서만 실패하므로** UI에서 빼는 것으로는 부족하다.
-    """
-    for weight in (400, 600):
-        with pytest.raises(SchemaError) as failure:
-            validate_project(
-                with_overrides(
-                    tmp_path, {"role": "hook", "overlays": [overlay_of(weight=weight)]}
-                )
-            )
-        assert "500 | 700 | 800" in str(failure.value)
-
-
-def test_the_bundled_weights_are_accepted(tmp_path: Path) -> None:
-    for weight in (500, 700, 800):
-        validate_project(
-            with_overrides(
-                tmp_path, {"role": "hook", "overlays": [overlay_of(weight=weight)]}
-            )
-        )
-
-
-def test_an_overlay_takes_one_of_nine_positions(tmp_path: Path) -> None:
-    for position in (
-        "top-left",
-        "mid-center",
-        "bottom-right",
-    ):
-        validate_project(
-            with_overrides(
-                tmp_path, {"role": "hook", "overlays": [overlay_of(pos=position)]}
-            )
-        )
+def test_an_overlay_is_no_longer_an_edit(tmp_path: Path) -> None:
+    """#177에서 텍스트 오버레이를 지웠다 — 새로 쓰는 프로젝트에 얹으면 모르는 키다."""
     with pytest.raises(SchemaError):
         validate_project(
-            with_overrides(
-                tmp_path, {"role": "hook", "overlays": [overlay_of(pos="center")]}
-            )
+            with_overrides(tmp_path, {"role": "hook", "overlays": [{"id": "o1", "text": "x"}]})
         )
-
-
-def test_an_overlay_color_is_a_name_not_a_value(tmp_path: Path) -> None:
-    """자유 색이 없다 — 이름이 프리셋의 역할로 옮겨진다 (확정 스펙 7.2)."""
-    with pytest.raises(SchemaError):
-        validate_project(
-            with_overrides(
-                tmp_path, {"role": "hook", "overlays": [overlay_of(color="#FF0000")]}
-            )
-        )
-
-
-def test_an_overlay_offset_can_be_negative(tmp_path: Path) -> None:
-    """안전 영역 밖으로 미는 것은 사람의 선택이고, 넘침은 프리뷰에 그대로 보인다 (7.5)."""
-    validate_project(
-        with_overrides(
-            tmp_path,
-            {"role": "hook", "overlays": [overlay_of(offset={"x": -20, "y": -8})]},
-        )
-    )
-
-
-def test_an_overlay_timing_is_either_scene_or_a_window(tmp_path: Path) -> None:
-    validate_project(
-        with_overrides(
-            tmp_path,
-            {
-                "role": "hook",
-                "overlays": [overlay_of(timing={"start": 0.5, "dur": 1.5})],
-            },
-        )
-    )
-
-    with pytest.raises(SchemaError) as failure:
-        validate_project(
-            with_overrides(
-                tmp_path, {"role": "hook", "overlays": [overlay_of(timing="always")]}
-            )
-        )
-    assert "scene" in str(failure.value)
-
-    # 매핑이면 그 안의 위반을 그대로 말한다 — 후보를 골라 그쪽 오류만 낸다.
-    with pytest.raises(SchemaError) as failure:
-        validate_project(
-            with_overrides(
-                tmp_path,
-                {"role": "hook", "overlays": [overlay_of(timing={"start": 0, "dur": 0})]},
-            )
-        )
-    assert "dur" in str(failure.value)
-
-
-def test_an_empty_overlay_list_is_rejected(tmp_path: Path) -> None:
-    """마지막 항목을 지운 자리에 `[]`가 남으면 아무것도 하지 않는 오버라이드가 쌓인다."""
-    with pytest.raises(SchemaError):
-        validate_project(with_overrides(tmp_path, {"role": "hook", "overlays": []}))
-
-
-def test_two_overlays_with_the_same_id_are_rejected(tmp_path: Path) -> None:
-    """화면에서 한 카드를 고쳤을 때 다른 카드가 함께 바뀐다."""
-    with pytest.raises(SchemaError) as failure:
-        validate_project(
-            with_overrides(
-                tmp_path,
-                {"role": "hook", "overlays": [overlay_of(), overlay_of(text="다른 문구")]},
-            )
-        )
-    assert "id가 두 번" in str(failure.value)
-
-
-def test_the_same_overlay_id_in_another_scene_is_fine(tmp_path: Path) -> None:
-    """장면 안에서만 유일하면 된다 — 다른 장면의 목록과 섞이지 않는다."""
-    validate_project(
-        with_overrides(
-            tmp_path,
-            {"role": "hook", "overlays": [overlay_of()]},
-            {"role": "cta", "overlays": [overlay_of()]},
-        )
-    )
 
 
 def test_the_captions_stale_list_is_optional(tmp_path: Path) -> None:

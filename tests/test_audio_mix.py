@@ -1,12 +1,14 @@
 """효과음 믹싱 — 이슈 #23의 완료 조건.
 
 **두 층으로 갈라져 있다** (`test_video_renderer.py`와 같은 이유). 트리거 시각과 필터 문자열은
-FFmpeg 없이 확인하고, 레벨·클리핑·실제 배치 시각은 진짜 FFmpeg로 렌더해 측정한다. 후자는
-FFmpeg가 없는 환경에서 건너뛴다.
+FFmpeg 없이 확인하고, 레벨·클리핑·실제 배치 시각은 진짜 FFmpeg로 인코딩해 측정한다. 후자는
+FFmpeg가 없는 환경에서 건너뛴다. **인코딩은 렌더와 같은 명령(`encode_command`)이고 영상 입력만
+캡처 대신 단색이다** (#177) — 재는 것이 오디오라 그림이 무엇이든 같고, 장면 페이지를 띄우면
+테스트마다 브라우저 기동이 붙는다.
 
-**소리가 놓이는 프레임을 오버레이에서 다시 계산하지 않는다.** 기대값을
-`overlay.countdown_windows`와 `overlay.ANSWER_ONSET_SEC`에서 가져오는 것이 이 파일의 요점이다 —
-숫자 하나를 손으로 적으면 그림과 소리가 갈리는 회귀를 잡지 못한다.
+**소리가 놓이는 프레임을 여기서 다시 계산하지 않는다.** 기대값을 `audio_mix.countdown_windows`와
+`audio_mix.ANSWER_ONSET_SEC`에서 가져온다. 그 두 값이 v2 장면의 숫자 전환·정답 등장과 맞는지는
+`test_v2_scenes.py`가 실제 페이지에서 잰다 (#177 — D1에서는 그리기 코드가 같은 상수를 읽었다).
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ from typing import Any
 
 import pytest
 
-from shorts_maker import audio_mix, overlay, video_renderer
+from shorts_maker import audio_mix, video_renderer
 from shorts_maker.assets import sfx_path
 from shorts_maker.audio_mix import AudioMixError, build, cues, voice_only
 from shorts_maker.schemas.project import (
@@ -40,13 +42,38 @@ from shorts_maker.video_renderer import (
     OUTPUT_NAME,
     RenderError,
     align,
-    render,
+    encode_command,
 )
 
 needs_ffmpeg = pytest.mark.skipif(
     shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
     reason="FFmpeg가 없다 — 명령 생성 테스트만 돈다",
 )
+
+
+def render(project: dict[str, Any], scenes: dict[str, Any], *, run_dir: Path) -> Path:
+    """`video_renderer.render`와 같은 오디오·인코딩 명령을 돌린다 — 영상 입력만 단색이다.
+
+    오디오 검증(효과음 이름·음악 형식·파일 존재)이 인코딩 전에 걸리는 것도 같다 —
+    `build_audio`가 명령보다 먼저 돈다. 실패는 `RenderError`로 온다.
+    """
+    run_dir.mkdir(parents=True, exist_ok=True)
+    aligned = align(scenes)
+    chain = video_renderer.build_audio(project, scenes, timeline=aligned, run_dir=run_dir)
+    render_section = project["render"]
+    size = f"{render_section['width']}x{render_section['height']}"
+    command = encode_command(
+        project, run_dir=run_dir, total_sec=aligned.total_sec,
+        video_input=["-f", "lavfi", "-i", f"color=c=black:s={size}:r={render_section['fps']}"],
+        video_chain="setsar=1", audio=chain,
+    )
+    completed = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL)
+    if completed.returncode != 0:
+        raise RenderError(
+            f"인코딩 실패 — 종료 코드 {completed.returncode}",
+            raw=completed.stderr.decode("utf-8", "replace"),
+        )
+    return run_dir / render_section["output"]
 
 COUNTDOWN_SFX = "beep"
 ANSWER_SFX = "correct"
@@ -143,13 +170,13 @@ def test_a_beep_lands_on_every_digit_transition() -> None:
 
     beeps = [cue.frame for cue in found if cue.name == COUNTDOWN_SFX]
     assert beeps == [
-        start for _, (start, _) in overlay.countdown_windows(3, span, fps=aligned.fps)
+        start for _, (start, _) in audio_mix.countdown_windows(3, span, fps=aligned.fps)
     ]
     assert len(beeps) == 3
 
 
 def test_the_answer_sound_fires_once_when_the_answer_appears() -> None:
-    """`overlay.ANSWER_ONSET_SEC`은 등장색이 켜지는 시각이자 효과음 시각이다 (확정 스펙 5.4)."""
+    """정답음은 정답이 보이는 시각에 한 번 울린다 (`ANSWER_ONSET_SEC`, v2 맞춤은 `test_v2_scenes.py`)."""
     scenes = quiz_block()
     aligned = align(scenes)
     start = aligned.frame_spans[2][0]
@@ -158,7 +185,7 @@ def test_the_answer_sound_fires_once_when_the_answer_appears() -> None:
              if cue.name == ANSWER_SFX]
 
     assert len(found) == 1
-    assert found[0].frame == start + round(overlay.ANSWER_ONSET_SEC * aligned.fps)
+    assert found[0].frame == start + round(audio_mix.ANSWER_ONSET_SEC * aligned.fps)
 
 
 def test_a_scene_without_sfx_makes_no_sound() -> None:
@@ -185,7 +212,7 @@ def test_an_unknown_role_with_sfx_sounds_at_the_scene_start() -> None:
 def test_a_countdown_without_seconds_warns_and_stays_silent(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """앱이 만든 프로젝트는 확정 검증을 지나지 않을 수 있다 (`overlay.draw_countdown`과 같다)."""
+    """앱이 만든 프로젝트는 확정 검증을 지나지 않을 수 있다 (장면 페이지도 숫자를 그리지 않는다)."""
     scenes = quiz_block()
     scenes["scenes"][1]["seconds"] = 0
 
@@ -384,17 +411,15 @@ def project_with(**audio: Any) -> dict[str, Any]:
         "type": "quiz",
         "language": "ko",
         "scenes": "scenes.json",
-        "background": {"kind": "preset", "value": "deep_navy"},
         "audio": {"voice": None, "music": None, "sfx_volume": 1.0, **audio},
         "render": {
             "width": CANVAS_WIDTH,
             "height": CANVAS_HEIGHT,
             "fps": FPS,
             "output": OUTPUT_NAME,
-            "caption_style": "impact_yellow",
-            "font_path": None,
+            "theme": "aurora",
             "cta_punch": "구독 · 좋아요",
-            "cta_tail": "매일 새 상식 퀴즈",
+            "cta_tail": "",
             "caption_onset_sec": 0.90,
         },
     }
@@ -607,7 +632,7 @@ def test_the_stream_count_does_not_change_when_sounds_are_added(tmp_path: Path) 
 
 @needs_ffmpeg
 def test_an_unknown_sound_stops_before_encoding(tmp_path: Path) -> None:
-    """오버레이의 폰트 검증과 같은 자리다 — 인코딩 비용을 쓰기 전에 걸린다."""
+    """인코딩 비용을 쓰기 전에 걸린다."""
     scenes = quiz_block()
     scenes["scenes"][1]["sfx"] = "tension"
 
@@ -795,7 +820,7 @@ def test_a_window_never_runs_past_the_video() -> None:
 
 
 def test_the_duck_expression_names_the_window_and_the_fade() -> None:
-    """구간과 전환이 프레임 번호로 적힌다 (`overlay._enable`과 같은 이유)."""
+    """구간과 전환이 프레임 번호로 적힌다 (장면 경계가 프레임 번호라서다, `align`)."""
     graph = music_graph(music_block())
     start = round(NARRATION_START * FPS)
     end = start + round(NARRATION_SEC * FPS)
@@ -867,7 +892,7 @@ def test_music_alone_still_gets_mixed_and_limited() -> None:
 
 
 def test_a_bad_music_value_says_which_key_is_wrong() -> None:
-    """스키마를 지나지 않은 `project.json`이 직접 들어온다 (`_motion_strength`와 같은 이유)."""
+    """스키마를 지나지 않은 `project.json`이 직접 들어온다 (앱이 보낸 값이 검증 전에 올 수 있다)."""
     for field, value, key in (
         ("volume", -0.1, "audio.music_volume"),
         ("duck", 1.5, "audio.music_duck"),
@@ -901,8 +926,9 @@ def test_a_project_without_music_makes_the_same_command_as_before(tmp_path: Path
         audio = video_renderer.build_audio(
             project, scenes, timeline=aligned, run_dir=tmp_path
         )
-        return video_renderer.build_command(
-            project, run_dir=tmp_path, total_sec=aligned.total_sec, audio=audio
+        return encode_command(
+            project, run_dir=tmp_path, total_sec=aligned.total_sec,
+            video_input=["-f", "lavfi", "-i", "color"], video_chain="setsar=1", audio=audio,
         )
 
     before = project_with()
@@ -950,7 +976,7 @@ def test_a_project_with_only_the_music_path_uses_the_defaults(tmp_path: Path) ->
 
 
 def test_an_unsupported_music_format_stops_before_encoding(tmp_path: Path) -> None:
-    """오버레이의 폰트 검증·효과음 이름 검증과 같은 자리다 (#35 완료 조건)."""
+    """효과음 이름 검증과 같은 자리다 (#35 완료 조건)."""
     with pytest.raises(RenderError, match="받지 않는 형식"):
         render(project_with(music="bed.ogg"), music_block(), run_dir=tmp_path)
 

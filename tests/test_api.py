@@ -16,7 +16,6 @@ import base64
 import io
 import json
 import os
-import shutil
 import subprocess
 import sys
 import threading
@@ -25,17 +24,10 @@ from typing import Any
 
 import pytest
 
-from shorts_maker import api, audio_mix, overlay, project, video_renderer
-from shorts_maker.assets import (
-    CAPTION_COLOR_ROLES,
-    AssetError,
-    background_presets,
-    caption_styles,
-)
+from shorts_maker import api, audio_mix, project, video_renderer
 from shorts_maker.config import load_config
 from shorts_maker.run_context import serialize_artifact, write_artifact
-from shorts_maker.schemas import project as project_schema
-from shorts_maker.schemas.project import BACKGROUND_KINDS, PROJECT_SCHEMA
+from shorts_maker.schemas.project import PROJECT_SCHEMA
 from shorts_maker.schemas.scenes import SCENES_SCHEMA
 from shorts_maker.shorts_types import DEFAULT_TYPE, get_type
 
@@ -45,10 +37,7 @@ PNG_MAGIC = bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
 """PNG 시그니처. **`-c:v png`가 지켜지는지를 여기서 본다** — libx264가 남은 채 확장자만
 `.png`이면 경고 없이 H.264가 그 파일에 쓰인다 (스파이크 #25 6.1)."""
 
-needs_ffmpeg = pytest.mark.skipif(
-    shutil.which("ffmpeg") is None,
-    reason="FFmpeg가 없다 — 프리뷰 명령이 맞는지는 test_video_renderer.py가 지킨다",
-)
+from test_html_renderer import needs_engine  # noqa: E402 — 프리뷰·렌더가 장면 페이지를 띄운다 (#177)
 
 FINAL_SCENES: dict[str, Any] = {
     "schema_version": 1,
@@ -217,12 +206,13 @@ def test_saving_a_project_that_breaks_the_contract_leaves_the_original(run_dir: 
     path = run_dir / PROJECT_SCHEMA.name
     before = path.read_text(encoding="utf-8")
     opened = result_of(call("open", run_dir=str(run_dir)))
-    broken = {**opened["project"], "background": {"kind": "지원하지 않는 종류", "value": "x"}}
+    broken = json.loads(json.dumps(opened["project"]))
+    broken["render"]["fps"] = "서른"
 
     error = error_of(call("save", run_dir=str(run_dir), project=broken))
 
     assert error["code"] == "schema"
-    assert any(message.startswith("background.kind") for message in error["details"])
+    assert any(message.startswith("render.fps") for message in error["details"])
     assert path.read_text(encoding="utf-8") == before
 
 
@@ -298,95 +288,17 @@ def test_a_malformed_line_does_not_stop_the_stream() -> None:
 # --- 번들 프리셋 (#79) ------------------------------------------------------------
 
 
-def test_presets_carry_the_names_and_labels_from_the_bundled_assets() -> None:
-    """**목록의 출처가 `assets/` 하나여야 한다** (#79).
-
-    앱은 `assets/`를 직접 읽지 못한다 — 동결 배포에서 그 디렉터리는 백엔드 실행 파일 옆이라
-    앱에서 본 경로와 다르다 (스파이크 5.1). 이름을 앱에도 적으면 화면에 보이는 목록과 렌더가
-    아는 목록이 갈린다.
-    """
-    result = result_of(call("presets"))
-
-    # **파일 정의 순서 그대로다.** 앱이 다시 정렬하면 순서가 두 곳에서 정해진다.
-    assert [style["name"] for style in result["caption_styles"]] == list(caption_styles())
-    assert [preset["name"] for preset in result["backgrounds"]] == list(background_presets())
-    assert all(style["label"] for style in result["caption_styles"])
-    assert all(preset["label"] for preset in result["backgrounds"])
-
-
-def test_presets_carry_the_default_pairing_the_app_follows() -> None:
-    """스타일을 고르면 배경이 함께 바뀌는 근거 (D2 확정 스펙 1.1).
-
-    **조합을 막는 값이 아니다** — 9조합 전부 고를 수 있고(D1 확정 스펙 6.3) 앱은 이 값을
-    기본 짝으로만 쓴다. 짝 자체가 확정값인지는 `test_visual_assets.py`가 지킨다.
-    """
-    result = result_of(call("presets"))
-
-    pairs = {style["name"]: style["background"] for style in result["caption_styles"]}
-    assert pairs == {name: style.background for name, style in caption_styles().items()}
-    # 짝이 목록에 없는 이름이면 앱이 견본을 그릴 배경을 찾지 못한다.
-    assert set(pairs.values()) <= {preset["name"] for preset in result["backgrounds"]}
-
-
-def test_presets_carry_the_colors_the_app_draws_swatches_with() -> None:
-    """색까지 함께 준다 — 앱 CSS에 적으면 같은 표가 두 번째로 생긴다 (`assets.py` 머리말)."""
-    result = result_of(call("presets"))
-
-    for style in result["caption_styles"]:
-        assert set(style["colors"]) == set(CAPTION_COLOR_ROLES)
-    for preset in result["backgrounds"]:
-        # 1개면 단색, 2개면 위→아래 2스톱이다 (D1 확정 스펙 6.2).
-        assert 1 <= len(preset["stops"]) <= 2
-
-
-def test_presets_carry_the_background_file_formats_the_app_may_offer() -> None:
-    """**형식 목록의 출처가 렌더러 하나여야 한다** (#80, PRD 14.1).
-
-    앱이 자기 목록을 들면 앱이 받은 파일을 렌더가 거부할 수 있고, 그 어긋남은 파일을 고르는
-    순간이 아니라 수십 초 걸리는 렌더 도중에 드러난다.
-    """
-    result = result_of(call("presets"))
-
-    formats = {entry["extension"]: entry["kind"] for entry in result["background_files"]}
-    assert formats == video_renderer.BACKGROUND_FILE_KINDS
-    # `kind`는 확장자가 정한다 — 앱이 그 판단을 다시 하지 않도록 둘을 함께 보낸다.
-    assert set(formats.values()) <= set(BACKGROUND_KINDS)
-    # 순서도 그대로다. 앱이 다시 정렬하면 화면의 순서가 두 곳에서 정해진다.
-    assert [entry["extension"] for entry in result["background_files"]] == list(
-        video_renderer.BACKGROUND_FILE_KINDS
-    )
-
-
 def test_presets_carry_the_music_file_formats_the_app_may_offer() -> None:
     """**음악 형식 목록도 앱이 적어 두면 안 된다** (#35, 배경 파일과 같은 이유).
 
-    `kind`가 없는 것이 배경 파일과 갈리는 지점이다 — 음악에는 확장자가 정하는 종류가 없다.
-    번들 음악이 없으므로(PRD 8장) 프리셋 목록도 오지 않는다.
+    번들 음악이 없으므로(PRD 8장) 프리셋 목록도 오지 않는다. **#177부터 남은 항목은 이것
+    하나다** — 자막 스타일·배경·배경 파일 형식·오버레이 후보는 D1 그리기 코드와 함께 지웠다.
     """
     result = result_of(call("presets"))
 
+    assert set(result) == {"music_files"}
     assert result["music_files"] == list(audio_mix.MUSIC_FILE_EXTENSIONS)
     assert all(entry.startswith(".") for entry in result["music_files"])
-
-
-def test_presets_carry_the_overlay_contract_the_app_offers() -> None:
-    """**오버레이 후보 목록도 앱이 적어 두면 안 된다** (#83).
-
-    소유자는 `assets/`가 아니라 스키마와 렌더러지만 위험이 같다 — 특히 웨이트는 시안이 적은
-    400·600을 앱이 옮기면 **화면은 정상이고 렌더에서만** `AssetError`로 멈춘다 (확정 스펙 7.1-2).
-    """
-    result = result_of(call("presets"))["overlay"]
-
-    assert result["positions"] == list(project_schema.OVERLAY_POSITIONS)
-    assert result["sizes"] == list(project_schema.OVERLAY_SIZES)
-    assert result["weights"] == list(project_schema.OVERLAY_WEIGHTS)
-    assert 400 not in result["weights"] and 600 not in result["weights"]
-    # 이름과 프리셋 역할을 함께 보낸다 — 앱이 그 역할로 `caption_styles[].colors`에서
-    # 견본 색을 찾고 값 자체는 들지 않는다 (확장자와 `kind`를 함께 보내는 것과 같다).
-    colors = {entry["name"]: entry["role"] for entry in result["colors"]}
-    assert colors == overlay.OVERLAY_COLOR_ROLES
-    assert set(colors) == set(project_schema.OVERLAY_COLORS)
-    assert set(colors.values()) <= set(CAPTION_COLOR_ROLES)
 
 
 def test_presets_does_not_need_a_run_directory() -> None:
@@ -394,23 +306,6 @@ def test_presets_does_not_need_a_run_directory() -> None:
     assert "error" not in call("presets")
 
 
-def test_an_unreadable_preset_file_says_where_assets_must_live(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """**동결 배포에서 `assets/`가 실행 파일 옆에 없는 것이 실제 실패 경로다** (스파이크 5.1).
-
-    `internal`로 흘리면 앱이 "백엔드가 고장 났다"와 구분하지 못한다.
-    """
-
-    def explode() -> dict[str, Any]:
-        raise AssetError("프리셋 파일이 없다: /없는/경로/presets.json")
-
-    monkeypatch.setattr(api, "caption_styles", explode)
-    error = error_of(call("presets"))
-
-    assert error["code"] == "assets"
-    assert "presets.json" in error["message"]
-    assert "assets/" in error["details"][0]
 
 
 # --- 장면 목록과 프리뷰 (#27) ------------------------------------------------------
@@ -602,7 +497,7 @@ def test_the_review_section_does_not_reach_the_preview_signature(run_dir: Path) 
     acknowledged = json.loads(json.dumps(body))
     acknowledged["review"] = {"acknowledged": [1, 2], "stale": [3]}
     restyled = json.loads(json.dumps(body))
-    restyled["render"]["caption_style"] = "neon_mint"
+    restyled["render"]["theme"] = "paper"
 
     assert api._signature(run_dir, acknowledged, FINAL_SCENES) == signature
     assert api._signature(run_dir, restyled, FINAL_SCENES) != signature
@@ -634,21 +529,6 @@ def test_a_scene_override_reaches_the_preview_signature(run_dir: Path) -> None:
     shortened["render"]["scene_overrides"] = [{"role": "hook", "duration": 1.0}]
 
     assert api._signature(run_dir, shortened, FINAL_SCENES) != signature
-
-
-def test_the_background_motion_reaches_the_preview_signature(run_dir: Path) -> None:
-    """**목록이 "닿지 않는 것" 쪽인 덕에 아무것도 하지 않아도 들어온다** (#34, #81).
-
-    빠지면 모션을 바꿔도 화면이 옛 그림에 머문다 — 프리뷰 정지 프레임은 모션 도중의 한 장이라
-    값이 바뀌면 그림도 바뀐다.
-    """
-    body = json.loads((run_dir / PROJECT_SCHEMA.name).read_text(encoding="utf-8"))
-    signature = api._signature(run_dir, body, FINAL_SCENES)
-
-    for motion in ({"kind": "zoom_in", "strength": 0.08}, {"kind": "none", "strength": 0.2}):
-        changed = json.loads(json.dumps(body))
-        changed["background"]["motion"] = motion
-        assert api._signature(run_dir, changed, FINAL_SCENES) != signature
 
 
 def test_preview_validates_the_project_it_is_handed(run_dir: Path) -> None:
@@ -683,7 +563,7 @@ def test_preview_needs_a_scene_index(run_dir: Path) -> None:
     assert "scene_index" in error["message"]
 
 
-@needs_ffmpeg
+@needs_engine
 def test_preview_returns_a_png_and_serves_the_next_scene_from_cache(run_dir: Path) -> None:
     """**요청한 장면 하나만 만들지 않는다.** 뒤쪽 장면 하나를 만드는 비용이 전부를 만드는
     비용과 거의 같아서, 두 번째 요청이 FFmpeg를 다시 지날 이유가 없다."""
@@ -700,7 +580,7 @@ def test_preview_returns_a_png_and_serves_the_next_scene_from_cache(run_dir: Pat
     assert second["png"] != first["png"]
 
 
-@needs_ffmpeg
+@needs_engine
 def test_editing_the_project_invalidates_the_cached_frames(run_dir: Path) -> None:
     """**프로젝트를 통째로 해싱한다.** 프리뷰에 영향을 주는 필드를 골라 적으면 렌더가 읽는
     필드가 늘었을 때 화면이 옛 그림에 머문다."""
@@ -708,14 +588,14 @@ def test_editing_the_project_invalidates_the_cached_frames(run_dir: Path) -> Non
     before = result_of(call("preview", run_dir=str(run_dir), project=project_body, scene_index=0))
 
     edited = json.loads(json.dumps(project_body))
-    edited["render"]["caption_style"] = "neon_mint"
+    edited["render"]["theme"] = "paper"
     after = result_of(call("preview", run_dir=str(run_dir), project=edited, scene_index=0))
 
     assert after["signature"] != before["signature"]
     assert after["generated"]
 
 
-@needs_ffmpeg
+@needs_engine
 def test_preview_leaves_nothing_in_the_run_directory(run_dir: Path) -> None:
     """프레임은 파생물이고 수명이 앱 세션이다. run 디렉터리에 남기면 사용자가 만들지 않은
     파일이 산출물 옆에 쌓인다 — 최종 렌더 산출물도 물론 생기지 않는다 (#27 완료 조건)."""
@@ -883,7 +763,7 @@ def test_progress_is_dropped_when_nobody_is_listening(
     )))["output_path"].endswith("final_short.mp4")
 
 
-@needs_ffmpeg
+@needs_engine
 def test_render_makes_a_playable_file_with_the_edited_duration(run_dir: Path) -> None:
     """**앱 경로가 CLI와 같은 규격을 낸다** — 같은 `video_renderer.render`를 지나기 때문이다.
 

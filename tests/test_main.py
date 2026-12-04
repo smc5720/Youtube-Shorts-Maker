@@ -983,23 +983,17 @@ def test_run_writes_the_project_file(tmp_path: Path) -> None:
         "height": 1920,
         "fps": 30,
         "output": OUTPUT_NAME,
-        "caption_style": "impact_yellow",
-        "font_path": None,
+        "theme": "aurora",
         "cta_punch": "구독 · 좋아요",
-        "cta_tail": "매일 새 상식 퀴즈",
+        "cta_tail": "",
         "caption_onset_sec": 0.90,
         # 생성 직후에는 사람이 얹은 편집이 없다 (#82).
         "scene_overrides": [],
     }
     # 기본 4문제 → 낭독 장면이 있으므로 합성 트랙을 가리킨다.
     assert project["audio"]["voice"] == "voice.mp3"
-    # 모션은 배경과 한 섹션에 있고 기본은 없음이다 (#34). CLI 경로의 배경은 프리셋이라
-    # 켜도 그림이 같다 — 붙는 것은 앱이 배경을 파일로 바꾼 뒤다.
-    assert project["background"] == {
-        "kind": "preset",
-        "value": "deep_navy",
-        "motion": {"kind": "none", "strength": 0.08},
-    }
+    # 배경 섹션은 #177에서 지웠다 — 배경은 테마가 그린다.
+    assert "background" not in project
 
 
 def test_the_project_file_points_at_the_finalized_scenes(tmp_path: Path) -> None:

@@ -24,22 +24,17 @@
 렌더 산출물은 만들지 않는다. `final_short.mp4`가 없는 것이 프리뷰가 최종 렌더 경로를 지나지
 않는다는 증거이기도 하다 (#27).
 
-**배경 사용자 파일도 함께 만든다** (#80). run 디렉터리 밖에 두는 것이 그 기능의 계약이라
-(파일을 복사하지 않고 있는 자리를 가리킨다) 여기서도 밖에 둔다.
-
 사용법:
     python app/smoke/make_run.py --out DIR
-        → {"run": ..., "long": ..., "background": ..., "unsupported": ...} 한 줄
+        → {"run": ..., "long": ..., "regen": ...} 한 줄
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import struct
 import subprocess
 import sys
-import zlib
 from pathlib import Path
 from typing import Any
 
@@ -49,7 +44,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 from shorts_maker import captions, narration, project, timeline  # noqa: E402
 from shorts_maker.config import RUN_CONFIG_FILENAME, load_config, serialize_config  # noqa: E402
 from shorts_maker.run_context import write_artifact, write_text_artifact  # noqa: E402
-from shorts_maker.schemas.project import OVERLAY_WEIGHTS, PROJECT_SCHEMA  # noqa: E402
+from shorts_maker.schemas.project import PROJECT_SCHEMA  # noqa: E402
 from shorts_maker.schemas.scenes import SCENES_SCHEMA  # noqa: E402
 from shorts_maker.shorts_types import DEFAULT_TYPE, get_type  # noqa: E402
 from shorts_maker.tts import SpeechSynthesizer, create_synthesizer  # noqa: E402
@@ -271,50 +266,6 @@ def build_regen_run(out: Path) -> Path:
     return run_dir
 
 
-def _solid_png(width: int, height: int, rgb: tuple[int, int, int]) -> bytes:
-    """단색 PNG 한 장. **의존성 없이 만든다** — 스모크에 이미지 라이브러리를 들이지 않는다.
-
-    작아도 된다. 렌더러가 비율을 유지한 채 캔버스를 채우므로(`video_renderer._fill`) 확인
-    대상은 해상도가 아니라 "고른 파일이 프레임에 들어왔는가"다 (#80).
-    """
-    raw = b"".join(b"\x00" + bytes(rgb) * width for _ in range(height))
-
-    def chunk(tag: bytes, data: bytes) -> bytes:
-        return (
-            struct.pack(">I", len(data))
-            + tag
-            + data
-            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-        )
-
-    return b"".join(
-        [
-            b"\x89PNG\r\n\x1a\n",
-            chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)),
-            chunk(b"IDAT", zlib.compress(raw)),
-            chunk(b"IEND", b""),
-        ]
-    )
-
-
-def build_backgrounds(out: Path) -> dict[str, str]:
-    """배경 사용자 파일 두 개 (#80). **run 디렉터리 밖이다** — 그것이 이 기능의 계약이다.
-
-    앱은 파일을 run 디렉터리로 복사하지 않고 있는 자리를 절대 경로로 가리킨다 (PRD 14.1).
-    받지 않는 형식(`.webm`)은 확장자만으로 거부되므로 내용이 필요 없다 — 열어 보기 전에
-    거부하는 것이 이 결정의 핵심이다.
-    """
-    files = out / "배경"
-    files.mkdir(parents=True, exist_ok=True)
-    # 배경 프리셋과 눈에 띄게 다른 색이라 프레임이 바뀐 것이 바이트 수로 드러난다.
-    (files / "배경.png").write_bytes(_solid_png(16, 16, (255, 0, 170)))
-    (files / "배경.webm").write_bytes(b"decoded by nobody")
-    return {
-        "background": str(files / "배경.png"),
-        "unsupported": str(files / "배경.webm"),
-    }
-
-
 def build(out: Path) -> dict[str, Any]:
     return {
         # 2.5 + (2.0 + 3.0 + 2.5) x 3 + 3.0 = 28.0초
@@ -325,12 +276,6 @@ def build(out: Path) -> dict[str, Any]:
         # 콘텐츠와 세그먼트 기록이 맞아떨어져야 재합성 없이 끝나고, 앞선 시나리오가 낭독
         # 문구를 고쳐 두면 그 실행이 네트워크로 나간다.
         "regen": str(build_regen_run(out)),
-        # 번들 폰트 웨이트 (#83). **스모크가 이 목록을 적지 않게 하려고 함께 보낸다** —
-        # 저장된 오버레이의 웨이트가 렌더가 열 수 있는 파일인지를 `run.mjs`가 확인하는데,
-        # 그 목록을 거기 적으면 시안이 적은 400·600이 되살아나도 스모크가 통과한다
-        # (확정 스펙 7.1-2). 출처는 백엔드가 앱에 보내는 것과 같은 상수다.
-        "overlay_weights": list(OVERLAY_WEIGHTS),
-        **build_backgrounds(out),
     }
 
 

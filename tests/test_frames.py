@@ -1,24 +1,25 @@
 """CLI 장면별 정지 프레임 (`--frames`) — 이슈 #163의 완료 조건.
 
-run 디렉터리는 CLI가 대역(`stub_tts`·`stub_ffmpeg`)으로 만들고, **프레임은 진짜 FFmpeg로
-뽑는다** — PNG의 크기가 그 형식의 캔버스인지가 완료 조건이라 대역으로는 확인할 수 없다.
-대역을 걷어 내는 것은 `monkeypatch.undo()`다: 가짜 오디오는 프리뷰가 읽지 않는다(오디오
-체인이 처음부터 없다, `build_preview_command`).
+run 디렉터리는 CLI가 대역(`stub_tts`·`stub_ffmpeg`)으로 만들고, **프레임은 진짜 장면 페이지로
+찍는다** — PNG의 크기가 그 형식의 캔버스인지가 완료 조건이라 대역으로는 확인할 수 없다. 대역을
+걷어 내는 것은 `monkeypatch.undo()`다: 가짜 오디오는 정지 프레임이 읽지 않는다(오디오를 인코딩하지
+않는다, #177부터 `html_renderer.preview`).
 """
 
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from conftest import StubFFmpeg
+from test_html_renderer import needs_engine
 
-from shorts_maker import frames
+from shorts_maker import frames, html_renderer
 from shorts_maker.frames import FRAMES_DIR, FramesError
 from shorts_maker.main import EXIT_CONFIG_ERROR, EXIT_OK, main
 from shorts_maker.schemas import PROJECT_SCHEMA, SCENES_SCHEMA
@@ -26,10 +27,6 @@ from shorts_maker.video_renderer import CANVASES
 
 pytestmark = pytest.mark.usefixtures("stub_llm", "stub_tts")
 
-needs_ffmpeg = pytest.mark.skipif(
-    shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
-    reason="FFmpeg가 없다",
-)
 
 METADATA = "metadata:\n  titles: [가, 나, 다]\n  description: 설명\n  tags: [퀴즈]\n"
 
@@ -71,7 +68,7 @@ def size_of(path: Path) -> tuple[int, int]:
     return stream["width"], stream["height"]
 
 
-@needs_ffmpeg
+@needs_engine
 @pytest.mark.parametrize(("video_format", "count"), [("short", 3), ("long", 10)])
 def test_every_scene_gets_a_png_at_the_canvas_of_its_format(
     tmp_path: Path,
@@ -82,7 +79,7 @@ def test_every_scene_gets_a_png_at_the_canvas_of_its_format(
     count: int,
 ) -> None:
     run_dir = make_run(tmp_path, count, video_format)
-    monkeypatch.undo()  # 여기부터 진짜 FFmpeg다.
+    monkeypatch.undo()  # 여기부터 진짜 브라우저다.
     capsys.readouterr()
 
     assert main(["--frames", str(run_dir)]) == EXIT_OK
@@ -98,26 +95,17 @@ def test_every_scene_gets_a_png_at_the_canvas_of_its_format(
     assert str(pngs[-1]) in capsys.readouterr().out
 
 
-def test_one_ffmpeg_process_makes_every_frame(
-    tmp_path: Path, stub_ffmpeg: StubFFmpeg, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """기존 프리뷰와 같은 비용 구조 — 장면 수와 무관하게 프로세스 하나다."""
+def test_one_page_session_makes_every_frame(tmp_path: Path, stub_ffmpeg: StubFFmpeg) -> None:
+    """장면 수와 무관하게 브라우저 세션 하나다 — 페이지를 여는 데 0.7~1.9초가 들어서다 (#174)."""
     run_dir = make_run(tmp_path, 3, "short")
-    calls: list[list[str]] = []
-
-    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        calls.append(command)
-        out_dir = Path(command[-1]).parent
-        for position in range(1, int(command[command.index("-frames:v") + 1]) + 1):
-            (out_dir / f"seq-{position:03d}.png").write_bytes(b"png")
-        return subprocess.CompletedProcess(command, 0, "", "")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    stub_ffmpeg.payloads.clear()
 
     produced = frames.extract(run_dir)
 
-    assert len(calls) == 1
+    assert len(stub_ffmpeg.payloads) == 1
     assert len(produced) == scene_count(run_dir)
+    # 정지 프레임은 인코딩하지 않는다 — ffmpeg를 부르지 않는다.
+    assert stub_ffmpeg.render_count == 1  # make_run의 생성 렌더 하나뿐
 
 
 def test_old_frames_of_removed_scenes_do_not_survive(
@@ -128,13 +116,6 @@ def test_old_frames_of_removed_scenes_do_not_survive(
     stale.parent.mkdir()
     stale.write_bytes(b"old")
 
-    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        out_dir = Path(command[-1]).parent
-        for position in range(1, int(command[command.index("-frames:v") + 1]) + 1):
-            (out_dir / f"seq-{position:03d}.png").write_bytes(b"png")
-        return subprocess.CompletedProcess(command, 0, "", "")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
     frames.extract(run_dir)
 
     assert not stale.exists()
@@ -147,10 +128,14 @@ def test_a_failed_extraction_keeps_the_previous_frames(
     old = run_dir / FRAMES_DIR / "scene-000.png"
     old.parent.mkdir()
     old.write_bytes(b"old")
-    monkeypatch.setattr(
-        subprocess, "run",
-        lambda command, **kwargs: subprocess.CompletedProcess(command, 1, "", "실패"),
-    )
+
+
+    @asynccontextmanager
+    async def failing(*args: Any, **kwargs: Any) -> Any:
+        raise html_renderer.RenderError("브라우저를 띄우지 못했다", raw="실패")
+        yield
+
+    monkeypatch.setattr(html_renderer, "_session", failing)
 
     assert main(["--frames", str(run_dir)]) != EXIT_OK
 
@@ -203,3 +188,52 @@ def test_frames_is_exclusive_with_the_other_inputs(tmp_path: Path) -> None:
     with pytest.raises(SystemExit) as raised:
         main(["--frames", str(tmp_path), "--topic", "주제"])
     assert raised.value.code == 2
+
+
+def make_pre_177(run_dir: Path) -> None:
+    """#177 전의 run으로 되돌린다 — D1 그리기 코드만 읽던 칸을 기록 두 파일에 다시 넣는다."""
+    record = run_dir / "config.used.yaml"
+    body = record.read_text(encoding="utf-8")
+    start = body.index("render:\n")
+    record.write_text(
+        body[:start]
+        + "render:\n  font_path: null\n  background: deep_navy\n  caption_style: impact_yellow\n"
+        + '  cta_punch: "구독 · 좋아요"\n  cta_tail: "매일 새 상식 퀴즈"\n'
+        + "  motion:\n    kind: none\n    strength: 0.08\n",
+        encoding="utf-8",
+    )
+    path = run_dir / PROJECT_SCHEMA.name
+    project = json.loads(path.read_text(encoding="utf-8"))
+    project["background"] = {"kind": "preset", "value": "deep_navy",
+                             "motion": {"kind": "none", "strength": 0.08}}
+    del project["render"]["theme"]
+    project["render"] |= {
+        "caption_style": "impact_yellow", "font_path": None, "cta_tail": "매일 새 상식 퀴즈",
+        "scene_overrides": [{"role": "hook", "overlays": [
+            {"id": "o1", "text": "여기", "pos": "bottom-center", "offset": {"x": 0, "y": 40},
+             "color": "preset", "size": 40, "weight": 700, "timing": "scene"},
+        ]}],
+    }
+    path.write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def test_a_run_made_before_177_opens_with_frames_and_resume(
+    tmp_path: Path, stub_ffmpeg: StubFFmpeg
+) -> None:
+    """#177 완료 조건 — 지운 칸이 남은 옛 run도 `--frames`·`--resume`으로 열린다. 그 칸은 버리고
+    (기본 테마), 남은 값(CTA 꼬리 줄)은 기록 그대로 그린다. 파일은 고치지 않는다."""
+    run_dir = make_run(tmp_path, 3, "short")
+    make_pre_177(run_dir)
+    before = (run_dir / PROJECT_SCHEMA.name).read_text(encoding="utf-8")
+    (run_dir / "final_short.mp4").unlink()
+    stub_ffmpeg.payloads.clear()
+
+    assert main(["--frames", str(run_dir)]) == EXIT_OK
+    assert main(["--resume", str(run_dir)]) == EXIT_OK
+
+    assert (run_dir / "final_short.mp4").is_file()
+    for payload in stub_ffmpeg.payloads:
+        assert payload["theme"]["name"] == "aurora"
+        assert payload["text"]["cta_tail"] == "매일 새 상식 퀴즈"
+    assert len(stub_ffmpeg.payloads) == 2
+    assert (run_dir / PROJECT_SCHEMA.name).read_text(encoding="utf-8") == before

@@ -16,7 +16,6 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
-import { acceptedExtensions, kindForFile, type BackgroundReject } from './background'
 import { Header, type View } from './components/Header'
 import { ErrorNotice, Notice } from './components/Notice'
 import { OpenScreen } from './components/OpenScreen'
@@ -46,15 +45,12 @@ import {
   isRegenerateProgress,
   isRenderProgress,
   review,
-  TIMING_SCENE,
   type ApiError,
   type AppContext,
-  type CaptionStylePreset,
   type Content,
   type ContentResult,
   type EnvResult,
   type OpenResult,
-  type Overlay,
   type PresetsResult,
   type PreviewResult,
   type Project,
@@ -85,7 +81,6 @@ export function App () {
   const [error, setError] = useState<ApiError | null>(null)
   // 받지 않는 형식을 고른 기록 (#80). **프로젝트에 남지 않는다** — 거부는 값이 적용되지 않은
   // 상태이고(확정 스펙 4장) 파일에 남길 것이 없다.
-  const [backgroundReject, setBackgroundReject] = useState<BackgroundReject | null>(null)
   const [busy, setBusy] = useState(false)
 
   const [view, setView] = useState<View>('scenes')
@@ -203,7 +198,6 @@ export function App () {
     setFrame(null)
     setPending(null)
     setPreviewError(null)
-    setBackgroundReject(null)
     setRender({ kind: 'idle' })
     setRenderGate(false)
     setRegen({ kind: 'idle' })
@@ -281,67 +275,6 @@ export function App () {
     edit('audio', track, gain)
   }, [edit])
 
-  /**
-   * 자막 스타일 교체 — **배경이 기본 짝으로 함께 간다** (#79, D2 확정 스펙 1.1).
-   *
-   * 짝은 `assets/caption-styles/presets.json`의 `background`이고 백엔드가 실어 보낸다.
-   * 시안에 적힌 짝은 둘이 서로 바뀐 값이라(민트↔오렌지) 그것을 옮기면 사용자가 스타일을
-   * 고르는 것만으로 D1 확정 스펙 6.3에서 △인 조합에 들어간다.
-   *
-   * **프리셋이 아닌 배경은 건드리지 않는다.** 사용자 파일(#80)이나 색은 프리셋 이름으로
-   * 표현할 수 없는 값이라, 스타일을 고른 것만으로 갈아 끼우면 사용자가 넣은 것이 사라진다.
-   * 조합 자체는 막지 않으므로 배경은 이 뒤에 따로 고를 수 있다.
-   */
-  const editStyle = useCallback((style: CaptionStylePreset) => {
-    patchProject((previous) => ({
-      ...previous,
-      background: previous.background.kind === 'preset'
-        ? { ...previous.background, value: style.background }
-        : previous.background,
-      render: { ...previous.render, caption_style: style.name }
-    }))
-  }, [patchProject])
-
-  /** 배경 프리셋 교체 (#79). 스타일과 독립이다 — 차단할 조합이 없다 (D1 확정 스펙 6.3). */
-  const editBackground = useCallback((name: string) => {
-    // 프리셋으로 돌아오면 거부 표시도 사라진다 — 고칠 것이 없어진 자리에 남아 있으면
-    // 지금 배경이 거부된 것으로 읽힌다.
-    setBackgroundReject(null)
-    patchProject((previous) => ({
-      ...previous,
-      background: { ...previous.background, kind: 'preset', value: name }
-    }))
-  }, [patchProject])
-
-  /**
-   * 배경을 사용자 파일로 교체한다 (#80).
-   *
-   * **`kind`는 확장자가 정하고 그 표는 백엔드가 보낸다** (`presets.background_files`).
-   * 목록 밖 형식은 값을 적용하지 않고 거부를 남긴다 — D2 확정 스펙 4장의 `danger`이고,
-   * 값이 적용되는 `warn`(낭독보다 짧은 길이)과 같은 표시를 쓰지 않는다.
-   *
-   * **파일을 run 디렉터리로 복사하지 않는다.** 대화상자가 준 절대 경로를 그대로 적고,
-   * 렌더러는 상대·절대 둘 다 받는다 (`video_renderer._source_file`). 파일이 나중에
-   * 사라지면 프리뷰가 그 경로를 말하며 실패하고, 나머지 편집은 그대로 된다.
-   */
-  const pickBackground = useCallback(async () => {
-    const formats = presets?.background_files ?? []
-    if (formats.length === 0) return
-    const picked = await api.pickBackgroundFile(acceptedExtensions(formats))
-    if (!picked) return
-
-    const kind = kindForFile(picked, formats)
-    if (kind === null) {
-      setBackgroundReject({ path: picked, accepted: formats.map((format) => format.extension) })
-      return
-    }
-    setBackgroundReject(null)
-    patchProject((previous) => ({
-      ...previous,
-      background: { ...previous.background, kind, value: picked }
-    }))
-  }, [api, patchProject, presets])
-
   /** `review`를 고친 프로젝트. 없던 섹션은 빈 값에서 시작한다 (옛 run 디렉터리). */
   const patchReview = useCallback((change: (current: Review) => Review) => {
     patchProject((previous) => ({ ...previous, review: change(review(previous)) }))
@@ -411,52 +344,6 @@ export function App () {
     patchOverride(scene, ({ text: _dropped, ...rest }) => rest)
     patchReview((current) => ({ ...current, timeline_stale: true }))
   }, [patchOverride, patchReview])
-
-  /**
-   * 텍스트 오버레이 추가 (#83).
-   *
-   * **기본값을 계약 목록에서 고른다** — 이름도 크기도 앱이 적지 않는다 (`presets.overlay`).
-   * 가운데 후보를 쓰는 것은 목록이 순서를 갖기 때문이고, 그래서 후보가 늘어도 이 코드가
-   * 낡지 않는다.
-   */
-  const addOverlay = useCallback((scene: Scene) => {
-    const contract = presets?.overlay
-    if (!contract) return
-    patchOverride(scene, (current) => {
-      const list = current.overlays ?? []
-      const middle = <T,>(values: T[]) => values[Math.floor(values.length / 2)]
-      return {
-        ...current,
-        overlays: [...list, {
-          id: nextOverlayId(list),
-          text: '새 문구',
-          pos: middle(contract.positions),
-          offset: { x: 0, y: 0 },
-          color: contract.colors[0].name,
-          size: middle(contract.sizes),
-          weight: middle(contract.weights),
-          timing: TIMING_SCENE
-        }]
-      }
-    })
-  }, [patchOverride, presets])
-
-  const editOverlay = useCallback((scene: Scene, id: string, fields: Partial<Overlay>) => {
-    patchOverride(scene, (current) => ({
-      ...current,
-      overlays: (current.overlays ?? []).map(
-        (item) => (item.id === id ? { ...item, ...fields } : item)
-      )
-    }))
-  }, [patchOverride])
-
-  /** **되돌리기가 없다** (확정 스펙 7.4). 확인을 받는 것은 카드 쪽이다. */
-  const removeOverlay = useCallback((scene: Scene, id: string) => {
-    patchOverride(scene, (current) => ({
-      ...current,
-      overlays: (current.overlays ?? []).filter((item) => item.id !== id)
-    }))
-  }, [patchOverride])
 
   /**
    * `scenes.json`이 아직 참조하는 항목 번호.
@@ -839,8 +726,7 @@ export function App () {
     void api.call<EnvResult>('env').then((response) => {
       if (response.result) setEnvironment(response.result)
     })
-    // 프리셋도 첫 화면에서 묻는다 (#79). **실패해도 여는 것을 막지 않는다** — 목록이 없으면
-    // 두 값이 읽기 전용으로 남고 나머지 편집은 그대로 된다.
+    // 프리셋(배경음악 후보)도 첫 화면에서 묻는다. **실패해도 여는 것을 막지 않는다.**
     void api.call<PresetsResult>('presets').then((response) => {
       if (response.result) setPresets(response.result)
     })
@@ -887,14 +773,6 @@ export function App () {
         const target = shownScenes[index]
         if (target) revertCaption(target)
       },
-      addOverlay: (index: number) => {
-        const target = shownScenes[index]
-        if (target) addOverlay(target)
-      },
-      editOverlay: (index: number, id: string, fields: Partial<Overlay>) => {
-        const target = shownScenes[index]
-        if (target) editOverlay(target, id, fields)
-      },
       // **UI가 부르는 것과 같은 함수다** (#81). 화면의 슬라이더는 눈금을 게인으로 바꿔 이
       // 함수를 부르고, 스모크는 게인을 직접 준다 — 눈금과 게인의 매핑은 화면의 지식이다.
       editVolume,
@@ -915,12 +793,7 @@ export function App () {
       state: () => ({
         unsaved,
         project,
-        // **프리셋 교체에는 손잡이를 두지 않았다** (#79). 스모크가 카드를 직접 누르므로 —
-        // 컨트롤이 카드 셋이라 클릭이 곧 제품 경로다. 목록만 여기서 읽어 이름을 적지 않는다.
-        // 배경 파일(#80)도 같다 — 버튼을 누르고 대화상자는 main에서 바꿔 끼운다.
         presets,
-        // 받지 않는 형식을 골랐을 때만 값이 있다. 화면의 거부 카드와 같은 값이다 (#80).
-        backgroundReject,
         scenes,
         // 사람이 얹은 편집이 반영된 길이·문구. **`scenes`는 파일 그대로다** — 스모크가 둘을
         // 비교해 `scenes.json`이 바뀌지 않았음을 확인한다 (#82, #83).
@@ -1082,7 +955,6 @@ export function App () {
                     scene={scene}
                     index={selected}
                     runDir={opened.runDir}
-                    presets={presets}
                     captionEdited={selected !== null && captionEdits.includes(selected)}
                     // **S2에서는 읽기 전용이다** — 재생성은 문제 편집에서 한다 (확정 스펙 7.3).
                     audioStale={Boolean(
@@ -1092,21 +964,7 @@ export function App () {
                     onDuration={editDuration}
                     onCaption={editCaption}
                     onRevertCaption={revertCaption}
-                    // 계약 목록을 받지 못하면 오버레이 편집이 열리지 않는다 — 앱이 후보를
-                    // 지어내면 화면이 허용한 값을 렌더가 거부한다 (#80의 배경 형식과 같다).
-                    overlays={presets?.overlay
-                      ? {
-                          contract: presets.overlay,
-                          onAdd: addOverlay,
-                          onChange: editOverlay,
-                          onRemove: removeOverlay
-                        }
-                      : null}
                     onVolume={editVolume}
-                    onStyle={editStyle}
-                    onBackground={editBackground}
-                    onPickBackground={() => { void pickBackground() }}
-                    backgroundReject={backgroundReject}
                   />
                 </div>
                 ))
@@ -1127,27 +985,14 @@ function union (current: number[], added: number[]): number[] {
 }
 
 /** 오버라이드 항목이 실제로 얹는 값 (`schemas/project.py`의 `OVERRIDE_EDITS`). */
-const OVERRIDE_EDITS = ['duration', 'text', 'overlays'] as const
+const OVERRIDE_EDITS = ['duration', 'text'] as const
 
 /**
  * 빈 값을 걷어낸 오버라이드 항목. 남는 것이 없으면 `null`이다.
  *
- * **스키마가 둘을 거부한다** — 얹는 값이 없는 항목과 빈 오버레이 목록이다. 되돌린 편집이
+ * **스키마가 거부한다** — 얹는 값이 없는 항목이다. 되돌린 편집이
  * 껍데기로 남으면 저장이 그때부터 실패하고, 원인은 사용자가 방금 한 동작과 이어지지 않는다.
  */
 function pruneOverride (override: SceneOverride): SceneOverride | null {
-  const next: SceneOverride = { ...override }
-  if (next.overlays !== undefined && next.overlays.length === 0) delete next.overlays
-  return OVERRIDE_EDITS.some((key) => next[key] !== undefined) ? next : null
-}
-
-/**
- * 새 오버레이의 `id`.
- *
- * **장면 안에서만 유일하면 된다** — 다른 장면의 목록과 섞이지 않고 이 번호를 참조하는 산출물도
- * 없다. 지운 번호를 다시 쓰는 것이 #28의 문제 번호와 갈리는 이유가 그것이다.
- */
-function nextOverlayId (existing: Overlay[]): string {
-  const used = existing.map((item) => Number.parseInt(item.id.replace(/^o/, ''), 10))
-  return `o${used.reduce((highest, value) => Math.max(highest, value || 0), 0) + 1}`
+  return OVERRIDE_EDITS.some((key) => override[key] !== undefined) ? { ...override } : null
 }

@@ -1,19 +1,18 @@
 """장면 HTML을 Playwright headless Chromium으로 캡처해 최종 mp4를 만든다 (#174, PRD 14.1 "새 렌더러").
 
-새 렌더러(#135)의 엔진이다. **그리는 것은 페이지이고 FFmpeg는 인코딩과 오디오만 맡는다** —
-프레임마다 시각을 고정해 찍은 PNG를 FFmpeg stdin으로 흘리고, 오디오 체인과 인코더 설정은
-현행 렌더러와 같은 함수(`video_renderer.build_audio`·`encode_command`)를 지난다.
+렌더러(#135)의 엔진이고 #177부터 유일한 경로다. **그리는 것은 페이지이고 FFmpeg는 인코딩과 오디오만
+맡는다** — 프레임마다 시각을 고정해 찍은 PNG를 FFmpeg stdin으로 흘리고, 오디오 체인과 인코더 설정은
+`video_renderer.build_audio`·`encode_command`를 지난다. 입구는 `video_renderer.render`·`preview`다.
 
 - **타임라인은 `video_renderer.align()` 하나다.** 페이지에는 그 값(장면별 시작 프레임·프레임
   수)을 넘기고 JS에서 다시 계산하지 않는다 (`html/engine.js`).
 - **결정성은 세 가지의 조합이다** (#108 4장, 영상 스펙 v2 5장). Chromium 실행 인자
   (`LAUNCH_ARGS`), 페이지마다 첫 캡처 버리기, 시킹 뒤 rAF 두 번. 이 저장소의 Playwright
   Chromium 159에서 스위치 없이 띄우면 같은 프레임이 실행마다 채널값 최대 68까지 달랐다(PRD 14.1).
-- **지키는 계약은 현행 렌더러와 같다.** 확정 `scenes.json`만 읽고(타입을 모른다), 임시 파일에
-  렌더한 뒤 성공했을 때만 바꿔 끼우고(#36), 진행은 `RenderProgress`로 보고하고, 돌고 있는
-  ffmpeg는 `video_renderer.kill_active`가 죽일 수 있다.
-- **기본 렌더러가 아니다.** `video_renderer.RENDERER_ENV`로만 켜지고, 기본 전환은 #177이다.
-  장면은 두 캔버스 모두 영상 스펙 v2이고 한 스크립트(`html/scenes.js`)가 배치 표만 바꿔 그린다
+- **지키는 계약.** 확정 `scenes.json`만 읽고(타입을 모른다), 임시 파일에 렌더한 뒤 성공했을 때만
+  바꿔 끼우고(#36), 진행은 `RenderProgress`로 보고하고, 돌고 있는 ffmpeg는
+  `video_renderer.kill_active`가 죽일 수 있다.
+- 장면은 두 캔버스 모두 영상 스펙 v2이고 한 스크립트(`html/scenes.js`)가 배치 표만 바꿔 그린다
   (세로 #175, 가로 #176).
 """
 
@@ -98,6 +97,16 @@ MARKER_BITS = 8
 """검증용 마커의 셀 수. 장면 인덱스를 이진수로 그리므로 256장면까지 담는다 — 롱폼 최대가
 후킹 + 30문제 × 3 + CTA = 92장면이다."""
 
+CTA_PUNCH_MAX_LEN = 9
+CTA_TAIL_MAX_LEN = 21
+"""CTA 고정 두 줄(`render.cta_punch`·`cta_tail`)의 글자 수 상한 (D1 확정 스펙 5.5에서 이어 온 값).
+
+설정값이라 초과는 사람의 오타이고, 브라우저를 띄우기 전에 멈춘다. **v2에서도 유효한지 #177에서
+확인했다** — 강조 줄은 알약 안 한 줄(`white-space: nowrap`, 80px·800)이라 넘치면 알약이 컬럼을
+뚫고, 꼬리 줄(34px·700)은 줄을 바꾼다. 한글로 꽉 채운 9자·21자가 두 캔버스의 칸 안에 드는지는
+`tests/test_html_renderer.py`가 추정식(`text_fit`)으로 잰다.
+"""
+
 FrameHook = Callable[[int, bytes], None]
 """캡처한 원본 프레임(PNG 바이트)을 받는 훅. 결정성 테스트가 mp4가 아니라 이것을 비교한다 —
 원본 하나의 차이가 H.264 참조 프레임을 타고 뒤 프레임 전부로 번지기 때문이다 (#108 4장)."""
@@ -144,8 +153,7 @@ def render(
         audio=audio,
         destination=staged,
     )
-    # 그리기 필터가 없어도 오디오 체인(효과음·ducking)이 장면 수에 비례해 자란다 — 명령줄 상한
-    # 처리는 현행 렌더러와 같은 함수다 (#152).
+    # 오디오 체인(효과음·ducking)이 장면 수에 비례해 자란다 — 명령줄 상한의 안전망이다 (#152).
     command, graph = video_renderer._spill_filtergraph(command)
     LOGGER.debug("렌더 명령 %s", subprocess.list2cmdline(command))
     LOGGER.debug(
@@ -243,13 +251,14 @@ def payload(
 
     장면 밖에서 오는 것은 둘이다 (#175). 테마의 색 토큰(`assets.theme_presets` — 색을 장면
     스크립트에 적지 않는다)과, 장면이 아니라 프로젝트 설정인 문구·시각(`render.cta_punch`·
-    `cta_tail`·`caption_onset_sec`). 테마는 `render.theme`에서 읽고 없으면 기본 테마다 —
-    **사용자 설정 키는 아직 없다**(#177이 config에 연다). 그리고 배치 표(`html/layouts.json`,
+    `cta_tail`·`caption_onset_sec`). 테마는 `render.theme`에서 읽고(config `render.theme`, #177)
+    없으면 기본 테마다 — 그 칸이 생기기 전의 `project.json`이다. 그리고 배치 표(`html/layouts.json`,
     #186)와 글자 폭 표(`html/glyphs.json`, #187)다 — 입력 단계 줄 수 검사(`text_fit`)와 같은 파일을
     보게 하려고 페이지가 직접 읽지 않고 여기서 넘긴다.
 
     Raises:
-        RenderError: 번들 폰트·테마 프리셋이 없거나 `render.theme`이 모르는 이름일 때.
+        RenderError: 번들 폰트·테마 프리셋이 없거나, `render.theme`이 모르는 이름이거나, CTA 고정
+            줄이 상한을 넘을 때.
     """
     try:
         fonts = [
@@ -264,6 +273,13 @@ def payload(
     theme = render_section.get("theme", DEFAULT_THEME)
     if theme not in themes:
         raise RenderError(f"모르는 테마다: {theme!r}. 있는 테마: {', '.join(themes)}")
+
+    for key, limit in (("cta_punch", CTA_PUNCH_MAX_LEN), ("cta_tail", CTA_TAIL_MAX_LEN)):
+        value = str(render_section[key])
+        if len(value) > limit:
+            raise RenderError(
+                f"render.{key}는 {limit}자 이하여야 한다. 받은 값: {value!r} ({len(value)}자)"
+            )
 
     entries = []
     for index, (scene, (start, end)) in enumerate(zip(scenes["scenes"], timeline.frame_spans)):
@@ -391,8 +407,8 @@ async def _session(
         from playwright.async_api import async_playwright
     except ImportError as error:
         raise RenderError(
-            "HTML 렌더러에는 playwright 패키지가 필요하다 — "
-            f'pip install -e ".[dev]" 뒤에 {INSTALL_HINT}'
+            "렌더에는 playwright 패키지가 필요하다 — "
+            f"pip install -e . 로 의존성을 설치한 뒤 {INSTALL_HINT}"
         ) from error
 
     data = payload(project, scenes, timeline=timeline, marker=marker)

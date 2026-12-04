@@ -242,6 +242,50 @@ each_canvas = pytest.mark.parametrize("canvas", FORMATS)
 
 @needs_engine
 @each_canvas
+def test_the_beeps_and_the_answer_sound_land_where_the_picture_changes(page: Any, canvas: str) -> None:
+    """효과음의 박자(`audio_mix.countdown_windows`·`ANSWER_ONSET_SEC`)가 v2 장면과 맞는다 (#177).
+
+    D1에서는 그리기 코드가 같은 상수를 읽어 그림과 소리가 한 값이었다. 그 코드를 지운 뒤로 두 값은
+    `audio_mix`에 있고 장면 스크립트는 자기 시각으로 그리므로, 여기서 실제 페이지와 맞춰 본다.
+    - 비프: 숫자 k가 처음 보이는 프레임과 한 프레임(33ms) 안이다. 첫 숫자는 링 묶음이 투명에서
+      들어오므로 비프 다음 프레임에 보이고, 그 뒤 숫자는 비프 프레임에 정확히 바뀐다.
+    - 정답음: 정답(주관식 카드 · 보기형 정답 강조)이 처음 보이는 프레임과 한 프레임 안이다.
+    """
+    from shorts_maker import audio_mix
+
+    scenes = two_blocks(canvas)
+    for scene in scenes["scenes"]:
+        if scene["role"] == "countdown":
+            scene["sfx"] = "beep"
+        elif scene["role"] == "answer":
+            scene["sfx"] = "correct"
+    timeline = load(page, scenes)
+    cues = audio_mix.cues(scenes, timeline.frame_spans, fps=FPS)
+    beeps = [cue.frame for cue in cues if cue.name == "beep"]
+    answers = [cue.frame for cue in cues if cue.name == "correct"]
+    assert len(beeps) == 2 * COUNTDOWN_SEC and len(answers) == 2
+
+    def first_frame(near: int, visible: Any) -> int:
+        for at in range(near - FPS // 2, near + FPS // 2):
+            seek(page, at)
+            if visible():
+                return at
+        raise AssertionError(f"프레임 {near} 근처에서 보이지 않는다")
+
+    for k, frame in enumerate(beeps):
+        shown = str(COUNTDOWN_SEC - k % COUNTDOWN_SEC)
+        first = first_frame(frame, lambda: shown in {item["text"] for item in measure(page)})
+        assert 0 <= first - frame <= 1, (k, first, frame)
+        if k % COUNTDOWN_SEC:
+            assert first == frame, (k, first, frame)
+
+    for nth, frame in enumerate(answers):
+        first = first_frame(frame, lambda: opacity(page, "answer", nth) > 0.02)
+        assert abs(first - frame) <= 1, (nth, first, frame)
+
+
+@needs_engine
+@each_canvas
 def test_the_countdown_and_the_answer_are_never_on_screen_together(page: Any, canvas: str) -> None:
     """카운트다운 퇴장(answer +0.12)이 끝난 뒤 정답이 나온다 — 그리고 그 퇴장이 잘리지 않는다
     (블록이 한 타임라인이라 answer 장면 첫 프레임에도 링이 남아 있다, 스펙 4장)."""
@@ -351,7 +395,7 @@ def test_the_page_gets_the_theme_and_the_cta_lines() -> None:
     assert data["theme"]["tokens"]["bg0"] == "#100D22"
     assert data["text"] == {
         "cta_punch": "구독 · 좋아요",
-        "cta_tail": "매일 새 상식 퀴즈",
+        "cta_tail": "",
         "caption_onset_sec": 0.9,
     }
 

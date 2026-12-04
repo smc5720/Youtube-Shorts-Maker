@@ -57,7 +57,8 @@ LLM은 **로컬 `claude` CLI만** 씁니다(API 키 경로는 없습니다). 문
 | 필요한 것 | 왜 |
 | --- | --- |
 | Python 3.11 이상 | 개발 환경은 3.13에서 확인 |
-| **FFmpeg / ffprobe** (PATH) | 음성 길이 실측과 영상 인코딩. 파이썬 래퍼 없이 명령을 직접 부릅니다. **롱폼(문제가 많은 가로)은 7.0 이상** |
+| **FFmpeg / ffprobe** (PATH) | 음성 길이 실측, 오디오 믹싱과 영상 인코딩. 파이썬 래퍼 없이 명령을 직접 부릅니다 |
+| **Chromium (Playwright headless shell)** | 장면을 그립니다. 설치 뒤 한 번 받습니다 — 아래 [설치](#설치) |
 | 네트워크 | 기본 TTS(Edge TTS)가 외부로 나갑니다 |
 | `claude` CLI (로그인 상태) | `--topic` 경로만. `llm.providers.claude_cli.binary`로 바꿉니다 |
 | Node.js | 얼린 편집 앱을 띄울 때만 ([편집 앱](#편집-앱-얼림)) |
@@ -68,9 +69,12 @@ LLM은 **로컬 `claude` CLI만** 씁니다(API 키 경로는 없습니다). 문
 python -m venv .venv
 .venv/Scripts/activate        # Windows. macOS·Linux는 source .venv/bin/activate
 pip install -e ".[dev]"
+python -m playwright install chromium --only-shell   # 장면을 그리는 브라우저 (약 290MB, 한 번만)
 ```
 
-실행만 할 것이라면 `pip install -e .`입니다.
+실행만 할 것이라면 `pip install -e .`입니다. 브라우저 설치는 어느 쪽이든 필요합니다 — 없으면
+렌더·정지 프레임이 이 명령을 알려 주며 멈춥니다. 받는 자리는 사용자 캐시(Windows는
+`%LOCALAPPDATA%\ms-playwright`)라 저장소를 다시 받아도 그대로 씁니다.
 
 ## CLI
 
@@ -94,7 +98,7 @@ shorts-maker --quiz-file 문제11개.yaml --format all    # 롱폼 1편 + 쇼츠
 ```
 
 `--format long`이면 같은 형식의 파일에서 **가로 1920×1080 롱폼**을 만듭니다. 문제 수는 쇼츠
-3~5, 롱폼 10~30이고, 롱폼은 이 입력에서만 만들 수 있습니다(문제 많은 롱폼은 FFmpeg 7.0 이상).
+3~5, 롱폼 10~30이고, 롱폼은 이 입력에서만 만들 수 있습니다.
 
 `--format all`이면 한 파일(3~30문제)에서 **롱폼 1편과 3~5문제 쇼츠 여러 편**을 한 번에 만듭니다.
 `outputs/run-…/` 아래에 `long/`·`short-01/`…이 생기고 각각이 보통의 run 디렉터리입니다. 10문제
@@ -133,7 +137,7 @@ shorts-maker --resume outputs/run-20260820-101500 --force render   # 영상이 �
 이어 돌리기가 아니라 YAML 파일을 고쳐 새로 실행하는 것입니다.
 
 **정지 프레임** — 만든 run 디렉터리의 장면마다 한가운데 프레임을 PNG로 뽑습니다. 렌더하지
-않고 FFmpeg 프로세스 하나로 장면 전부를 만들며(수 초), 최종 영상과 같은 배경·오버레이로 그립니다.
+않고 브라우저 하나로 장면 전부를 찍으며(수 초), 최종 영상과 같은 장면 페이지로 그립니다.
 Claude Code에게 이 PNG를 읽혀 글자가 넘치거나 겹치지 않는지 확인하는 용도입니다.
 
 ```bash
@@ -219,17 +223,17 @@ cp config.example.yaml config.yaml
 | 하려는 것 | 키 |
 | --- | --- |
 | 문제 수·카운트다운 길이 바꾸기 | `quiz.question_count`(3~5) · `quiz.countdown_sec` |
-| 배경·자막 색 바꾸기 | `render.background` · `render.caption_style` |
-| CTA 두 줄 바꾸기 | `render.cta_punch` · `render.cta_tail` |
+| 색 테마 바꾸기 | `render.theme` (`aurora` · `paper` · `mint`) |
+| CTA 두 줄 바꾸기 | `render.cta_punch` · `render.cta_tail` (꼬리 줄은 기본이 비어 있고, 비면 그리지 않습니다) |
 | 음성 바꾸기 | `tts.voice` |
 | 생성·검증 모델 갈라 쓰기 | `llm.generator.model` · `llm.verifier.model` (같으면 블라인드 검증력이 약해집니다) |
 | 검수 임계값 조정 | `llm.verifier.confidence_threshold` · `llm.verifier.runs` |
 | 배경음악 깔기 | `audio.music`(경로) · `audio.music_volume` · `audio.music_duck` |
-| 배경에 zoom/pan 걸기 | `render.motion.kind` · `render.motion.strength` |
 
-**배경음악과 배경 모션은 둘 다 기본이 꺼짐입니다.** 음악은 기본 제공하지 않으므로 경로를 직접 적어야 하며 그 경로와 라이선스 확인
-책임이 `run.log`에 남습니다. 모션은 이미지·영상 배경에만 붙습니다(프리셋·단색 배경은 어느
-값을 줘도 프레임이 같아 필터가 붙지 않습니다).
+**배경음악은 기본이 꺼짐입니다.** 기본 제공하지 않으므로 경로를 직접 적어야 하며 그 경로와 라이선스 확인
+책임이 `run.log`에 남습니다. 예전 렌더러의 배경 프리셋·배경 파일·배경 모션·자막 색 프리셋 키는
+지웠습니다 — 그 키가 든 `config.yaml`은 모르는 키로 거부되고, 그 전에 만든 run은 그대로
+`--resume`·`--frames`로 열립니다.
 
 ## 편집 앱 (얼림)
 
@@ -243,10 +247,10 @@ cp config.example.yaml config.yaml
 cd app
 npm install
 npm start          # 빌드하고 앱을 띄운다
-npm run dist       # Windows zip 배포본 (pip install -e ".[dist]" 필요, FFmpeg는 동봉하지 않음)
+npm run dist       # Windows zip 배포본 (pip install -e ".[dist]" 필요, FFmpeg·Chromium은 동봉하지 않음)
 ```
 
-`Ctrl+O`로 쇼츠 run 디렉터리를 열어 장면 길이·자막 문구·오버레이·문제를 고치고 재생성 →
+`Ctrl+O`로 쇼츠 run 디렉터리를 열어 장면 길이·자막 문구·문제를 고치고 재생성 →
 렌더하면 같은 run의 `final_short.mp4`가 갱신됩니다. 사람이 얹은 편집은 `project.json`에
 들어갑니다. 앱이 빈 화면에서 멈췄다면 `SHORTS_APP_LOG`(기본 `userData/app.log`)를 봅니다 —
 Windows에서 Electron의 stdout은 부모 셸에 붙지 않습니다. 배치·경계·배포본 구조는
@@ -258,13 +262,13 @@ venv의 인터프리터로 돌립니다.
 
 ```bash
 .venv/Scripts/python.exe -m pytest                          # 전체
-.venv/Scripts/python.exe -m pytest tests/test_e2e_smoke.py  # 전 구간만 (약 30초, 렌더 3회)
+.venv/Scripts/python.exe -m pytest tests/test_e2e_smoke.py  # 전 구간만 (약 6분, 렌더 3회)
 cd app && npm run smoke && npm run typecheck                # 얼린 앱
 ```
 
 전 구간 스모크(`tests/test_e2e_smoke.py`)는 주제 한 줄·문제 파일·`--format all`로
-`final_short.mp4`·`final_long.mp4`까지 지납니다. LLM과 TTS만 픽스처로 바꾸고 FFmpeg와 `ffprobe`는 진짜를 쓰므로 네트워크 없이 돌고, FFmpeg가 없는
-환경에서는 그 파일만 건너뜁니다. 앱 스모크의 프리뷰·렌더 시나리오도 FFmpeg를 요구합니다.
+`final_short.mp4`·`final_long.mp4`까지 지납니다. LLM과 TTS만 픽스처로 바꾸고 FFmpeg·`ffprobe`·Chromium은 진짜를 쓰므로 네트워크 없이 돌고, 그 셋 중 하나가 없는
+환경에서는 그 파일만 건너뜁니다. 앱 스모크의 프리뷰·렌더 시나리오도 FFmpeg와 Chromium을 요구합니다.
 
 ### 로컬 실전 모드
 
@@ -296,7 +300,8 @@ shorts-maker --topic "세계 지리 상식" --verbose
 | `ffmpeg`/`ffprobe`를 찾을 수 없다고 한다 | FFmpeg가 PATH에 있는지 확인합니다 |
 | 렌더만 실패했다 | `--resume`으로 이어 돌립니다. LLM·TTS를 다시 부르지 않습니다 |
 | 문제 파일이 거부된다 (종료 코드 3) | 콘솔이 "문제 2 answer: …"처럼 위치를 말합니다. 글자 수·줄 수 상한은 퀴즈 스펙 3.4 |
-| 롱폼 렌더가 `-/filter_complex`에서 실패한다 | FFmpeg가 7.0 미만입니다. 문제가 많은 가로 그래프는 파일로 넘깁니다 |
+| 렌더가 `playwright install chromium --only-shell`을 알려 주며 멈춘다 | 장면을 그리는 브라우저가 없습니다. 그 명령을 한 번 실행합니다 |
+| playwright를 올린 뒤 "Executable doesn't exist"로 멈춘다 | 브라우저 리비전이 패키지 버전에 묶여 있습니다. 같은 설치 명령을 다시 실행합니다 |
 | 무엇이 왜 없는지 모르겠다 | 그 run의 `run.log`가 답합니다 |
 
 ## 문서
