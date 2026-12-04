@@ -57,7 +57,7 @@ PAGE_FIT = """
       return [tier[0], v2.lineCount(s, tier[0], G[width], ls, 800)];
     }
     if (name === "explanation") {
-      return [S.caption[0], v2.lineCount(s, S.caption[0], G.qInner * 0.98, -0.01, 500)];
+      return [S.caption[0], v2.lineCount(s, S.caption[0], G.qInner, -0.01, 500)];
     }
     return [S.row.text[0], v2.textW(s, S.row.text[0], -0.01, 700)];
   });
@@ -222,18 +222,20 @@ def test_a_question_drops_to_the_last_tier_before_it_is_rejected() -> None:
     assert overflow.lines > 4
 
 
-def test_an_explanation_is_counted_on_98_percent_of_the_width() -> None:
-    """스펙 8.1 — 전폭으로는 3줄이어도 98% 폭에서 4줄이면 거부한다."""
+def test_an_explanation_is_counted_on_the_full_width_of_the_answer_box() -> None:
+    """스펙 8.1 (#190) — 해설은 정답 박스의 글자 칸(`qInner`) 전폭으로 센다. 98% 여유를 걷었으므로
+    전폭에서 3줄인 해설은 통과한다."""
     width = text_fit.tables()["layouts"]["vertical"]["qInner"]
     rng = random.Random(SEED)
     for _ in range(20_000):
         text = synth(rng, 60)
         full = text_fit.line_count(text, 36, width, -0.01, 500)
-        if full == 3 and text_fit.fit("explanation", text, "vertical").lines == 4:
+        if full == 3 and text_fit.line_count(text, 36, width * 0.98, -0.01, 500) == 4:
             break
     else:  # pragma: no cover - 표본에서 경계 문장을 찾지 못했을 때만
         pytest.fail("98% 폭에서만 넘치는 해설을 찾지 못했다")
-    assert text_fit.line_overflow("explanation", text, formats=["short"]) is not None
+    assert text_fit.fit("explanation", text, "vertical").lines == 3
+    assert text_fit.line_overflow("explanation", text, formats=["short"]) is None
 
 
 def test_every_format_is_checked_unless_narrowed() -> None:

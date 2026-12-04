@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from shorts_maker import html_renderer
+from shorts_maker import html_renderer, text_fit
 from shorts_maker.assets import theme_names
 from shorts_maker.video_renderer import Timeline, align
 from test_html_renderer import _browser_ready, needs_engine, project_for
@@ -543,6 +543,46 @@ def test_the_tier_estimate_predicts_the_lines_chromium_draws(page: Any, canvas: 
               if page.evaluate("([c, k]) => v2.layouts[c][k].length", [LAYOUT[canvas], ELEMENTS[name][0]]) > 1}
     assert all(len(sizes[name]) >= 2 for name in tiered), sizes
     assert tiered >= {"question", "answer"}
+
+
+# 해설 줄 수 경계를 캐는 길이 — 상한(60자)보다 길게 잡아 최대 줄 수(세로 3 · 가로 2)를 넘나들게 한다.
+CAPTION_LENGTHS = {"short": (55, 80), "long": (85, 120)}
+
+
+@needs_engine
+@each_canvas
+def test_the_explanation_estimate_never_counts_fewer_lines_than_chromium_draws(page: Any, canvas: str) -> None:
+    """해설은 정답 박스 글자 칸 전폭으로 센다(스펙 8.1, #190). 추정이 실제보다 적으면 검사를 통과한
+    해설이 화면에서 넘치므로 **적게 세는 경우가 하나도 없어야 한다** — 많이 세는 쪽(거부)은 된다."""
+    rng = random.Random(190 if canvas == "short" else 1190)
+    layout = LAYOUT[canvas]
+    _, _, max_lines = text_fit.tables()["sizes"][layout]["caption"]
+    texts = []
+    while len(texts) < 60:
+        limit = rng.randint(*CAPTION_LENGTHS[canvas])
+        text = synth(rng, limit)
+        if len(texts) % 2:
+            text = mixed(rng, text)
+        texts.append(text)
+    scenes = video(
+        *[block(f"질문 {index}", "정답", text, seconds=1, question_sec=0.5, answer_sec=2.0)
+          for index, text in enumerate(texts)],
+        canvas=canvas,
+    )
+    timeline = load(page, scenes)
+    drawn = []
+    for index, scene in enumerate(scenes["scenes"]):
+        if scene["role"] == "answer":
+            seek(page, timeline.frame_spans[index][1] - 10)
+            drawn.append({item["text"]: item for item in measure(page)}[scene["caption"]]["lines"])
+
+    under = [
+        text for text, lines in zip(texts, drawn, strict=True)
+        if text_fit.fit("explanation", text, layout).lines < lines
+    ]
+    assert under == []
+    # 경계를 실제로 넘나들었다
+    assert any(lines > max_lines for lines in drawn) and any(lines <= max_lines for lines in drawn), drawn
 
 
 # --- 가로 진행 표시 ---------------------------------------------------------------------------
