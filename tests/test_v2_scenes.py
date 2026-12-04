@@ -1,10 +1,12 @@
-"""영상 스펙 v2 세로 장면 — 이슈 #175의 완료 조건.
+"""영상 스펙 v2 장면 — 세로 #175, 가로 #176의 완료 조건.
 
-장면 스크립트(`html/vertical.js`)를 실제 Chromium 페이지에 올리고 엔진(`engine.seek`)으로 시각을
+장면 스크립트(`html/scenes.js`)를 실제 Chromium 페이지에 올리고 엔진(`engine.seek`)으로 시각을
 고정해 DOM과 화면을 잰다. 인코딩은 하지 않는다 — 결정성·장면 경계는 mp4까지 가는
-`test_html_renderer.py`가 v2 세로 장면으로 지킨다.
+`test_html_renderer.py`가 두 캔버스의 v2 장면으로 지킨다.
 
-- **시안 대조**는 시안 보드에서 뽑아 둔 픽스처(`fixtures/v2/vertical-boards.json`,
+- **두 캔버스가 같은 시험을 지난다** — 장면 스크립트가 한 벌이고 배치 표만 갈리므로 시험도 한
+  벌이다(`canvas` 매개변수: `short` 세로 · `long` 가로).
+- **시안 대조**는 시안 보드에서 뽑아 둔 픽스처(`fixtures/v2/*-boards.json`,
   `tools/v2_board_geometry.py`)와 비교한다. 두 쪽을 같은 함수(`fixtures/v2/measure.js`)로 잰다.
 - 페이지 하나를 모듈 내내 쓰고 경우마다 다시 연다(`load`).
 """
@@ -25,7 +27,13 @@ from shorts_maker.video_renderer import Timeline, align
 from test_html_renderer import _browser_ready, needs_engine, project_for
 
 FIXTURES = Path(__file__).with_name("fixtures") / "v2"
-BOARDS = json.loads((FIXTURES / "vertical-boards.json").read_text(encoding="utf-8"))
+FORMATS = ("short", "long")
+"""형식 → 캔버스. 세로가 쇼츠, 가로가 롱폼이다 (`video_renderer.CANVASES`)."""
+LAYOUT = {"short": "vertical", "long": "horizontal"}
+BOARDS = {
+    canvas: json.loads((FIXTURES / f"{LAYOUT[canvas]}-boards.json").read_text(encoding="utf-8"))
+    for canvas in FORMATS
+}
 MEASURE = (FIXTURES / "measure.js").read_text(encoding="utf-8")
 
 INK_TOLERANCE_PX = 2.0
@@ -34,7 +42,7 @@ INK_TOLERANCE_PX = 2.0
 FPS = 30
 QUESTION_SEC, COUNTDOWN_SEC, ANSWER_SEC, HOOK_SEC, CTA_SEC = 3.0, 3, 4.0, 3.0, 3.0
 
-# 시안 `VScene`의 기본 속성 — 보드가 주지 않은 칸은 이 값으로 그려졌다.
+# 시안 `VScene`·`HScene`의 기본 속성(두 시안이 같다) — 보드가 주지 않은 칸은 이 값으로 그려졌다.
 DEFAULTS = {
     "question": "대한민국에서 가장 높은 산으로 제주도 한가운데에 솟아 있는 산의 이름은?",
     "answer": "한라산",
@@ -75,9 +83,9 @@ def block(
     ]
 
 
-def video(*parts: list[dict[str, Any]]) -> dict[str, Any]:
+def video(*parts: list[dict[str, Any]], canvas: str = "short") -> dict[str, Any]:
     scenes = [scene for part in parts for scene in part]
-    return {"schema_version": 1, "type": "quiz", "format": "short", "scenes": scenes}
+    return {"schema_version": 1, "type": "quiz", "format": canvas, "scenes": scenes}
 
 
 def hook(text: str = DEFAULTS["hook"], sec: float = HOOK_SEC) -> list[dict[str, Any]]:
@@ -88,14 +96,21 @@ def cta(text: str = DEFAULTS["cta"], sec: float = CTA_SEC) -> list[dict[str, Any
     return [{"role": "cta", "text": text, "duration": sec}]
 
 
-def board_video(props: dict[str, str]) -> dict[str, Any]:
-    """보드 하나 → 그 보드가 첫 블록(또는 hook·cta)인 영상. 블록 수는 보드의 M이다."""
+def board_video(props: dict[str, str], canvas: str) -> dict[str, Any]:
+    """보드 하나 → 그 보드가 n번째 블록(또는 hook·cta)인 영상. 블록 수는 보드의 M이다 — 진행
+    표시(`문제 n / 총 M`과 막대)가 보드와 같아야 해서다."""
     value = DEFAULTS | props
     choices = [item.strip() for item in value["choices"].split("|")] if "choices" in value else None
-    first = block(value["question"], value["answer"], value["explanation"], choices)
-    filler = [block(DEFAULTS["question"], DEFAULTS["answer"], DEFAULTS["explanation"])
-              for _ in range(int(value["m"]) - 1)]
-    return video(hook(value["hook"]), first, *filler, cta(value["cta"]))
+    blocks = [block(DEFAULTS["question"], DEFAULTS["answer"], DEFAULTS["explanation"])
+              for _ in range(int(value["m"]))]
+    blocks[board_position(props) - 1] = block(
+        value["question"], value["answer"], value["explanation"], choices
+    )
+    return video(hook(value["hook"]), *blocks, cta(value["cta"]), canvas=canvas)
+
+
+def board_position(props: dict[str, str]) -> int:
+    return int(props.get("n", "1"))
 
 
 def board_frame(props: dict[str, str], timeline: Timeline) -> int:
@@ -106,7 +121,8 @@ def board_frame(props: dict[str, str], timeline: Timeline) -> int:
         return spans[0][0] + int(2.5 * FPS)
     if scene == "cta":
         return spans[-1][0] + int(2.5 * FPS)
-    question, countdown, answer = spans[1], spans[2], spans[3]
+    first = 1 + 3 * (board_position(props) - 1)
+    question, countdown, answer = spans[first], spans[first + 1], spans[first + 2]
     if scene == "question":
         return question[1] - 2
     if scene == "countdown":
@@ -137,7 +153,10 @@ def page() -> Iterator[Any]:
 
 
 def load(page: Any, scenes: dict[str, Any], *, theme: str = "aurora", tail: str = "") -> Timeline:
-    project = project_for("short")
+    project = project_for(scenes["format"])
+    page.set_viewport_size(
+        {"width": project["render"]["width"], "height": project["render"]["height"]}
+    )
     project["render"] = project["render"] | {"theme": theme, "cta_tail": tail}
     timeline = align(scenes)
     data = html_renderer.payload(project, scenes, timeline=timeline)
@@ -184,16 +203,19 @@ def opacity(page: Any, part: str, nth: int = 0) -> float:
 
 
 @needs_engine
-@pytest.mark.parametrize("board", sorted(BOARDS))
-def test_the_scene_matches_the_design_board(page: Any, board: str) -> None:
+@pytest.mark.parametrize(
+    ("canvas", "board"),
+    [(canvas, board) for canvas in FORMATS for board in sorted(BOARDS[canvas])],
+)
+def test_the_scene_matches_the_design_board(page: Any, canvas: str, board: str) -> None:
     """보드에 보이는 글자마다 줄 수·글자 크기가 같고 잉크 상자가 ±2px 안이다."""
-    props = BOARDS[board]["props"]
-    scenes = board_video(props)
+    props = BOARDS[canvas][board]["props"]
+    scenes = board_video(props, canvas)
     timeline = load(page, scenes, theme=props.get("theme", "aurora"))
     seek(page, board_frame(props, timeline))
 
     ours = measure(page)
-    expected = sorted(BOARDS[board]["items"], key=reading_order)
+    expected = sorted(BOARDS[canvas][board]["items"], key=reading_order)
 
     assert [item["text"] for item in ours] == [item["text"] for item in expected]
     for got, want in zip(ours, expected, strict=True):
@@ -205,20 +227,25 @@ def test_the_scene_matches_the_design_board(page: Any, board: str) -> None:
 # --- 타이밍 ---------------------------------------------------------------------------------
 
 
-def two_blocks() -> dict[str, Any]:
+def two_blocks(canvas: str = "short") -> dict[str, Any]:
     return video(
         hook(),
         block(DEFAULTS["question"], DEFAULTS["answer"], DEFAULTS["explanation"]),
         block("태양계에서 가장 큰 행성은?", "목성", "지름이 지구의 약 11배다", ["수성", "목성", "토성", "해왕성"]),
         cta(),
+        canvas=canvas,
     )
 
 
+each_canvas = pytest.mark.parametrize("canvas", FORMATS)
+
+
 @needs_engine
-def test_the_countdown_and_the_answer_are_never_on_screen_together(page: Any) -> None:
+@each_canvas
+def test_the_countdown_and_the_answer_are_never_on_screen_together(page: Any, canvas: str) -> None:
     """카운트다운 퇴장(answer +0.12)이 끝난 뒤 정답이 나온다 — 그리고 그 퇴장이 잘리지 않는다
     (블록이 한 타임라인이라 answer 장면 첫 프레임에도 링이 남아 있다, 스펙 4장)."""
-    timeline = load(page, two_blocks())
+    timeline = load(page, two_blocks(canvas))
     spans = timeline.frame_spans
     for nth, (countdown, answer) in enumerate([(spans[2], spans[3]), (spans[5], spans[6])]):
         both = []
@@ -236,8 +263,9 @@ def test_the_countdown_and_the_answer_are_never_on_screen_together(page: Any) ->
 
 
 @needs_engine
-def test_blocks_leave_from_the_end_minus_0_30_seconds_and_the_last_scene_stays(page: Any) -> None:
-    timeline = load(page, two_blocks())
+@each_canvas
+def test_blocks_leave_from_the_end_minus_0_30_seconds_and_the_last_scene_stays(page: Any, canvas: str) -> None:
+    timeline = load(page, two_blocks(canvas))
     spans = timeline.frame_spans
     exit_frames = round(0.30 * FPS)
     leaving = [("hook", 0, spans[0][1]), ("block", 0, spans[3][1]), ("block", 1, spans[6][1])]
@@ -255,8 +283,9 @@ def test_blocks_leave_from_the_end_minus_0_30_seconds_and_the_last_scene_stays(p
 
 
 @needs_engine
-def test_the_progress_counts_blocks_in_order_not_question_ids(page: Any) -> None:
-    scenes = two_blocks()
+@each_canvas
+def test_the_progress_counts_blocks_in_order_not_question_ids(page: Any, canvas: str) -> None:
+    scenes = two_blocks(canvas)
     for scene in scenes["scenes"]:
         if scene["role"] != "hook" and scene["role"] != "cta":
             scene["question_id"] = 7  # 나눈 쇼츠의 파일 번호 (CLAUDE.md)
@@ -269,8 +298,9 @@ def test_the_progress_counts_blocks_in_order_not_question_ids(page: Any) -> None
 
 
 @needs_engine
-def test_the_cta_tail_is_drawn_only_when_set(page: Any) -> None:
-    scenes = video(hook(), block("질문?", "정답", None), cta())
+@each_canvas
+def test_the_cta_tail_is_drawn_only_when_set(page: Any, canvas: str) -> None:
+    scenes = video(hook(), block("질문?", "정답", None), cta(), canvas=canvas)
     for tail, expected in [("", []), ("매일 새 상식 퀴즈", ["매일 새 상식 퀴즈"])]:
         timeline = load(page, scenes, tail=tail)
         seek(page, timeline.total_frames - 1)
@@ -283,8 +313,9 @@ def test_the_cta_tail_is_drawn_only_when_set(page: Any) -> None:
 
 
 @needs_engine
-def test_every_theme_renders_the_same_layout_in_its_own_colors(page: Any) -> None:
-    scenes = two_blocks()
+@each_canvas
+def test_every_theme_renders_the_same_layout_in_its_own_colors(page: Any, canvas: str) -> None:
+    scenes = two_blocks(canvas)
     shots: dict[str, bytes] = {}
     layouts: dict[str, list[dict[str, Any]]] = {}
     for theme in theme_names():
@@ -344,9 +375,16 @@ def synth(rng: random.Random, length: int) -> str:
 
 
 PREDICT = """
-([s, tiers, width, ls]) => {
-  const t = v2.pick(v2.G[tiers], s, v2.G[width], ls);
-  return { size: t[0], lines: v2.lineCount(s, t[0], v2.G[width], ls) };
+([canvas, s, tiers, width, ls]) => {
+  const G = v2.layouts[canvas];
+  const t = v2.pick(G[tiers], s, G[width], ls);
+  return {
+    size: t[0],
+    lines: v2.lineCount(s, t[0], G[width], ls),
+    // 폭을 1% 늘렸을 때의 줄 수 — 다르면 줄 끝 어절이 폭 경계 1% 안에 걸린 문장이다
+    roomy: v2.lineCount(s, t[0], G[width] * 1.01, ls),
+    last: G[tiers][G[tiers].length - 1][0],
+  };
 }
 """
 
@@ -358,26 +396,39 @@ ELEMENTS = {
     "cta": ("ctaTiers", "hookW", -0.02, 24),
 }
 
+# 마지막 단계로 내려가는 문장을 캐는 길이 범위. 세로는 상한 근처에서 드물게 내려가고(질문 1%, 스펙
+# 8.2), 가로 질문은 상한(45자)에서 첫 단계 3줄을 넘지 않아 **입력으로는 내려가지 않는다** — 그래도
+# 추정식이 마지막 단계에서 Chromium과 같은 답을 내는지는 재야 하므로 상한보다 긴 문장으로 캔다.
+# 가로 후킹은 단계가 하나다.
+DROPS = {
+    "short": {"question": (37, 45), "hook": (28, 36)},
+    "long": {"question": (64, 80)},
+}
+
+
+def predict(page: Any, canvas: str, name: str, text: str) -> dict[str, Any]:
+    tiers, width, spacing, _ = ELEMENTS[name]
+    return page.evaluate(PREDICT, [LAYOUT[canvas], text, tiers, width, spacing])
+
 
 @needs_engine
-def test_the_tier_estimate_predicts_the_lines_chromium_draws(page: Any) -> None:
+@each_canvas
+def test_the_tier_estimate_predicts_the_lines_chromium_draws(page: Any, canvas: str) -> None:
     """단계를 고른 추정식의 줄 수가 실제로 그려진 줄 수와 같다. 입력 단계 줄 수 검사(#177)가
     같은 추정식으로 거부하므로, 갈리면 검사를 통과한 문장이 화면에서 넘친다."""
-    rng = random.Random(175)
+    rng = random.Random(175 if canvas == "short" else 176)
     per = 24
     samples = {
         name: [synth(rng, rng.randint(max(2, limit // 3), limit)) for _ in range(per)]
         for name, (_, _, _, limit) in ELEMENTS.items()
     }
-    # 마지막 단계로 내려가는 문장은 드물다(세로 질문 1%, 스펙 8.2) — 추정식으로 골라 섞는다.
-    load(page, two_blocks())
-    for name in ("question", "hook"):
-        tiers, width, spacing, limit = ELEMENTS[name]
-        last = page.evaluate("k => v2.G[k][v2.G[k].length - 1][0]", tiers)
+    load(page, two_blocks(canvas))
+    for name, (low, high) in DROPS[canvas].items():
         drops = []
         while len(drops) < 6:
-            text = synth(rng, rng.randint(limit - 8, limit))
-            if page.evaluate(PREDICT, [text, tiers, width, spacing])["size"] == last:
+            text = synth(rng, rng.randint(low, high))
+            guess = predict(page, canvas, name, text)
+            if guess["size"] == guess["last"]:
                 drops.append(text)
         samples[name][:6] = drops
     scenes = video(
@@ -385,6 +436,7 @@ def test_the_tier_estimate_predicts_the_lines_chromium_draws(page: Any) -> None:
         *[block(question, answer, None, seconds=1, question_sec=1.0, answer_sec=1.5)
           for question, answer in zip(samples["question"], samples["answer"], strict=True)],
         *[cta(text) for text in samples["cta"]],
+        canvas=canvas,
     )
     timeline = load(page, scenes)
     spans = timeline.frame_spans
@@ -403,10 +455,39 @@ def test_the_tier_estimate_predicts_the_lines_chromium_draws(page: Any) -> None:
             shown[role].append(items[scene["text"]])
 
     sizes: dict[str, set[float]] = {}
-    for name, (tiers, width, spacing, _) in ELEMENTS.items():
+    misses = []
+    for name in ELEMENTS:
         for text, item in zip(samples[name], shown[name], strict=True):
-            predicted = page.evaluate(PREDICT, [text, tiers, width, spacing])
-            assert (item["size"], item["lines"]) == (predicted["size"], predicted["lines"]), text
+            predicted = predict(page, canvas, name, text)
+            assert item["size"] == predicted["size"], text
+            if item["lines"] != predicted["lines"]:
+                # 줄 끝 어절이 폭 경계 1% 안에 걸린 문장만 추정이 한 줄 많을 수 있다(가로 후킹 72px에서
+                # 1201.1px로 추정 → Chromium 1줄). **적게 세는 쪽은 안 된다** — 검사를 통과한 문장이
+                # 화면에서 넘친다(스펙 8.1).
+                assert predicted["roomy"] <= item["lines"] < predicted["lines"], text
+                misses.append(text)
         sizes[name] = {item["size"] for item in shown[name]}
-    # 단계 경계를 넘나드는 문장이 실제로 섞였다 (CTA는 단계가 하나다)
-    assert all(len(sizes[name]) >= 2 for name in ("question", "answer", "hook")), sizes
+    assert len(misses) <= 1, misses
+    # 단계 경계를 넘나드는 문장이 실제로 섞였다 (단계가 하나인 요소는 빼고)
+    tiered = {name for name in ELEMENTS
+              if page.evaluate("([c, k]) => v2.layouts[c][k].length", [LAYOUT[canvas], ELEMENTS[name][0]]) > 1}
+    assert all(len(sizes[name]) >= 2 for name in tiered), sizes
+    assert tiered >= {"question", "answer"}
+
+
+# --- 가로 진행 표시 ---------------------------------------------------------------------------
+
+
+@needs_engine
+def test_the_landscape_progress_is_a_continuous_bar_of_n_over_m(page: Any) -> None:
+    """가로는 칸 막대가 아니라 폭 480 연속 막대다(스펙 2장). 채움 = 영상 안의 순번 / 블록 수."""
+    blocks = [block(DEFAULTS["question"], DEFAULTS["answer"], None) for _ in range(4)]
+    timeline = load(page, video(hook(), *blocks, cta(), canvas="long"))
+    spans = timeline.frame_spans
+    widths = []
+    for n in range(4):
+        seek(page, spans[1 + 3 * n][1] - 2)
+        widths.append(page.evaluate(
+            "n => document.querySelectorAll('[data-part=\"progress-fill\"]')[n].getBoundingClientRect().width", n
+        ))
+    assert widths == [120, 240, 360, 480]

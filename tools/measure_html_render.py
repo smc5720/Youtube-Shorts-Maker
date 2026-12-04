@@ -1,20 +1,17 @@
-"""HTML 렌더러(#174)의 렌더 시간을 잰다 → PRD 14.1 "새 렌더러".
+"""HTML 렌더러의 렌더 시간을 잰다 → PRD 14.1 "새 렌더러" (#174, 실제 타임라인 #176).
 
 출하 경로(`html_renderer.render`)를 그대로 지난다 — 브라우저 기동, 캡처, PNG → FFmpeg stdin,
 오디오 체인, 임시 파일 교체까지 전부. 오디오는 낭독 없음(무음 트랙)이다.
 
-길이는 두 형식의 최대치다.
+장면은 **실제 타임라인**이다: hook → [question → countdown → answer] × N → cta를 장면 템플릿이
+만드는 필드(`heading`·`choices`·`correct_choice`·`caption`, `types/quiz/scene_template.py`) 그대로
+v2 장면 스크립트(`html/scenes.js`)가 그린다. 세 블록마다 하나가 보기 넷인 보기형이다. 길이는 두
+형식의 최대치다.
 
-- `short` — 후킹 3 + 5문제 × (질문 4 + 카운트다운 3 + 정답 3) + CTA 3 = 56초
-- `long` — 후킹 3 + 30문제 × 10 + CTA 3 = 306초 (영상 스펙 v2 7.1과 같은 길이)
+- `short` — 후킹 3 + 5문제 × (질문 4 + 카운트다운 3 + 정답 3) + CTA 3 = 56초 (세로)
+- `long` — 후킹 3 + 30문제 × 10 + CTA 3 = 306초 (가로, 영상 스펙 v2 7.1과 같은 길이)
 
-장면은 둘 중 하나다.
-
-- `minimal` — 엔진의 검증용 최소 장면(`html/minimal.js`). 엔진 자체의 비용이다.
-- `h-flow` — v2 시안의 가로 블록 `H-Flow`(15초 루프)를 한 레이어로 얹는다. 영상 스펙 v2 7.1이
-  Electron(b1)으로 잰 것과 같은 장면이라 두 캡처 경로를 비교할 수 있다. 가로 전용이다.
-
-    .venv/Scripts/python.exe tools/measure_html_render.py long minimal --runs 2
+    .venv/Scripts/python.exe tools/measure_html_render.py long --runs 2
 """
 
 from __future__ import annotations
@@ -22,7 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -35,18 +32,42 @@ from shorts_maker import html_renderer  # noqa: E402
 from shorts_maker.video_renderer import CANVASES, FPS, align  # noqa: E402
 
 QUESTIONS = {"short": 5, "long": 30}
-H_FLOW = REPO / "docs" / "design" / "v2" / "video" / "claude-design" / "aurora-step3" / "H-Flow.dc.html"
+SECONDS = {"hook": 3.0, "question": 4.0, "countdown": 3, "answer": 3.0, "cta": 3.0}
+
+SUBJECTIVE = [
+    ("대한민국에서 가장 높은 산으로 제주도 한가운데에 솟아 있는 산의 이름은?", "한라산",
+     "해발 1947미터로 남한에서 가장 높고 정상에는 백록담이라는 화구호가 있습니다"),
+    ("빛이 진공에서 1초 동안 나아가는 거리는 대략 몇 킬로미터일까요?", "약 30만 킬로미터",
+     "정확히는 초속 299792킬로미터입니다"),
+]
+CHOICE = ("태양계에서 가장 큰 행성은?", "목성", "지름이 지구의 약 11배다", ["수성", "목성", "토성", "해왕성"])
+
+
+def block(number: int) -> list[dict]:
+    if number % 3 == 2:
+        question, answer, caption, choices = CHOICE
+    else:
+        (question, answer, caption), choices = SUBJECTIVE[number % 3], None
+    shared: dict = {"question_id": number + 1, "heading": question}
+    if choices:
+        shared["choices"] = choices
+    final = {"role": "answer", **shared, "text": answer, "caption": caption, "duration": SECONDS["answer"]}
+    if choices:
+        final["correct_choice"] = choices.index(answer)
+    return [
+        {"role": "question", **shared, "text": question, "duration": SECONDS["question"]},
+        {"role": "countdown", **shared, "seconds": SECONDS["countdown"],
+         "duration": float(SECONDS["countdown"])},
+        final,
+    ]
 
 
 def scenes_for(format_: str) -> dict:
-    roles = ["hook"]
-    for _ in range(QUESTIONS[format_]):
-        roles += ["question", "countdown", "answer"]
-    roles.append("cta")
-    seconds = {"hook": 3.0, "question": 4.0, "countdown": 3.0, "answer": 3.0, "cta": 3.0}
-    # 확정 검증을 지나는 가장 작은 장면. 최소 장면은 `role` 글자만 그리므로 역할 이름은 그대로 싣되,
-    # 역할별 필수 필드를 피하려고 스키마상 역할은 hook으로 둔다.
-    scenes = [{"role": "hook", "text": role, "duration": seconds[role]} for role in roles]
+    scenes = [{"role": "hook", "kicker": "상식 퀴즈", "text": "상식 고수만 다 맞히는 퀴즈",
+               "duration": SECONDS["hook"]}]
+    for number in range(QUESTIONS[format_]):
+        scenes += block(number)
+    scenes.append({"role": "cta", "text": "몇 개 맞혔는지 댓글로 남겨 주세요!", "duration": SECONDS["cta"]})
     return {"schema_version": 1, "type": "quiz", "format": format_, "scenes": scenes}
 
 
@@ -66,50 +87,33 @@ def project_for(format_: str) -> dict:
             "output": canvas.output,
             "caption_style": "impact_yellow",
             "font_path": None,
-            "cta_punch": "",
+            "theme": "aurora",
+            "cta_punch": "구독 · 좋아요",
             "cta_tail": "",
             "caption_onset_sec": 0.9,
         },
     }
 
 
-def h_flow_page(directory: Path) -> Path:
-    """`H-Flow`를 한 레이어로 그리는 페이지. 엔진(`engine.js`)은 출하본을 그대로 싣는다."""
-    source = H_FLOW.read_text(encoding="utf-8")
-    helmet = re.search(r"<helmet>\s*<style>(.*?)</style>\s*</helmet>", source, re.S).group(1)
-    helmet = re.sub(r"@font-face\{[^}]*\}", "", helmet)
-    body = re.search(r"</helmet>(.*)</x-dc>", source, re.S).group(1)
-    engine = (html_renderer.PAGE.parent / "engine.js").as_uri()
-    page = directory / "h-flow.html"
-    page.write_text(
-        '<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>'
-        f"{helmet} html,body{{margin:0;overflow:hidden}} #stage{{position:relative;"
-        'font-family:"Pretendard"}</style></head><body><div id="stage"></div>'
-        f'<script src="{engine}"></script><script>'
-        f"window.drawScenes = (stage, p) => {{ const d = document.createElement('div');"
-        f" d.innerHTML = {json.dumps(body)}; stage.appendChild(d);"
-        " const last = p.scenes[p.scenes.length - 1];"
-        " return [{ node: d, from: 0, to: last.start + last.frames }]; };"
-        "</script></body></html>",
-        encoding="utf-8",
+def mp4_frames(path: Path) -> int:
+    """mp4에 실제로 든 영상 프레임 수 — `align()` 총 프레임과 같아야 한다(#176 완료 조건)."""
+    completed = subprocess.run(
+        ["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0",
+         "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", str(path)],
+        capture_output=True, text=True, check=True,
     )
-    return page
+    return int(completed.stdout.strip())
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("format", choices=sorted(QUESTIONS))
-    parser.add_argument("scene", choices=["minimal", "h-flow"])
     parser.add_argument("--runs", type=int, default=1)
     args = parser.parse_args()
-    if args.scene == "h-flow" and args.format != "long":
-        parser.error("h-flow는 가로 시안이다 — long과 함께 쓴다")
 
     scenes, project = scenes_for(args.format), project_for(args.format)
     timeline = align(scenes)
     with tempfile.TemporaryDirectory() as tmp:
-        if args.scene == "h-flow":
-            html_renderer.PAGE = h_flow_page(Path(tmp))
         for run in range(args.runs):
             run_dir = Path(tmp) / f"run-{run + 1}"
             run_dir.mkdir()
@@ -120,8 +124,8 @@ def main() -> int:
                 json.dumps(
                     {
                         "format": args.format,
-                        "scene": args.scene,
                         "frames": timeline.total_frames,
+                        "mp4_frames": mp4_frames(output),
                         "video_sec": round(timeline.total_sec, 1),
                         "wall_sec": round(wall, 1),
                         "realtime_ratio": round(timeline.total_sec / wall, 2),
