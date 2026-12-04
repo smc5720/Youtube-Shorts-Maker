@@ -27,7 +27,7 @@ from ...schemas.quiz import (
     content_json_schema,
     validate_quiz,
 )
-from ...text_fit import line_overflow
+from ...text_fit import LineOverflow, line_overflow
 from .quiz_verifier import MIN_RUNS, verify
 
 if TYPE_CHECKING:
@@ -145,6 +145,11 @@ def line_violation(
     overflow = line_overflow(LINE_ELEMENTS[field], value, **kwargs)
     if overflow is None:
         return None
+    return describe_overflow(overflow, value)
+
+
+def describe_overflow(overflow: LineOverflow, value: str) -> str:
+    """줄 수 초과 하나의 CLI 문장. 완성된 문제 파일의 구조화된 오류(#203)도 이것으로 문장을 만든다."""
     return (
         f"{_FORMAT_LABELS.get(overflow.fmt, overflow.fmt)} 화면에서 {overflow.lines}줄이 된다 — "
         f"{overflow.size:g}px 글자는 {overflow.max_lines}줄까지다. 줄은 어절 단위로 바뀌어 글자 수 "

@@ -28,7 +28,7 @@ if shorts_type.produces(SCRIPT_ARTIFACT):     # 퀴즈는 False — 없는 것�
 from __future__ import annotations
 
 import importlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
@@ -139,19 +139,70 @@ class ContentReview(Protocol):
     def __call__(self, content: dict[str, Any], *, config: Config) -> list[ContentIssue]: ...
 
 
+Location = tuple[str | int, ...]
+"""파일 안의 자리 — YAML 칸 이름과 **1부터 센 번호**의 나열 (#203).
+
+`("questions", 2, "choices", 1)`은 둘째 문제의 첫째 보기, `("metadata", "titles", 3)`은 셋째 제목,
+`()`은 파일 전체다. 번호가 1부터인 것은 사람이 파일을 세는 방식이고 CLI 문장(`문제 2`)과 같은
+번호라서다 — 앱이 칸을 찾을 때 0부터 센 인덱스와 섞으면 한 칸씩 밀린다.
+"""
+
+
+@dataclass(frozen=True)
+class ContentProblem:
+    """완성된 콘텐츠 파일의 위반 하나 (#203, 앱 스펙 9.4).
+
+    **문장이 아니라 구조가 계약이다.** 앱은 `path`로 고칠 칸을 찾고 `kind`+`values`로 자기
+    문장(해요체, 스펙 7장)을 만든다 — `message`를 화면에 옮기거나 문자열로 종류를 가리면 CLI
+    문구를 다듬는 순간 앱이 깨진다. `message`는 타입이 같은 `kind`+`values`로 만든 CLI 문장이다.
+
+    **타입 어휘를 담지 않는다** (`ContentIssue`와 같은 경계). 종류 코드·칸 이름·값의 키는 타입이
+    정하고, 공통 코드는 네 칸을 옮길 뿐이다.
+    """
+
+    kind: str
+    """종류 코드. 타입 패키지가 목록을 소유한다(퀴즈는 `quiz_file.PROBLEM_KINDS`)."""
+
+    path: Location
+    """고칠 자리 (`Location`)."""
+
+    values: Mapping[str, Any]
+    """문장을 만드는 값 (상한·받은 값·형식 …). JSON으로 옮길 수 있는 값만 둔다."""
+
+    message: str
+    """CLI 문장. `kind`+`values`로 타입이 만든다."""
+
+    def payload(self) -> dict[str, Any]:
+        """api 응답 모양 — 튜플을 목록으로."""
+        return {
+            "kind": self.kind,
+            "path": list(self.path),
+            "values": dict(self.values),
+            "message": self.message,
+        }
+
+
 class ContentFileError(Exception):
     """사람이 완성한 콘텐츠 파일을 받을 수 없다 (#144).
 
     **위반을 전부 모아 한 번에 던진다.** 문제 다섯 개짜리 파일에서 첫 오류만 말하면 고칠 때마다
     한 번씩 다시 돌려야 한다. 각 줄이 어느 부분의 어느 칸인지를 말하는 것은 타입의 몫이다 —
     파이프라인은 줄을 옮겨 출력할 뿐 칸 이름을 모른다 (`ContentIssue`와 같은 경계).
+
+    위반은 구조(`problems`, #203)로 들고 CLI 줄(`messages`)은 거기서 나온다.
     """
 
-    def __init__(self, messages: list[str], *, source: Path | None = None) -> None:
-        self.messages = list(messages)
+    def __init__(
+        self, problems: Sequence[ContentProblem], *, source: Path | None = None
+    ) -> None:
+        self.problems = tuple(problems)
         self.source = source
         body = "\n".join(self.messages)
         super().__init__(f"{source}:\n{body}" if source is not None else body)
+
+    @property
+    def messages(self) -> list[str]:
+        return [problem.message for problem in self.problems]
 
 
 @dataclass(frozen=True)
@@ -226,6 +277,24 @@ class ContentSplitter(Protocol):
     def __call__(self, path: Path, *, config: Config) -> AuthoredSplit: ...
 
 
+class FieldCheck(Protocol):
+    """칸 하나의 값 → 글자 수·상한·형식별 줄 수·위반 (#203, 앱 스펙 9.1).
+
+    **생성 축이 아니다.** `config_check`와 같은 성격의 훅이다. 앱이 입력이 멈출 때마다 부르고,
+    판정은 파일 검사(`ContentLoader`)와 같은 함수가 낸다 — 앱이 세 번째 판정을 갖지 않게 한다.
+    돌려주는 dict는 JSON으로 옮길 수 있어야 하고 `problems`는 `ContentProblem.payload()` 목록이다.
+    글 칸이 아닌 자리면 `ValueError`다.
+    """
+
+    def __call__(self, path: Location, value: str, *, config: Config) -> dict[str, Any]: ...
+
+
+class FormLimits(Protocol):
+    """편집 화면이 쓰는 상한·범위·기본값 (#203, 앱 스펙 9.2). 앱은 이 값을 상수로 들지 않는다."""
+
+    def __call__(self, config: Config) -> dict[str, Any]: ...
+
+
 class SceneTemplate(Protocol):
     """콘텐츠 → `scenes.json` 초안.
 
@@ -272,6 +341,12 @@ class ShortsType:
     content_splitter: ContentSplitter | None = None
     """완성된 콘텐츠 파일 하나를 영상 여러 편으로 나눈다 (#154, `--format all`). 나눌 규칙이 없는
     타입은 선언하지 않는다."""
+
+    field_check: FieldCheck | None = None
+    """칸 하나의 판정 (#203). 완성된 콘텐츠 파일을 받지 않는 타입은 선언하지 않는다."""
+
+    form_limits: FormLimits | None = None
+    """편집 화면의 상한·범위 (#203). 완성된 콘텐츠 파일을 받지 않는 타입은 선언하지 않는다."""
 
     produces_script: bool = False
     """`script.txt`를 만드는가. 내레이션 대본을 쓰는 타입만 참이다."""
@@ -325,7 +400,8 @@ class ShortsType:
         """
         if self.content_loader is None:
             raise ContentFileError(
-                [f"{self.name} 타입은 완성된 콘텐츠 파일 입력을 받지 않는다"], source=path
+                [self._unsupported(f"{self.name} 타입은 완성된 콘텐츠 파일 입력을 받지 않는다")],
+                source=path,
             )
         return self.content_loader(path, config=config, video_format=video_format)
 
@@ -338,9 +414,35 @@ class ShortsType:
         """
         if self.content_splitter is None:
             raise ContentFileError(
-                [f"{self.name} 타입은 한 파일을 여러 편으로 나누지 않는다"], source=path
+                [self._unsupported(f"{self.name} 타입은 한 파일을 여러 편으로 나누지 않는다")],
+                source=path,
             )
         return self.content_splitter(path, config=config)
+
+    def check_field(self, path: Location, value: str, *, config: Config) -> dict[str, Any]:
+        """칸 하나를 판정한다 (`FieldCheck`).
+
+        Raises:
+            ShortsTypeError: 이 타입이 칸 판정을 선언하지 않았을 때.
+            ValueError: 글 칸이 아닌 자리일 때.
+        """
+        if self.field_check is None:
+            raise ShortsTypeError(f"{self.name} 타입은 칸 판정을 선언하지 않았다")
+        return self.field_check(path, value, config=config)
+
+    def limits(self, config: Config) -> dict[str, Any]:
+        """편집 화면의 상한·범위 (`FormLimits`).
+
+        Raises:
+            ShortsTypeError: 이 타입이 선언하지 않았을 때.
+        """
+        if self.form_limits is None:
+            raise ShortsTypeError(f"{self.name} 타입은 편집 화면 상한을 선언하지 않았다")
+        return self.form_limits(config)
+
+    @staticmethod
+    def _unsupported(message: str) -> ContentProblem:
+        return ContentProblem("unsupported", (), {}, message)
 
     def artifacts(self) -> tuple[str, ...]:
         """이 타입이 만드는 타입 전용 산출물 전부."""

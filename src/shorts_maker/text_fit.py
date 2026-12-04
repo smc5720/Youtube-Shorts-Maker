@@ -24,8 +24,8 @@
 - 보기는 높이 고정 한 줄이다(`white-space: nowrap`). 폭은 격자 칸에서 여백·테두리·라벨·간격을 뺀
   값이다. 라벨(A–D)은 글자 앞의 원이라 검사 문구에 붙이지 않는다(D1과 다르다).
 
-입력 검사(`quiz_generator.line_violation`)가 이 모듈의 `line_overflow`를 쓴다(#177 — 그 전에는 D1
-표의 `overlay.line_overflow`였다).
+입력 검사(`quiz_generator.line_violation`, `quiz_file`)가 이 모듈의 `line_overflow`를 쓴다(#177 — 그 전에는 D1
+표의 `overlay.line_overflow`였다). 앱의 칸 판정(#203)은 형식별 결과 `fits`를 받고 `line_overflow`도 그 위에 선다.
 """
 
 from __future__ import annotations
@@ -189,6 +189,17 @@ class LineOverflow:
     size: float
 
 
+def fits(
+    name: str, text: str, *, formats: Sequence[str] = tuple(CANVAS_OF_FORMAT)
+) -> dict[str, Fit]:
+    """형식 → `text`를 요소 `name`으로 그렸을 때의 추정 (#203).
+
+    앱의 칸 옆 표시(앱 스펙 8.2)와 입력 검사(`line_overflow`)가 이것 하나로 센다 — 앱이 받는 줄 수와
+    거부 판정이 다른 길로 나오면 "4 / 4줄인데 거부됐다"가 생긴다.
+    """
+    return {fmt: fit(name, text, CANVAS_OF_FORMAT[fmt]) for fmt in formats}
+
+
 def line_overflow(
     name: str, text: str, *, formats: Sequence[str] = tuple(CANVAS_OF_FORMAT)
 ) -> LineOverflow | None:
@@ -197,8 +208,7 @@ def line_overflow(
     한 파일이 두 형식을 만들 수 있어(#154) 기본은 모든 형식을 본다. 보기는 넘치면 `lines`가 2다
     (한 줄에 들어가지 않는다는 뜻이고 실제 줄 수가 아니다 — 보기 칸은 줄을 바꾸지 않는다).
     """
-    for fmt in formats:
-        result = fit(name, text, CANVAS_OF_FORMAT[fmt])
+    for fmt, result in fits(name, text, formats=formats).items():
         if result.overflows:
             return LineOverflow(fmt, result.lines, result.max_lines, result.size)
     return None

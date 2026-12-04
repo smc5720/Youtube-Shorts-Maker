@@ -31,6 +31,9 @@ SHORTS_TYPE = ShortsType(
     content_loader=quiz_file.load,
     # 한 파일 → 롱폼 1편 + 3~5문제 쇼츠 여러 편 (#154). 묶음 경계는 문제 수가 정한다.
     content_splitter=quiz_file.split,
+    # 새 앱 편집 화면의 칸 판정과 상한·범위 (#203). 파일 검사와 같은 함수를 지난다.
+    field_check=quiz_file.check_field,
+    form_limits=quiz_file.form_limits,
     # 낭독 대상이 `quiz.json`의 질문·정답 필드이므로 별도 대본이 없다 (PRD 6.2, 퀴즈 스펙 4장).
     produces_script=False,
     # 주제에서 바로 문제를 만든다. 요약할 원문이 없다.
