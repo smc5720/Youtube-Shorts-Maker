@@ -322,6 +322,40 @@ def test_adapter_classifies_failures(
     assert raised.value.retryable is retryable
 
 
+class HandshakeError(Exception):
+    """aiohttp의 `WSServerHandshakeError`처럼 `status`를 든 예외."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"{status}, message='Invalid response status'")
+        self.status = status
+
+
+def test_rejected_handshake_points_to_upgrading_edge_tts(tmp_path: Path) -> None:
+    """403은 낡은 클라이언트 값 때문이라 재시도해도 같다 (#183)."""
+    stream = FakeStream()
+    stream.error = HandshakeError(403)
+    target = EdgeTTSProvider(voice="ko-KR-SunHiNeural", stream=stream)
+
+    with pytest.raises(TTSError) as raised:
+        target.synthesize(TEXT, tmp_path / "seg.mp3")
+
+    assert "pip install -U edge-tts" in str(raised.value)
+    assert "403" in str(raised.value)
+    assert raised.value.retryable is False
+
+
+def test_other_handshake_statuses_stay_retryable(tmp_path: Path) -> None:
+    stream = FakeStream()
+    stream.error = HandshakeError(503)
+    target = EdgeTTSProvider(voice="ko-KR-SunHiNeural", stream=stream)
+
+    with pytest.raises(TTSError) as raised:
+        target.synthesize(TEXT, tmp_path / "seg.mp3")
+
+    assert "pip install -U" not in str(raised.value)
+    assert raised.value.retryable is True
+
+
 def test_adapter_does_not_leave_an_empty_file_when_no_audio_arrives(
     tmp_path: Path,
 ) -> None:

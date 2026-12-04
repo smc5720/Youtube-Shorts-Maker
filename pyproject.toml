@@ -16,7 +16,7 @@ dependencies = [
     "pyyaml>=6.0",  # config.yaml 파싱 (#6)
     # 기본 TTS provider (#14). 비공식 엔드포인트를 쓰므로 예고 없이 깨질 수 있다 —
     # 승격 경로는 스파이크 #2 5.2에 있다. 하한은 실측에 쓴 버전이다.
-    "edge-tts>=7.2.8",
+    "edge-tts>=7.3.0",
 ]
 
 [project.optional-dependencies]
