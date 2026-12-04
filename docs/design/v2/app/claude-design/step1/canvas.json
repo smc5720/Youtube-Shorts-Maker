@@ -1,0 +1,325 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-04T11:56:55Z"
+ },
+ "title": "Quizcast 앱 디자인 v2",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 2400,
+   "h": 1900,
+   "title": "화면 구조안"
+  },
+  "P-Prototype.dc.html": {
+   "x": 2560,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "▶ 클릭 가능한 프로토타입 · 홈 → 편집 → 미리 보기 → 만들기 → 결과",
+   "is_interactive": true
+  },
+  "T-Checklist.dc.html": {
+   "x": 4120,
+   "y": 0,
+   "w": 1800,
+   "h": 1500,
+   "title": "원칙 점검표"
+  },
+  "S01-home-first.dc.html": {
+   "x": 0,
+   "y": 2400,
+   "w": 1440,
+   "h": 900,
+   "title": "홈 · 처음 연 상태"
+  },
+  "S02-home.dc.html": {
+   "x": 1520,
+   "y": 2400,
+   "w": 1440,
+   "h": 900,
+   "title": "홈 · 최근 파일과 끝나지 않은 작업"
+  },
+  "S03-editor-new.dc.html": {
+   "x": 3040,
+   "y": 2400,
+   "w": 1440,
+   "h": 900,
+   "title": "편집 · 새 퀴즈 (빈칸)"
+  },
+  "S04-editor-quiz.dc.html": {
+   "x": 4560,
+   "y": 2400,
+   "w": 1440,
+   "h": 900,
+   "title": "편집 · quiz.yaml 문제 2"
+  },
+  "S05-editor-errors.dc.html": {
+   "x": 0,
+   "y": 3700,
+   "w": 1440,
+   "h": 900,
+   "title": "편집 · 고칠 곳 (글자 수 안인데 5줄)"
+  },
+  "S06-editor-intro.dc.html": {
+   "x": 1520,
+   "y": 3700,
+   "w": 1440,
+   "h": 900,
+   "title": "편집 · 시작과 마무리 (마무리 글자 수 초과)"
+  },
+  "S07-editor-choices.dc.html": {
+   "x": 3040,
+   "y": 3700,
+   "w": 1440,
+   "h": 900,
+   "title": "편집 · 보기 선택형 (quiz-choices.yaml)"
+  },
+  "S08-editor-choices-max.dc.html": {
+   "x": 4560,
+   "y": 3700,
+   "w": 1440,
+   "h": 900,
+   "title": "편집 · 보기 4개 × 14자"
+  },
+  "S09-editor-long30.dc.html": {
+   "x": 0,
+   "y": 5000,
+   "w": 1440,
+   "h": 900,
+   "title": "편집 · 30문제 롱폼 · 20자 정답"
+  },
+  "S10-editor-one-char.dc.html": {
+   "x": 1520,
+   "y": 5000,
+   "w": 1440,
+   "h": 900,
+   "title": "편집 · 30문제 · 1자 정답"
+  },
+  "S11-editor-review.dc.html": {
+   "x": 3040,
+   "y": 5000,
+   "w": 1440,
+   "h": 900,
+   "title": "편집 · 확인 필요 (자동 생성 문제)"
+  },
+  "S12-editor-upload.dc.html": {
+   "x": 4560,
+   "y": 5000,
+   "w": 1440,
+   "h": 900,
+   "title": "편집 · 업로드 정보 (40자 제목, 전부)"
+  },
+  "S13-editor-theme-music.dc.html": {
+   "x": 0,
+   "y": 6300,
+   "w": 1440,
+   "h": 900,
+   "title": "편집 · 테마 페이퍼 + 배경음악"
+  },
+  "S14-preview-loading.dc.html": {
+   "x": 1520,
+   "y": 6300,
+   "w": 1440,
+   "h": 900,
+   "title": "미리 보기 · 준비 중"
+  },
+  "S15-preview-shorts.dc.html": {
+   "x": 3040,
+   "y": 6300,
+   "w": 1440,
+   "h": 900,
+   "title": "미리 보기 · 쇼츠 11장"
+  },
+  "S16-preview-choices.dc.html": {
+   "x": 4560,
+   "y": 6300,
+   "w": 1440,
+   "h": 900,
+   "title": "미리 보기 · 보기 선택형 쇼츠"
+  },
+  "S18-preview-lightbox.dc.html": {
+   "x": 0,
+   "y": 7600,
+   "w": 1440,
+   "h": 900,
+   "title": "미리 보기 · 전부 · 쇼츠 3 · 크게 보기"
+  },
+  "S19-job-running.dc.html": {
+   "x": 1520,
+   "y": 7600,
+   "w": 1440,
+   "h": 900,
+   "title": "만드는 중 · 전부 7편 (편집을 계속 볼 수 있음)"
+  },
+  "S20-result-shorts.dc.html": {
+   "x": 3040,
+   "y": 7600,
+   "w": 1440,
+   "h": 900,
+   "title": "결과 · 쇼츠 1편 · 업로드 정보 펼침"
+  },
+  "S21-result-all7.dc.html": {
+   "x": 4560,
+   "y": 7600,
+   "w": 1440,
+   "h": 900,
+   "title": "결과 · 전부 7편 (1편 실패, 원문 펼침)"
+  },
+  "S22-result-skip.dc.html": {
+   "x": 0,
+   "y": 8900,
+   "w": 1440,
+   "h": 900,
+   "title": "결과 · 전부 · 롱폼 건너뜀"
+  },
+  "S23-job-failed.dc.html": {
+   "x": 1520,
+   "y": 8900,
+   "w": 1440,
+   "h": 900,
+   "title": "작업 실패 · 인터넷 (이어서 만들기)"
+  },
+  "S24-env-ffmpeg.dc.html": {
+   "x": 3040,
+   "y": 8900,
+   "w": 1440,
+   "h": 900,
+   "title": "환경 오류 · FFmpeg 없음"
+  },
+  "S25-editor-1280.dc.html": {
+   "x": 4560,
+   "y": 8900,
+   "w": 1280,
+   "h": 720,
+   "title": "최소 창 1280×720 · 보기 4개 × 14자"
+  },
+  "S17-preview-long92.dc.html": {
+   "x": 6160,
+   "y": 6300,
+   "w": 1440,
+   "h": 2700,
+   "title": "미리 보기 · 롱폼 92장 (전체 높이)"
+  },
+  "App.dc.html": {
+   "x": 6160,
+   "y": 2400,
+   "w": 1440,
+   "h": 900,
+   "title": "컴포넌트 · App (모든 화면이 이 하나를 씀)"
+  },
+  "Scene.dc.html": {
+   "x": 6160,
+   "y": 3460,
+   "w": 270,
+   "h": 480,
+   "title": "컴포넌트 · 영상 장면 썸네일"
+  },
+  "T-Tokens.dc.html": {
+   "x": 0,
+   "y": 10200,
+   "w": 2200,
+   "h": 2100,
+   "title": "디자인 토큰"
+  },
+  "T-Components.dc.html": {
+   "x": 2320,
+   "y": 10200,
+   "w": 2200,
+   "h": 2300,
+   "title": "컴포넌트와 상태"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "P-Prototype.dc.html",
+  "T-Checklist.dc.html",
+  "S01-home-first.dc.html",
+  "S02-home.dc.html",
+  "S03-editor-new.dc.html",
+  "S04-editor-quiz.dc.html",
+  "S05-editor-errors.dc.html",
+  "S06-editor-intro.dc.html",
+  "S07-editor-choices.dc.html",
+  "S08-editor-choices-max.dc.html",
+  "S09-editor-long30.dc.html",
+  "S10-editor-one-char.dc.html",
+  "S11-editor-review.dc.html",
+  "S12-editor-upload.dc.html",
+  "S13-editor-theme-music.dc.html",
+  "S14-preview-loading.dc.html",
+  "S15-preview-shorts.dc.html",
+  "S16-preview-choices.dc.html",
+  "S18-preview-lightbox.dc.html",
+  "S19-job-running.dc.html",
+  "S20-result-shorts.dc.html",
+  "S21-result-all7.dc.html",
+  "S22-result-skip.dc.html",
+  "S23-job-failed.dc.html",
+  "S24-env-ffmpeg.dc.html",
+  "S25-editor-1280.dc.html",
+  "S17-preview-long92.dc.html",
+  "App.dc.html",
+  "Scene.dc.html",
+  "T-Tokens.dc.html",
+  "T-Components.dc.html"
+ ],
+ "notes": {
+  "r0": {
+   "x": 0,
+   "y": 2100,
+   "text": "홈 · 새 퀴즈 · 파일 열기 (3.1)",
+   "kind": "title1",
+   "maxW": 6000
+  },
+  "r1": {
+   "x": 0,
+   "y": 3400,
+   "text": "입력 오류는 칸 옆에 · 보기 선택형 (3.1 · 원칙 5)",
+   "kind": "title1",
+   "maxW": 6000
+  },
+  "r2": {
+   "x": 0,
+   "y": 4700,
+   "text": "데이터 양 끝 · 30문제 · 20자/1자 정답 · 확인 필요 (3.4)",
+   "kind": "title1",
+   "maxW": 6000
+  },
+  "r3": {
+   "x": 0,
+   "y": 6000,
+   "text": "테마·배경음악 (3.5) · 미리 보기 (3.3)",
+   "kind": "title1",
+   "maxW": 6000
+  },
+  "r4": {
+   "x": 0,
+   "y": 7300,
+   "text": "미리 보기 크게 보기 · 만드는 중 · 결과 (3.3)",
+   "kind": "title1",
+   "maxW": 6000
+  },
+  "r5": {
+   "x": 0,
+   "y": 8600,
+   "text": "건너뜀 · 실패와 이어서 만들기 (3.6) · 환경 오류 · 최소 창",
+   "kind": "title1",
+   "maxW": 6000
+  },
+  "sys": {
+   "x": 0,
+   "y": 9900,
+   "text": "디자인 토큰 · 컴포넌트 상태",
+   "kind": "title1",
+   "maxW": 4520
+  }
+ },
+ "designSystems": []
+}

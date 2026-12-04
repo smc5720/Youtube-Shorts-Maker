@@ -1,0 +1,809 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Quizcast 앱</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:"Pretendard";font-weight:500;src:url(/_blob/8078c56cbe8b3efb74a040919e48c081) format("opentype")}
+@font-face{font-family:"Pretendard";font-weight:700;src:url(/_blob/733586e25aad8c8f79a15979ab55ff6b) format("opentype")}
+@font-face{font-family:"Pretendard";font-weight:800;src:url(/_blob/8699cd8c3b10118dc80c04e99960f046) format("opentype")}
+body{margin:0}
+.qa{font-family:Pretendard,sans-serif;font-weight:500;font-size:14px;line-height:22px;color:#17171C;background:#F6F6F9;position:relative;overflow:hidden;display:flex;flex-direction:column}.qa *{box-sizing:border-box}.qa p,.qa h1,.qa h2,.qa h3,.qa ul,.qa ol{margin:0}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:10px;border:1px solid transparent;font:700 14px/20px Pretendard,sans-serif;cursor:pointer;white-space:nowrap;text-decoration:none}.b svg{flex:none}.b-p{background:#4F46E5;color:#fff}.b-p:hover,.b-p.is-hover{background:#4338CA}.b-s{background:#fff;color:#17171C;border-color:#D5D5DE}.b-s:hover,.b-s.is-hover{background:#F2F2F7;border-color:#BDBDC9}.b-g{background:transparent;color:#3D3D48}.b-g:hover,.b-g.is-hover{background:#EBEBF2}.b-d{background:#fff;color:#B42318;border-color:#F0C3BE}.b-d:hover,.b-d.is-hover{background:#FDF1EF}.b:focus-visible,.b.is-focus,.ic:focus-visible,.ic.is-focus{outline:none;box-shadow:0 0 0 2px #fff,0 0 0 4px #4F46E5}.b:disabled,.b.is-dis{background:#ECECF1;color:#8C8C98;border-color:transparent;cursor:not-allowed}.b-lg{height:52px;padding:0 24px;font-size:16px;border-radius:12px}.b-sm{height:32px;padding:0 12px;font-size:13px;border-radius:8px}
+.ic{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:#4B4B57;cursor:pointer}.ic:hover,.ic.is-hover{background:#EBEBF2;color:#17171C}.ic:disabled{color:#B5B5C0;background:transparent;cursor:not-allowed}
+.in{display:block;width:100%;border:1px solid #D5D5DE;border-radius:10px;background:#fff;padding:9px 12px;font:500 15px/24px Pretendard,sans-serif;color:#17171C;resize:none}.in::placeholder{color:#8C8C98}.in:hover,.in.is-hover{border-color:#B4B4C2}.in:focus,.in.is-focus{outline:none;border-color:#4F46E5;box-shadow:0 0 0 3px rgba(79,70,229,.18)}.in.is-err{border-color:#D92D20;box-shadow:0 0 0 3px rgba(217,45,32,.10)}.in:disabled,.in.is-dis{background:#F3F3F7;color:#73737F;border-color:#E3E3EA}
+.lb{font:700 13px/20px Pretendard,sans-serif;color:#2E2E38}.mt{font:500 12px/18px Pretendard,sans-serif;color:#5F5F6B;font-variant-numeric:tabular-nums;white-space:nowrap}.mt.is-err{color:#B42318;font-weight:700}.er{display:flex;gap:6px;align-items:flex-start;font:500 13px/20px Pretendard,sans-serif;color:#B42318}
+.sg{display:inline-flex;padding:3px;background:#EBEBF1;border-radius:10px;gap:2px}.sg button{height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;font:700 13px/20px Pretendard,sans-serif;color:#4B4B57;cursor:pointer}.sg button:hover{color:#17171C}.sg button[aria-pressed=true]{background:#fff;color:#17171C;box-shadow:0 1px 2px rgba(16,16,24,.14)}.sg button:focus-visible{outline:none;box-shadow:0 0 0 2px #4F46E5}
+.bd{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font:700 12px/16px Pretendard,sans-serif;white-space:nowrap}.bd-w{background:#FDEFD6;color:#8A3B08}.bd-e{background:#FDE7E4;color:#B42318}.bd-s{background:#E2F4E8;color:#126B3B}.bd-n{background:#EBEBF1;color:#4B4B57}.bd-a{background:#EBEAFE;color:#3B33C4}
+.ri{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 10px;border-radius:10px;border:1px solid transparent;background:transparent;cursor:pointer;font:inherit;color:inherit}.ri:hover,.ri.is-hover{background:#EBEBF2}.ri.is-on{background:#fff;border-color:#D5D5DE;box-shadow:0 1px 2px rgba(16,16,24,.06)}.ri:focus-visible{outline:none;box-shadow:0 0 0 2px #4F46E5}
+.oc{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;padding:10px 12px;border:1px solid #D5D5DE;border-radius:12px;background:#fff;cursor:pointer;font:inherit;color:inherit}.oc:hover,.oc.is-hover{border-color:#B4B4C2}.oc.is-on{border:2px solid #4F46E5;padding:9px 11px;background:#F6F5FF}.oc:disabled,.oc.is-dis{background:#F6F6F9;cursor:not-allowed}.oc:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(79,70,229,.3)}
+.tt{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px;border:1px solid #D5D5DE;border-radius:12px;background:#fff;cursor:pointer;font:700 12px/16px Pretendard,sans-serif;color:#2E2E38}.tt:hover{border-color:#B4B4C2}.tt.is-on{border:2px solid #4F46E5;padding:5px;color:#3B33C4}.tt:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(79,70,229,.3)}
+.cd{background:#fff;border:1px solid #E3E3EA;border-radius:16px}.pb{height:6px;border-radius:3px;background:#E3E3EC;overflow:hidden}.pb>div{height:6px;border-radius:3px;background:#4F46E5}.sc{overflow:auto}.st{display:flex;flex-direction:column;gap:6px;padding:0;border:0;background:transparent;cursor:pointer;font:700 12px/16px Pretendard,sans-serif;color:#4B4B57;border-radius:10px}.st:hover>span:first-child{box-shadow:0 0 0 2px #4F46E5}.st:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(79,70,229,.4)}
+@keyframes qspin{to{transform:rotate(360deg)}}@keyframes qshim{0%{background-position:-200px 0}100%{background-position:200px 0}}.spin{animation:qspin .9s linear infinite}.skel{background:linear-gradient(90deg,#E6E6EE 0%,#F2F2F7 50%,#E6E6EE 100%);background-size:400px 100%;animation:qshim 1.4s linear infinite;border-radius:8px}
+</style>
+</helmet>
+<div class="qa" style="width: {{W}}px; height: {{H}}px">
+
+<header style="flex: none; height: 56px; display: flex; align-items: center; gap: 16px; padding: 0 16px 0 20px; background: #FFFFFF; border-bottom: 1px solid #E3E3EA">
+<button class="b b-g" style="padding: 0 8px; gap: 10px" onClick="{{ goHome }}" aria-label="Quizcast 홈">
+<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#4F46E5"></rect><circle cx="13" cy="13" r="6.5" fill="none" stroke="#FFFFFF" stroke-width="2.6"></circle><path d="M16.5 16.2 L22 19.4 L16.5 22.6 Z" fill="#FFFFFF"></path></svg>
+<span style="font: 800 17px/24px Pretendard, sans-serif; letter-spacing: -0.01em; color: #17171C">Quizcast</span>
+</button>
+<sc-if value="{{ inFile }}" hint-placeholder-val="{{ true }}">
+<div style="width: 1px; height: 24px; background: #E3E3EA"></div>
+<div style="display: flex; align-items: center; gap: 10px; min-width: 0">
+<span style="font: 700 14px/20px Pretendard, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px">{{fileName}}</span>
+<sc-if value="{{ unsaved }}" hint-placeholder-val="{{ false }}"><span class="bd bd-n">저장 안 됨</span></sc-if>
+<sc-if value="{{ savedShow }}" hint-placeholder-val="{{ true }}"><span class="mt">저장됨</span></sc-if>
+</div>
+<nav aria-label="단계" class="sg" style="margin-left: 12px">
+<button aria-pressed="{{ isEditor }}" onClick="{{ goEditor }}">편집</button>
+<button aria-pressed="{{ isPreview }}" onClick="{{ goPreview }}">미리 보기</button>
+</nav>
+<div style="flex: 1"></div>
+<button class="b b-s b-sm" onClick="{{ save }}" disabled="{{ saveDisabled }}">저장 · Ctrl+S</button>
+</sc-if>
+</header>
+
+<div style="flex: 1 1 auto; min-height: 0; display: flex; position: relative">
+
+<sc-if value="{{ isHome }}" hint-placeholder-val="{{ false }}">
+<main class="sc" style="flex: 1; display: flex; justify-content: center; padding: 72px 32px 48px">
+<div style="width: 100%; max-width: 640px; display: flex; flex-direction: column; gap: 40px">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center">
+<svg width="72" height="72" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#4F46E5"></rect><circle cx="13" cy="13" r="6.5" fill="none" stroke="#FFFFFF" stroke-width="2.6"></circle><path d="M16.5 16.2 L22 19.4 L16.5 22.6 Z" fill="#FFFFFF"></path></svg>
+<h1 style="font: 800 34px/42px Pretendard, sans-serif; letter-spacing: -0.02em">Quizcast</h1>
+<p style="font-size: 16px; line-height: 26px; color: #4B4B57">문제와 정답을 쓰면 낭독이 붙은 퀴즈 영상이 나와요.</p>
+<div style="display: flex; gap: 12px; margin-top: 8px">
+<button class="b b-p b-lg" onClick="{{ newQuiz }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>새 퀴즈 만들기</button>
+<button class="b b-s b-lg" onClick="{{ openFile }}">문제 파일 열기</button>
+</div>
+</div>
+<sc-if value="{{ hasResume }}" hint-placeholder-val="{{ false }}">
+<section class="cd" style="padding: 18px 20px; display: flex; gap: 14px; align-items: center; border-color: #F3D19A; background: #FFFBF2">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v6M12 16.5v.5"></path></svg>
+<div style="flex: 1; min-width: 0">
+<p style="font-weight: 700">끝나지 않은 작업이 있어요</p>
+<p style="font-size: 13px; line-height: 20px; color: #4B4B57">world-30.yaml · 전부 · 7편 중 2편 완성 후 멈춤 — 인터넷 연결을 확인하세요(낭독 합성 실패)</p>
+</div>
+<button class="b b-s" onClick="{{ resume }}">이어서 만들기</button>
+</section>
+</sc-if>
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="font: 700 13px/20px Pretendard, sans-serif; color: #4B4B57">최근 파일</h2>
+<sc-if value="{{ hasRecent }}" hint-placeholder-val="{{ true }}">
+<div class="cd" style="padding: 6px">
+<sc-for list="{{ recent }}" as="r" hint-placeholder-count="3">
+<button class="ri" style="padding: 12px" onClick="{{ r.open }}">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5F5F6B" stroke-width="1.8" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4"></path></svg>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 700">{{r.name}}</span><span class="mt" style="overflow: hidden; text-overflow: ellipsis">{{r.path}}</span></span>
+<span class="mt">{{r.meta}}</span><span class="mt" style="width: 88px; text-align: right">{{r.when}}</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ noRecent }}" hint-placeholder-val="{{ false }}">
+<div class="cd" style="padding: 24px; text-align: center; border-style: dashed; color: #4B4B57">
+<p>아직 연 파일이 없어요. 다른 편집기에서 쓴 문제 파일도 그대로 열려요.</p>
+</div>
+</sc-if>
+</section>
+</div>
+</main>
+</sc-if>
+
+<sc-if value="{{ isEditor }}" hint-placeholder-val="{{ true }}">
+<aside class="sc" style="flex: none; width: {{railW}}px; border-right: 1px solid #E3E3EA; background: #F6F6F9; padding: 16px 12px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 0 4px">
+<p class="lb">문제 형식</p>
+<div class="sg" role="group" aria-label="문제 형식" style="width: 100%"><button style="flex: 1" aria-pressed="{{ modeOpen }}" onClick="{{ setOpen }}">주관식</button><button style="flex: 1" aria-pressed="{{ modeChoice }}" onClick="{{ setChoice }}">보기 선택형</button></div>
+<p class="mt" style="white-space: normal">한 파일의 모든 문제가 같은 형식이에요.</p>
+</div>
+<nav aria-label="목차" style="display: flex; flex-direction: column; gap: 2px">
+<button class="ri {{introItem.cls}}" onClick="{{ introItem.pick }}">
+<span style="flex: none; width: 26px; height: 26px; border-radius: 8px; background: #EBEAFE; color: #3B33C4; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 4l14 8-14 8z"></path></svg></span>
+<span style="flex: 1; font-weight: 700">시작과 마무리</span>
+<sc-if value="{{ introItem.hasBadge }}" hint-placeholder-val="{{ false }}"><span class="bd {{introItem.badgeCls}}">{{introItem.badge}}</span></sc-if>
+</button>
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 6px 4px">
+<p class="lb">문제 {{qCount}}개</p>
+<sc-if value="{{ hasReview }}" hint-placeholder-val="{{ false }}"><button class="bd bd-w" style="border: 0; cursor: pointer" onClick="{{ jumpReview }}">확인 필요 {{reviewCount}}</button></sc-if>
+</div>
+<sc-for list="{{ railQs }}" as="it" hint-placeholder-count="3">
+<button class="ri {{it.cls}}" onClick="{{ it.pick }}">
+<span style="flex: none; width: 26px; height: 26px; border-radius: 8px; background: #FFFFFF; border: 1px solid #D5D5DE; display: flex; align-items: center; justify-content: center; font: 800 12px/16px Pretendard, sans-serif; color: #3D3D48">{{it.num}}</span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; color: {{it.titleColor}}">{{it.title}}</span><span class="mt" style="overflow: hidden; text-overflow: ellipsis">{{it.sub}}</span></span>
+<sc-if value="{{ it.hasErr }}" hint-placeholder-val="{{ false }}"><span class="bd bd-e" aria-label="고칠 곳 {{it.errN}}곳">{{it.errN}}</span></sc-if>
+<sc-if value="{{ it.review }}" hint-placeholder-val="{{ false }}"><span class="bd bd-w">확인 필요</span></sc-if>
+</button>
+</sc-for>
+<button class="b b-g b-sm" style="justify-content: flex-start; margin: 4px 0 8px" onClick="{{ addQ }}" disabled="{{ addDisabled }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>문제 추가</button>
+<button class="ri {{uploadItem.cls}}" onClick="{{ uploadItem.pick }}">
+<span style="flex: none; width: 26px; height: 26px; border-radius: 8px; background: #EBEBF1; color: #3D3D48; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"></path></svg></span>
+<span style="flex: 1; font-weight: 700">업로드 정보</span>
+<sc-if value="{{ uploadItem.hasBadge }}" hint-placeholder-val="{{ false }}"><span class="bd {{uploadItem.badgeCls}}">{{uploadItem.badge}}</span></sc-if>
+</button>
+</nav>
+</aside>
+
+<main class="sc" style="flex: 1 1 auto; min-width: 0; padding: 28px {{padX}}px 40px">
+<div style="max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; align-items: center; gap: 8px">
+<div style="flex: 1; min-width: 0">
+<p class="mt">{{panelKicker}}</p>
+<h1 style="font: 800 24px/32px Pretendard, sans-serif; letter-spacing: -0.01em">{{panelTitle}}</h1>
+</div>
+<sc-if value="{{ isQ }}" hint-placeholder-val="{{ true }}">
+<button class="ic" aria-label="위로 옮기기" onClick="{{ moveUp }}" disabled="{{ upDisabled }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+<button class="ic" aria-label="아래로 옮기기" onClick="{{ moveDown }}" disabled="{{ downDisabled }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
+<button class="ic" aria-label="이 문제 지우기" onClick="{{ delQ }}" disabled="{{ delDisabled }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg></button>
+</sc-if>
+</div>
+
+<sc-if value="{{ showReview }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; background: #FFF7E8; border: 1px solid #F3D19A">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 1px"><path d="M12 3l9.5 17h-19z"></path><path d="M12 10v4M12 17v.5"></path></svg>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<p style="font-weight: 700; color: #7A3306">확인 필요 · 자동으로 만든 문제예요</p>
+<p style="color: #5C2A06">{{reviewReason}}</p>
+</div>
+<button class="b b-s b-sm" onClick="{{ confirmReview }}">확인했어요</button>
+</div>
+</sc-if>
+<sc-if value="{{ showConfirmed }}" hint-placeholder-val="{{ false }}">
+<p class="mt" style="display: flex; gap: 6px; align-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#126B3B" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>사람이 확인했어요</p>
+</sc-if>
+
+<sc-for list="{{ fields }}" as="f" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><label class="lb" for="{{f.id}}">{{f.label}}</label><span class="mt {{f.metaCls}}">{{f.meta}}</span></div>
+<textarea id="{{f.id}}" class="in {{f.cls}}" rows="{{f.rows}}" value="{{f.value}}" placeholder="{{f.ph}}" onChange="{{f.onChange}}"></textarea>
+<sc-if value="{{ f.hasErr }}" hint-placeholder-val="{{ false }}"><p class="er"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="12" cy="12" r="9"></circle><path d="M12 7.5v5.5M12 16.5v.5"></path></svg>{{f.err}}</p></sc-if>
+</div>
+</sc-for>
+
+<sc-if value="{{ showChoices }}" hint-placeholder-val="{{ false }}">
+<fieldset style="border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; justify-content: space-between"><legend class="lb" style="padding: 0">보기 — 정답 하나를 고르세요</legend><span class="mt">{{choiceCountText}}</span></div>
+<sc-for list="{{ choiceRows }}" as="c" hint-placeholder-count="4">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 12px; border: 1px solid {{c.bd}}; background: {{c.bg}}">
+<input type="radio" name="answer-pick" checked="{{ c.checked }}" onChange="{{ c.pick }}" aria-label="{{c.label}}를 정답으로" style="width: 18px; height: 18px; accent-color: #4F46E5; margin: 0">
+<span style="flex: none; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 800 12px/16px Pretendard, sans-serif; background: {{c.labBg}}; color: {{c.labColor}}">{{c.label}}</span>
+<input class="in {{c.cls}}" style="flex: 1; min-width: 0" value="{{c.value}}" onChange="{{c.onChange}}" aria-label="보기 {{c.label}}" placeholder="보기 {{c.label}}">
+<span class="mt {{c.metaCls}}" style="width: 52px; text-align: right">{{c.meta}}</span>
+<sc-if value="{{ c.isOk }}" hint-placeholder-val="{{ false }}"><span class="bd bd-s">정답</span></sc-if>
+<button class="ic" aria-label="보기 {{c.label}} 지우기" onClick="{{ c.remove }}" disabled="{{ c.noRemove }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+<sc-if value="{{ c.hasErr }}" hint-placeholder-val="{{ false }}"><p class="er" style="padding-left: 12px">{{c.err}}</p></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{ choiceSetErr }}" hint-placeholder-val="{{ false }}"><p class="er">{{choiceSetMsg}}</p></sc-if>
+<button class="b b-g b-sm" style="align-self: flex-start" onClick="{{ addChoice }}" disabled="{{ addChoiceDisabled }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>보기 추가 (최대 4개)</button>
+</fieldset>
+</sc-if>
+
+<sc-if value="{{ isQ }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; gap: 24px; padding-top: 6px; border-top: 1px solid #E3E3EA">
+<div style="display: flex; flex-direction: column; gap: 6px; padding-top: 14px">
+<p class="lb" id="cd-label">카운트다운 <span class="mt">선택</span></p>
+<div role="group" aria-labelledby="cd-label" style="display: flex; align-items: center; gap: 4px">
+<button class="ic" style="border: 1px solid #D5D5DE; background: #fff" aria-label="1초 줄이기" onClick="{{ cdMinus }}">−</button>
+<span style="min-width: 92px; text-align: center; font-weight: 700">{{cdText}}</span>
+<button class="ic" style="border: 1px solid #D5D5DE; background: #fff" aria-label="1초 늘리기" onClick="{{ cdPlus }}">+</button>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding-top: 14px">
+<p class="lb" id="df-label">난이도 <span class="mt">선택</span></p>
+<div class="sg" role="group" aria-labelledby="df-label">
+<sc-for list="{{ diffs }}" as="d" hint-placeholder-count="3"><button aria-pressed="{{ d.on }}" onClick="{{ d.pick }}">{{d.label}}</button></sc-for>
+</div>
+</div>
+</div>
+<div style="display: flex; justify-content: space-between; padding-top: 8px">
+<button class="b b-g" onClick="{{ prevQ }}" disabled="{{ prevDisabled }}">← 이전 문제</button>
+<button class="b b-g" onClick="{{ nextQ }}" disabled="{{ nextDisabled }}">다음 문제 →</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ isUpload }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between"><p class="lb">태그</p><span class="mt {{tagMetaCls}}">{{tagMeta}}</span></div>
+<div class="in" style="display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; min-height: 46px">
+<sc-for list="{{ tags }}" as="t" hint-placeholder-count="4"><span class="bd bd-a" style="height: 28px; padding: 0 6px 0 10px; font-size: 13px">#{{t.text}}<button class="ic" style="width: 20px; height: 20px; color: #3B33C4" aria-label="태그 {{t.text}} 빼기" onClick="{{ t.remove }}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span></sc-for>
+<input aria-label="태그 추가" placeholder="태그를 쓰고 Enter" onKeyDown="{{ tagKey }}" style="flex: 1; min-width: 140px; border: 0; outline: none; font: 500 15px/24px Pretendard, sans-serif; background: transparent">
+</div>
+<sc-if value="{{ tagErr }}" hint-placeholder-val="{{ false }}"><p class="er">태그를 1개 이상 넣어 주세요</p></sc-if>
+</div>
+<sc-if value="{{ showShortsMeta }}" hint-placeholder-val="{{ false }}">
+<div class="cd" style="padding: 16px 18px; display: flex; align-items: center; gap: 12px">
+<div style="flex: 1"><p style="font-weight: 700">쇼츠 편 업로드 정보 <span class="mt">선택</span></p><p class="mt" style="white-space: normal">비워 두면 쇼츠 편도 위 정보를 그대로 써요.</p></div>
+<button class="b b-s b-sm">따로 쓰기</button>
+</div>
+</sc-if>
+</sc-if>
+</div>
+</main>
+
+<aside class="sc" style="flex: none; width: {{panelW}}px; border-left: 1px solid #E3E3EA; background: #FFFFFF; display: flex; flex-direction: column">
+<div style="flex: 1; padding: 18px 18px 8px; display: flex; flex-direction: column; gap: 22px">
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 class="lb">형식</h2>
+<sc-for list="{{ formats }}" as="o" hint-placeholder-count="3">
+<button class="oc {{o.cls}}" onClick="{{ o.pick }}" disabled="{{ o.dis }}" aria-pressed="{{ o.on }}">
+<span style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 800; color: {{o.titleColor}}">{{o.title}}</span><span class="mt">{{o.range}}</span></span>
+<span class="mt" style="white-space: normal; color: {{o.subColor}}">{{o.sub}}</span>
+</button>
+</sc-for>
+</section>
+<section style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between"><h2 class="lb">테마</h2><span class="mt">영상 색만 바뀌어요</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax({{tileMin}}px, 1fr)); gap: 8px">
+<sc-for list="{{ themeTiles }}" as="t" hint-placeholder-count="3">
+<button class="tt {{t.cls}}" onClick="{{ t.pick }}" aria-pressed="{{ t.on }}">
+<dc-import name="Scene" s="{{ t.s }}" w="{{ t.w }}" radius="6" hint-size="{{t.hint}}"></dc-import>
+<span>{{t.label}}</span>
+</button>
+</sc-for>
+</div>
+</section>
+<section style="display: flex; flex-direction: column; gap: 8px">
+<h2 class="lb">배경음악</h2>
+<sc-if value="{{ noMusic }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: center; gap: 10px"><span style="flex: 1; color: #4B4B57">없음 <span class="mt">기본</span></span><button class="b b-s b-sm" onClick="{{ pickMusic }}">음악 파일 고르기</button></div>
+</sc-if>
+<sc-if value="{{ hasMusic }}" hint-placeholder-val="{{ false }}">
+<div class="cd" style="padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; border-radius: 12px">
+<div style="display: flex; align-items: center; gap: 8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 18V6l11-2v12"></path><circle cx="6" cy="18" r="3"></circle><circle cx="17" cy="16" r="3"></circle></svg><span style="flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{musicName}}</span><button class="ic" aria-label="배경음악 빼기" onClick="{{ clearMusic }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+<label style="display: flex; align-items: center; gap: 10px"><span class="mt">음량</span><input type="range" min="0" max="100" value="{{ vol }}" onChange="{{ setVol }}" style="flex: 1; accent-color: #4F46E5"><span class="mt" style="width: 36px; text-align: right">{{vol}}%</span></label>
+<p class="mt" style="white-space: normal">낭독할 때는 자동으로 작아져요.</p>
+</div>
+</sc-if>
+</section>
+</div>
+<div style="flex: none; position: sticky; bottom: 0; padding: 14px 18px 18px; background: #FFFFFF; border-top: 1px solid #E3E3EA; display: flex; flex-direction: column; gap: 10px">
+<sc-if value="{{ hasBlockers }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<p style="font-weight: 700; color: {{blockColor}}">{{blockTitle}}</p>
+<sc-for list="{{ blockList }}" as="x" hint-placeholder-count="3"><button class="b b-g b-sm" style="justify-content: flex-start; height: 28px; padding: 0 6px; font-weight: 500; color: #3D3D48" onClick="{{ x.go }}">{{x.text}} →</button></sc-for>
+<sc-if value="{{ blockMore }}" hint-placeholder-val="{{ false }}"><p class="mt">{{blockMoreText}}</p></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ jobBusy }}" hint-placeholder-val="{{ false }}"><p class="mt" style="white-space: normal">지금 만드는 영상이 끝나면 새로 만들 수 있어요. 한 번에 하나만 만들어요.</p></sc-if>
+<button class="b b-p b-lg" style="width: 100%" onClick="{{ make }}" disabled="{{ makeDisabled }}">{{makeLabel}}</button>
+<button class="b b-s" style="width: 100%" onClick="{{ goPreview }}">미리 보기</button>
+</div>
+</aside>
+</sc-if>
+
+<sc-if value="{{ isPreview }}" hint-placeholder-val="{{ false }}">
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="flex: none; display: flex; align-items: center; gap: 16px; padding: 14px 24px; background: #FFFFFF; border-bottom: 1px solid #E3E3EA; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column"><h1 style="font: 800 18px/26px Pretendard, sans-serif">미리 보기</h1><p class="mt">{{pvMeta}}</p></div>
+<sc-if value="{{ hasEditions }}" hint-placeholder-val="{{ false }}">
+<div class="sg" role="group" aria-label="볼 편"><sc-for list="{{ editions }}" as="e" hint-placeholder-count="3"><button aria-pressed="{{ e.on }}" onClick="{{ e.pick }}">{{e.label}}</button></sc-for></div>
+</sc-if>
+<div style="flex: 1"></div>
+<button class="b b-s" onClick="{{ goEditor }}">편집으로</button>
+<button class="b b-p" onClick="{{ make }}" disabled="{{ makeDisabled }}">{{makeLabel}}</button>
+</div>
+<div class="sc" style="flex: 1; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 22px">
+<sc-if value="{{ pvLoading }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 12px; background: #EEEDFD; color: #2E2794">
+<svg class="spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"></path></svg>
+<p><strong>장면을 준비하고 있어요.</strong> 처음 한 번은 몇 초 걸리고, 그 뒤로는 빨라요.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 14px"><sc-for list="{{ skeletons }}" as="k" hint-placeholder-count="8"><div class="skel" style="width: {{tileW}}px; height: {{tileH}}px"></div></sc-for></div>
+</sc-if>
+<sc-if value="{{ pvReady }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; gap: 24px 36px; align-items: flex-start">
+<sc-for list="{{ groups }}" as="gr" hint-placeholder-count="3">
+<section style="display: flex; flex-direction: column; gap: 10px; width: {{gr.w}}px">
+<h2 style="display: flex; gap: 8px; align-items: baseline; font: 700 14px/20px Pretendard, sans-serif; min-width: 0"><span style="flex: none">{{gr.title}}</span><span class="mt" style="overflow: hidden; text-overflow: ellipsis; font-weight: 500">{{gr.sub}}</span></h2>
+<div style="display: flex; flex-wrap: wrap; gap: 14px">
+<sc-for list="{{ gr.tiles }}" as="tl" hint-placeholder-count="3">
+<button class="st" onClick="{{ tl.open }}" aria-label="{{tl.aria}}">
+<span style="display: block; border-radius: 8px"><dc-import name="Scene" s="{{ tl.s }}" w="{{ tileW }}" radius="8" hint-size="{{tileHint}}"></dc-import></span>
+<span>{{tl.label}}</span>
+</button>
+</sc-for>
+</div>
+</section>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</main>
+</sc-if>
+
+<sc-if value="{{ showLb }}" hint-placeholder-val="{{ false }}">
+<div role="dialog" aria-modal="true" aria-label="장면 크게 보기" style="position: absolute; inset: 0; background: rgba(14,14,20,0.72); display: flex; align-items: center; justify-content: center; gap: 28px; padding: 24px; z-index: 5">
+<button class="ic" style="width: 44px; height: 44px; background: rgba(255,255,255,0.12); color: #fff" aria-label="이전 장면" onClick="{{ lbPrev }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<dc-import name="Scene" s="{{ lb.s }}" w="{{ lb.w }}" radius="12" hint-size="{{lb.hint}}"></dc-import>
+<div style="width: 280px; display: flex; flex-direction: column; gap: 12px; color: #FFFFFF">
+<p class="mt" style="color: #C9C9D6">{{lb.pos}}</p>
+<h2 style="font: 800 22px/30px Pretendard, sans-serif">{{lb.title}}</h2>
+<p style="color: #DCDCE6">글자가 넘치거나 겹치면 그 문제로 돌아가 고치세요.</p>
+<button class="b b-p" onClick="{{ lbEdit }}">이 문제 고치기</button>
+<button class="b b-s" onClick="{{ lbClose }}">닫기</button>
+</div>
+<button class="ic" style="width: 44px; height: 44px; background: rgba(255,255,255,0.12); color: #fff" aria-label="다음 장면" onClick="{{ lbNext }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+</div>
+</sc-if>
+
+<sc-if value="{{ showResult }}" hint-placeholder-val="{{ false }}">
+<aside aria-label="결과" class="sc" style="position: absolute; top: 0; right: 0; bottom: 0; width: {{drawerW}}px; background: #FFFFFF; border-left: 1px solid #E3E3EA; box-shadow: -16px 0 48px rgba(16,16,24,0.14); display: flex; flex-direction: column; z-index: 4">
+<div style="flex: none; display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: 1px solid #E3E3EA">
+<div style="flex: 1"><h2 style="font: 800 18px/26px Pretendard, sans-serif">{{resTitle}}</h2><p class="mt">{{resSub}}</p></div>
+<button class="ic" aria-label="결과 닫기" onClick="{{ closeResult }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+<div style="flex: 1; padding: 16px 20px 24px; display: flex; flex-direction: column; gap: 12px">
+<sc-for list="{{ results }}" as="r" hint-placeholder-count="2">
+<article class="cd" style="padding: 12px; display: flex; flex-direction: column; gap: 10px; border-color: {{r.bd}}">
+<div style="display: flex; gap: 12px; align-items: center">
+<div style="flex: none; width: {{r.thumbBox}}px; display: flex; justify-content: center; opacity: {{r.thumbOp}}"><dc-import name="Scene" s="{{ r.s }}" w="{{ r.thumbW }}" radius="6" hint-size="{{r.hint}}"></dc-import></div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; gap: 8px; align-items: center"><p style="font-weight: 800">{{r.title}}</p><span class="bd {{r.badgeCls}}">{{r.badge}}</span></div>
+<p class="mt" style="white-space: normal">{{r.sub}}</p>
+<sc-if value="{{ r.isDone }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px">
+<button class="b b-p b-sm" onClick="{{ r.play }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"></path></svg>재생</button>
+<button class="b b-s b-sm" onClick="{{ r.folder }}">폴더에서 보기</button>
+<button class="b b-s b-sm" aria-expanded="{{ r.metaOpen }}" onClick="{{ r.toggleMeta }}">업로드 정보</button>
+</div>
+</sc-if>
+<sc-if value="{{ r.isFail }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px">
+<button class="b b-p b-sm" onClick="{{ r.resume }}">이어서 만들기</button>
+<button class="b b-g b-sm" aria-expanded="{{ r.rawOpen }}" onClick="{{ r.toggleRaw }}">원문 보기</button>
+</div>
+</sc-if>
+</div>
+</div>
+<sc-if value="{{ r.showRaw }}" hint-placeholder-val="{{ false }}"><pre style="margin: 0; padding: 10px 12px; border-radius: 8px; background: #F3F3F7; font: 500 12px/18px Pretendard, sans-serif; color: #3D3D48; white-space: pre-wrap">{{r.raw}}</pre></sc-if>
+<sc-if value="{{ r.metaOpen }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid #ECECF1">
+<sc-for list="{{ r.meta }}" as="m" hint-placeholder-count="5">
+<div style="display: flex; gap: 10px; align-items: flex-start">
+<span class="mt" style="width: 48px; flex: none; padding-top: 6px">{{m.k}}</span>
+<p style="flex: 1; min-width: 0; padding-top: 4px; font-size: 13px; line-height: 20px">{{m.v}}</p>
+<button class="b b-g b-sm" style="height: 28px" onClick="{{ m.copy }}">{{m.btn}}</button>
+</div>
+</sc-for>
+</div>
+</sc-if>
+</article>
+</sc-for>
+</div>
+</aside>
+</sc-if>
+
+<sc-if value="{{ showEnv }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; background: rgba(14,14,20,0.45); display: flex; align-items: center; justify-content: center; z-index: 6">
+<div role="alertdialog" aria-modal="true" aria-labelledby="env-title" class="cd" style="width: 520px; padding: 24px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 24px 64px rgba(16,16,24,0.24)">
+<div style="width: 44px; height: 44px; border-radius: 12px; background: #FDE7E4; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.8-2.8z"></path></svg></div>
+<h2 id="env-title" style="font: 800 20px/28px Pretendard, sans-serif">{{env.title}}</h2>
+<p style="color: #3D3D48">{{env.body}}</p>
+<ol style="padding-left: 20px; display: flex; flex-direction: column; gap: 4px; color: #2E2E38"><sc-for list="{{ env.steps }}" as="st" hint-placeholder-count="3"><li>{{st}}</li></sc-for></ol>
+<div style="display: flex; gap: 8px; justify-content: flex-end; padding-top: 4px"><button class="b b-g" onClick="{{ closeEnv }}">닫기</button><button class="b b-p" onClick="{{ closeEnv }}">다시 확인</button></div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ showToast }}" hint-placeholder-val="{{ false }}">
+<p role="status" style="position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 10px 16px; border-radius: 10px; background: #17171C; color: #FFFFFF; font-weight: 700; z-index: 7">{{toast}}</p>
+</sc-if>
+</div>
+
+<sc-if value="{{ showJobBar }}" hint-placeholder-val="{{ false }}">
+<div style="flex: none; position: relative; background: #17171C; color: #FFFFFF">
+<sc-if value="{{ jobPanelOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; right: 16px; bottom: 64px; width: 420px; background: #FFFFFF; color: #17171C; border-radius: 16px; box-shadow: 0 16px 48px rgba(16,16,24,0.22); padding: 16px; display: flex; flex-direction: column; gap: 12px; z-index: 8">
+<p style="font-weight: 800">{{job.title}}</p>
+<sc-for list="{{ job.stages }}" as="sg" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between"><span style="font-weight: 700; color: {{sg.color}}">{{sg.label}}</span><span class="mt">{{sg.detail}}</span></div>
+<div class="pb"><div style="width: {{sg.pctW}}; background: {{sg.bar}}"></div></div>
+</div>
+</sc-for>
+<sc-if value="{{ job.hasEds }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 2px; border-top: 1px solid #ECECF1; padding-top: 8px">
+<sc-for list="{{ job.eds }}" as="ed" hint-placeholder-count="7">
+<div style="display: flex; align-items: center; gap: 10px; height: 30px"><span style="flex: 1; font-weight: 700">{{ed.label}}</span><span class="mt">{{ed.detail}}</span><span class="bd {{ed.cls}}">{{ed.st}}</span></div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</sc-if>
+<div style="height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 16px 0 20px">
+<sc-if value="{{ job.running }}" hint-placeholder-val="{{ true }}"><svg class="spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B7B3FF" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"></path></svg></sc-if>
+<sc-if value="{{ job.ok }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7BE0A4" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></sc-if>
+<sc-if value="{{ job.bad }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF9C8F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7.5v5.5M12 16.5v.5"></path></svg></sc-if>
+<p style="font-weight: 700; white-space: nowrap">{{job.title}}</p>
+<p style="color: #C9C9D6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0">{{job.line}}</p>
+<div style="flex: 1"></div>
+<sc-if value="{{ job.running }}" hint-placeholder-val="{{ true }}">
+<div style="width: 200px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.18); overflow: hidden"><div style="height: 6px; border-radius: 3px; background: #8B85FF; width: {{job.pctW}}"></div></div>
+<span style="font-weight: 800; font-variant-numeric: tabular-nums; width: 44px; text-align: right">{{job.pct}}%</span>
+<span style="color: #C9C9D6; white-space: nowrap">{{job.eta}}</span>
+</sc-if>
+<sc-if value="{{ job.hasPanel }}" hint-placeholder-val="{{ true }}"><button class="b b-sm" style="background: rgba(255,255,255,0.10); color: #FFFFFF" aria-expanded="{{ jobPanelOpen }}" onClick="{{ toggleJobPanel }}">{{job.panelBtn}}</button></sc-if>
+<sc-if value="{{ job.running }}" hint-placeholder-val="{{ true }}"><button class="b b-sm" style="background: transparent; color: #FFFFFF; border-color: rgba(255,255,255,0.28)" onClick="{{ cancelJob }}">취소</button></sc-if>
+<sc-if value="{{ job.ok }}" hint-placeholder-val="{{ false }}"><button class="b b-p b-sm" onClick="{{ openResult }}">결과 보기</button></sc-if>
+<sc-if value="{{ job.bad }}" hint-placeholder-val="{{ false }}"><button class="b b-p b-sm" onClick="{{ resumeJob }}">이어서 만들기</button><button class="b b-sm" style="background: transparent; color: #FFFFFF; border-color: rgba(255,255,255,0.28)" onClick="{{ openResult }}">자세히</button></sc-if>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"screen":{"editor":"enum","options":["home","editor","preview"],"default":"home"},"data":{"editor":"enum","options":["quiz","choices","choicesMax","long30","errors","new"],"default":"quiz"},"sel":{"editor":null},"fmt":{"editor":null},"theme":{"editor":null},"music":{"editor":null},"vol":{"editor":null},"unsaved":{"editor":null},"recent":{"editor":null},"pvLoading":{"editor":null},"pvEd":{"editor":null},"lb":{"editor":null},"job":{"editor":null},"jobPanel":{"editor":null},"result":{"editor":null},"metaOpen":{"editor":null},"rawOpen":{"editor":null},"env":{"editor":null},"confirmed":{"editor":null},"w":{"editor":null},"h":{"editor":null},"$preview":{"width":1440,"height":900}}'>
+const THEMES = [
+  { id: 'aurora', label: '오로라', tokens: {"bg0":"#100D22","bg1":"#120F28","bg2":"#0C0A1B","bgGlow":"rgba(110,86,200,0.16)","vignette":"rgba(4,3,12,0.55)","text":"#FFFFFF","sub":"#B9B2D6","cap":"#D6D0EE","card0":"rgba(255,255,255,0.11)","card1":"rgba(255,255,255,0.05)","cardBorder":"rgba(255,255,255,0.16)","cardShadow":"rgba(5,2,20,0.45)","track":"rgba(255,255,255,0.16)","prog":"linear-gradient(90deg, #2EE6D6, #FF3D9A)","progGlow":"rgba(255,61,154,0.8)","ringA":"#2EE6D6","ringB":"#FF3D9A","ringTrack":"rgba(255,255,255,0.12)","ringGlow":"rgba(255,61,154,0.5)","disc":"rgba(46,230,214,0.24)","numGlow":"rgba(46,230,214,0.45)","aFill":"#1A1036","aBorder":"linear-gradient(135deg, #FFE68A 0%, #FFB938 45%, #FF6FA8 100%)","aText0":"#FFF4B8","aText1":"#FFC43D","chipBg":"linear-gradient(135deg, #FFE68A 0%, #FFB938 45%, #FF6FA8 100%)","chipText":"#1A1036","glow":"rgba(255,196,61,0.30)","glow2":"rgba(255,140,120,0.10)","chFill":"rgba(255,255,255,0.06)","chBorder":"rgba(255,255,255,0.14)","chLabel":"rgba(255,255,255,0.10)","chOkFill":"#2A1C3A"} },
+  { id: 'paper', label: '페이퍼', tokens: {"bg0":"#F5F1E8","bg1":"#F1ECE1","bg2":"#E9E2D4","bgGlow":"rgba(255,255,255,0.70)","vignette":"rgba(120,100,70,0.10)","text":"#16131F","sub":"#5C566A","cap":"#3D3948","card0":"rgba(255,255,255,0.85)","card1":"rgba(255,255,255,0.65)","cardBorder":"rgba(22,19,31,0.08)","cardShadow":"rgba(80,60,30,0.12)","track":"rgba(22,19,31,0.12)","prog":"linear-gradient(90deg, #16131F, #16131F)","progGlow":"rgba(0,0,0,0)","ringA":"#16131F","ringB":"#3D3948","ringTrack":"rgba(22,19,31,0.10)","ringGlow":"rgba(22,19,31,0.10)","disc":"rgba(255,255,255,0.8)","numGlow":"rgba(0,0,0,0)","aFill":"#FFFFFF","aBorder":"linear-gradient(135deg, #F0683A 0%, #C8341A 100%)","aText0":"#C23A17","aText1":"#C23A17","chipBg":"#C23A17","chipText":"#FFFFFF","glow":"rgba(232,88,46,0.20)","glow2":"rgba(232,88,46,0.06)","chFill":"rgba(255,255,255,0.75)","chBorder":"rgba(22,19,31,0.10)","chLabel":"rgba(22,19,31,0.06)","chOkFill":"#FFF4EF"} },
+  { id: 'mint', label: '민트', tokens: {"bg0":"#04171B","bg1":"#062228","bg2":"#031014","bgGlow":"rgba(40,200,170,0.14)","vignette":"rgba(0,6,8,0.55)","text":"#FFFFFF","sub":"#9CC9C2","cap":"#CBE6E1","card0":"rgba(255,255,255,0.10)","card1":"rgba(255,255,255,0.04)","cardBorder":"rgba(255,255,255,0.15)","cardShadow":"rgba(0,8,10,0.5)","track":"rgba(255,255,255,0.16)","prog":"linear-gradient(90deg, #2BB3FF, #7CF7D4)","progGlow":"rgba(124,247,212,0.7)","ringA":"#2BB3FF","ringB":"#7CF7D4","ringTrack":"rgba(255,255,255,0.12)","ringGlow":"rgba(124,247,212,0.45)","disc":"rgba(43,179,255,0.20)","numGlow":"rgba(124,247,212,0.4)","aFill":"#06282E","aBorder":"linear-gradient(135deg, #C8FFF0 0%, #3DF5C4 60%, #2BB3FF 100%)","aText0":"#E6FFF8","aText1":"#5CF2C6","chipBg":"linear-gradient(135deg, #C8FFF0 0%, #3DF5C4 100%)","chipText":"#04171B","glow":"rgba(61,245,196,0.24)","glow2":"rgba(43,179,255,0.08)","chFill":"rgba(255,255,255,0.06)","chBorder":"rgba(255,255,255,0.14)","chLabel":"rgba(255,255,255,0.10)","chOkFill":"#0B3A3A"} }
+];
+const Q = (q, a, e, x) => Object.assign({ q: q, a: a, e: e, ch: [], cd: null, diff: 'medium', st: 'authored', why: '' }, x || {});
+const QUIZ_META = { titles: ['상식 퀴즈 3문제, 다 맞히면 상위 10%', '이거 다 알면 상식왕', '3초 안에 맞혀 보세요'], desc: '행성, 한글, 물의 끓는점까지 상식 퀴즈 세 문제. 몇 개나 맞혔나요?', tags: ['상식', '퀴즈', '상식퀴즈', '쇼츠'] };
+const DATA = {
+  quiz: { name: 'quiz.yaml', dir: 'D:\\퀴즈', mode: 'open', hook: '상식 고수만 다 맞히는 퀴즈', cta: '몇 개 맞혔는지 댓글로!', qs: [
+    Q('태양계에서 가장 큰 행성은?', '목성', '지름이 지구의 약 11배다'),
+    Q('훈민정음을 반포한 해는?', '1446년', '세종 28년에 반포했다', { cd: 4 }),
+    Q('물이 끓는 온도는 섭씨 몇 도일까? (1기압)', '100도', '1기압에서 물은 섭씨 100도에서 끓는다', { diff: 'easy' })], meta: QUIZ_META },
+  choices: { name: 'quiz-choices.yaml', dir: 'D:\\퀴즈', mode: 'choice', hook: '넷 중 하나, 상식 고수라면 3초 컷', cta: '몇 개 맞혔는지 댓글로!', qs: [
+    Q('태양계에서 가장 큰 행성은?', '목성', '지름이 지구의 약 11배다', { ch: ['수성', '목성', '토성', '해왕성'] }),
+    Q('훈민정음을 반포한 해는?', '1446년', '세종 28년에 반포했다', { ch: ['1443년', '1446년', '1592년'] }),
+    Q('물이 끓는 온도는 섭씨 몇 도일까? (1기압)', '100도', '1기압에서 물은 섭씨 100도에서 끓는다', { ch: ['90도', '100도'] })],
+    meta: { titles: ['보기 중에 고르는 상식 퀴즈 3문제', '넷 중 하나, 다 맞히면 상식왕', '3초 안에 골라 보세요'], desc: '행성, 한글, 물의 끓는점까지 보기 중에 고르는 상식 퀴즈 세 문제', tags: ['상식', '퀴즈', '상식퀴즈', '쇼츠'] } },
+  errors: { name: 'quiz-draft.yaml', dir: 'D:\\퀴즈', mode: 'open', hook: '상식 고수만 다 맞히는 퀴즈', cta: '몇 개 맞혔는지 댓글로 꼭 남겨 주세요! 구독도 부탁해요', qs: [
+    Q('태양계에서 가장 큰 행성은?', '목성', '지름이 지구의 약 11배다'),
+    Q('우리나라최초의 국립공원으로지정된 지리산천왕봉의 해발고도는대략 몇미터정도일까요?', '약 1915미터', '1967년에 우리나라 첫 국립공원으로 지정됐다', { cd: 4 }),
+    Q('물이 끓는 온도는 섭씨 몇 도일까? (1기압)', '100도', '', { diff: 'easy' })],
+    meta: { titles: ['상식 퀴즈 3문제, 다 맞히면 상위 10%', '이거 다 알면 상식왕', ''], desc: '행성, 한글, 물의 끓는점까지 상식 퀴즈 세 문제. 몇 개나 맞혔나요?', tags: ['상식', '퀴즈'] } },
+  new: { name: '새 퀴즈', dir: '', mode: 'open', hook: '', cta: '', isNew: true, qs: [Q('', '', ''), Q('', '', ''), Q('', '', '')], meta: { titles: ['', '', ''], desc: '', tags: [] } }
+};
+DATA.choicesMax = JSON.parse(JSON.stringify(DATA.choices));
+DATA.choicesMax.name = 'quiz-choices.yaml';
+DATA.choicesMax.qs.unshift(Q('다음 중 조선 시대 궁궐과 관계없는 곳은?', '경주 동궁 월지 연못 일대', '동궁과 월지는 통일신라 때 만든 궁궐 터와 연못이다', { ch: ['경복궁 근정전 경회루 일대', '창경궁 명정전 춘당지 일대', '경주 동궁 월지 연못 일대', '덕수궁 석조전 중화전 일대'] }));
+const L30 = [
+  ['태양계에서 가장 큰 행성은?', '목성', '지름이 지구의 약 11배다'], ['훈민정음을 반포한 해는?', '1446년', '세종 28년에 반포했다'], ['물이 끓는 온도는 섭씨 몇 도일까? (1기압)', '100도', '1기압에서 물은 섭씨 100도에서 끓는다'],
+  ['1 더하기 1은?', '2', '둘이다'], ['세계에서 가장 긴 강은?', '나일강', '길이가 약 6650킬로미터다'], ['대한민국에서 가장 높은 산은?', '한라산', '해발 1947미터로 남한에서 가장 높다'],
+  ['빛이 진공에서 1초 동안 나아가는 거리는 대략 몇 킬로미터일까요?', '약 30만 킬로미터', '정확히는 초속 299792킬로미터다'], ['물의 화학식은?', 'H2O', '수소 둘, 산소 하나'], ['조선을 세운 사람은?', '이성계', '1392년에 조선을 세웠다'],
+  ['지구에서 가장 넓은 바다는?', '태평양', '지구 표면의 약 삼분의 일을 차지한다'], ['사람 몸에서 가장 큰 기관은?', '피부', '성인의 피부 넓이는 약 2제곱미터다'], ['태양계 행성 중 고리가 가장 뚜렷한 것은?', '토성', '얼음과 암석 조각으로 이루어진 고리다'],
+  ['한 해는 며칠?', '365일', '윤년은 366일'], ['세계에서 면적이 가장 넓은 나라는?', '러시아', '면적이 약 1710만 제곱킬로미터다'], ['피아노 건반은 모두 몇 개일까?', '88개', '흰 건반 52개와 검은 건반 36개다'],
+  ['축구 한 팀이 경기장에 내보내는 선수는 몇 명?', '11명', '골키퍼 한 명을 포함한다'], ['모나리자를 그린 화가는?', '레오나르도 다빈치', '16세기 초에 그렸다'], ['지구에서 달까지 평균 거리는 대략?', '약 38만 킬로미터', '평균 약 384400킬로미터다'],
+  ['무지개 색은 흔히 몇 가지로 말할까?', '7가지', '빨주노초파남보'], ['성인의 뼈는 모두 몇 개일까?', '206개', '아기 때는 300개 가까이 된다'], ['가장 가벼운 원소는?', '수소', '원자 번호 1번이다'],
+  ['세계유산을 지정하는 유엔 기구의 정식 이름은?', '유엔 교육과학문화기구 (UNESCO)', '1945년에 세워졌다'], ['올림픽 오륜기의 고리는 몇 개?', '5개', '다섯 대륙을 뜻한다'], ['산소의 원소 기호는?', 'O', '원자 번호 8번이다'],
+  ['한글의 기본 자음은 몇 자일까?', '14자', '기본 모음은 10자다'], ['우리나라 최초의 한글 소설로 알려진 작품은?', '홍길동전', '허균이 지었다고 전한다'], ['이순신 장군이 한산도 대첩에서 쓴 진법은?', '학익진', '학이 날개를 편 모양이다'],
+  ['대한민국의 수도는?', '서울', '1394년 조선의 도읍이 된 뒤로 이어졌다'], ['지구가 태양을 한 바퀴 도는 데 걸리는 시간은?', '약 365.25일', '그래서 4년마다 윤년이 있다'], ['태양에서 가장 가까운 행성은?', '수성', '공전 주기는 약 88일이다']
+];
+DATA.long30 = { name: 'world-30.yaml', dir: 'D:\\퀴즈\\롱폼', mode: 'open', hook: '상식 서른 문제, 다 맞히면 진짜 상위 1퍼센트 인정해 드립니다!', cta: '몇 개 맞혔는지 댓글로 남겨 주세요!', qs: L30.map((x) => Q(x[0], x[1], x[2], { st: 'verified' })),
+  meta: { titles: ['상식 퀴즈 30문제 몰아보기, 몇 개나 맞힐 수 있을까요? 끝까지 도전!', '서른 문제 다 맞히면 상식 상위 1퍼센트', '상식 퀴즈 30문제 · 롱폼'], desc: '행성부터 한글, 미술, 스포츠까지 상식 퀴즈 서른 문제. 몇 개나 맞혔는지 댓글로 알려 주세요.', tags: ['상식', '퀴즈', '상식퀴즈', '롱폼', '30문제'] } };
+DATA.long30.qs[25].st = 'flagged'; DATA.long30.qs[25].why = '최초의 한글 소설이 홍길동전이라는 설에는 이견이 있어요. 질문에 "알려진"이 있어 틀리지는 않지만 해설을 다시 확인해 주세요.';
+DATA.long30.qs[17].st = 'unverified'; DATA.long30.qs[17].why = '자동 검증이 아직 끝나지 않았어요. 정답과 해설을 한 번 읽어 봐 주세요.';
+const RECENT = [
+  { key: 'quiz', name: 'quiz.yaml', path: 'D:\\퀴즈\\quiz.yaml', meta: '3문제 · 주관식', when: '오늘 20:31' },
+  { key: 'choices', name: 'quiz-choices.yaml', path: 'D:\\퀴즈\\quiz-choices.yaml', meta: '3문제 · 보기 선택형', when: '어제' },
+  { key: 'long30', name: 'world-30.yaml', path: 'D:\\퀴즈\\롱폼\\world-30.yaml', meta: '30문제 · 주관식', when: '12월 2일' }
+];
+const LIM = { hook: 36, q: 45, a: 20, e: 60, cta: 24, ch: 14, title: 40 };
+const TIERS = { hook: [[76, 3], [64, 4]], q: [[64, 4], [56, 4]], a: [[144, 1], [88, 1], [68, 3]], cta: [[64, 3]], e: [[36, 3]] };
+const WIDTH = { hook: 760, q: 672, a: 672, cta: 760, e: 672 };
+const cw = (c) => /[\uAC00-\uD7A3\u3131-\u318E]/.test(c) ? 0.864 : c === ' ' ? 0.23 : /[0-9]/.test(c) ? 0.67 : /[A-Z]/.test(c) ? 0.74 : /[a-z]/.test(c) ? 0.56 : c === '%' ? 0.97 : 0.42;
+const tw = (s, size) => { let w = 0; for (const c of Array.from(s)) w += cw(c); return w * size; };
+const lineCount = (s, size, width) => { let n = 1, cur = ''; for (const x of String(s).split(' ')) { const c = cur ? cur + ' ' + x : x; if (tw(c, size) <= width) { cur = c; continue; } if (cur) n++; const w = tw(x, size); if (w <= width) cur = x; else { n += Math.ceil(w / width) - 1; cur = ''; } } return n; };
+const len = (s) => Array.from(String(s || '')).length;
+function checkText(kind, s) {
+  const n = len(s), t = TIERS[kind], lim = LIM[kind];
+  if (!t) return { n: n, lim: lim, err: n > lim ? lim + '자까지 쓸 수 있어요. ' + (n - lim) + '자 줄여 주세요' : '', empty: n === 0, meta: n ? n + ' / ' + lim + '자' : '필수 · 비어 있어요' };
+  const maxL = t[t.length - 1][1];
+  let ln = 0, over = false;
+  if (n) { let ok = false; for (const x of t) { const l = lineCount(s, x[0], WIDTH[kind]); if (l <= x[1]) { ln = l; ok = true; break; } } if (!ok) { ln = lineCount(s, t[t.length - 1][0], WIDTH[kind]); over = true; } }
+  let err = '';
+  if (n > lim) err = lim + '자까지 쓸 수 있어요. ' + (n - lim) + '자 줄여 주세요';
+  else if (over) err = '영상에서 ' + ln + '줄이 돼요(최대 ' + maxL + '줄). 문장을 줄이거나 긴 단어를 띄어 써 주세요';
+  return { n: n, lim: lim, err: err, empty: n === 0, meta: n ? n + ' / ' + lim + '자 · 영상 ' + ln + ' / ' + maxL + '줄' : '필수 · 비어 있어요' };
+}
+const FMT = { shorts: { title: '쇼츠', range: '세로 · 3~5문제', min: 3, max: 5 }, long: { title: '롱폼', range: '가로 · 10~30문제', min: 10, max: 30 }, all: { title: '전부', range: '롱폼 1편 + 쇼츠 여러 편', min: 3, max: 30 } };
+function splitShorts(n) { const k = Math.max(1, Math.ceil(n / 5)); const out = []; let start = 0; for (let i = 0; i < k; i++) { const size = Math.floor(n / k) + (i < n % k ? 1 : 0); out.push([start, start + size]); start += size; } return out; }
+const JOBS = {
+  'run-shorts': { kind: 'run', title: '쇼츠 만드는 중', line: '장면 캡처 6 / 11', pct: 47, eta: '약 40초 남음', stages: [['낭독 합성', '11 / 11 문장', 100], ['장면 캡처', '6 / 11 장면', 55], ['영상 합치기', '대기', 0]] },
+  'run-all': { kind: 'run', title: '전부 만드는 중 · 7편 중 3편째', line: '쇼츠 2 · 장면 캡처 8 / 17', pct: 38, eta: '약 6분 남음', stages: [['낭독 합성', '92 / 92 문장', 100], ['장면 캡처', '쇼츠 2 · 8 / 17 장면', 47], ['영상 합치기', '대기', 0]],
+    eds: [['롱폼 · 30문제', '4:52', '완성', 'bd-s'], ['쇼츠 1 · 문제 1–5', '0:58', '완성', 'bd-s'], ['쇼츠 2 · 문제 6–10', '47%', '만드는 중', 'bd-a'], ['쇼츠 3 · 문제 11–15', '', '대기', 'bd-n'], ['쇼츠 4 · 문제 16–20', '', '대기', 'bd-n'], ['쇼츠 5 · 문제 21–25', '', '대기', 'bd-n'], ['쇼츠 6 · 문제 26–30', '', '대기', 'bd-n']] },
+  'fail': { kind: 'fail', title: '만들다 멈췄어요', line: '인터넷 연결을 확인하세요 (낭독 합성 실패) · 이미 만든 부분은 남아 있어요', stages: [['낭독 합성', '4 / 11 문장에서 멈춤', 36], ['장면 캡처', '대기', 0], ['영상 합치기', '대기', 0]] },
+  'done-shorts': { kind: 'done', title: '영상 1편이 완성됐어요', line: 'quiz-shorts.mp4 · 0:41' },
+  'done-all7': { kind: 'done', title: '7편 중 6편 완성 · 1편 실패', line: '실패한 쇼츠 4는 이어서 만들 수 있어요' },
+  'done-allskip': { kind: 'done', title: '쇼츠 1편 완성 · 롱폼 건너뜀', line: '문제 3개라 롱폼은 만들지 않았어요' }
+};
+const RAW = 'NoAudioReceived: No audio was received. Please verify that your parameters are correct.\n문장 4 / 11 · ko-KR-SunHiNeural\nConnectionError: Cannot connect to host speech.platform.bing.com:443';
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = {}; this.timer = null; }
+  componentWillUnmount() { if (this.timer) clearInterval(this.timer); }
+  v(k, d) { return this.state[k] !== undefined ? this.state[k] : (this.props[k] !== undefined && this.props[k] !== null && this.props[k] !== '' ? this.props[k] : d); }
+  file() { if (this.state.file) return this.state.file; return DATA[this.v('data', 'quiz')] || DATA.quiz; }
+  edit(fn) { const f = JSON.parse(JSON.stringify(this.file())); fn(f); this.setState({ file: f, unsaved: true, saved: false }); }
+  toast(t) { this.setState({ toast: t }); setTimeout(() => this.setState({ toast: '' }), 1600); }
+  startJob() {
+    const f = this.file(), fmt = this.v('fmt', 'shorts');
+    const n = f.qs.length, eds = fmt === 'all' ? splitShorts(n).length + (n >= 10 ? 1 : 0) : 1;
+    this.setState({ jobLive: { pct: 0, eds: eds }, job: 'live', result: '', jobPanel: '' });
+    if (this.timer) clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      const j = this.state.jobLive; if (!j) { clearInterval(this.timer); return; }
+      const pct = Math.min(100, j.pct + 4);
+      if (pct >= 100) { clearInterval(this.timer); this.timer = null; this.setState({ jobLive: null, job: 'live-done', result: 'open' }); }
+      else this.setState({ jobLive: { pct: pct, eds: j.eds } });
+    }, 220);
+  }
+  renderVals() {
+    const W = Number(this.v('w', 1440)), H = Number(this.v('h', 900));
+    const narrow = W < 1400;
+    const screen = this.v('screen', 'home');
+    const f = this.file();
+    const isChoice = f.mode === 'choice';
+    const qs = f.qs;
+    const sel = String(this.v('sel', 'q0'));
+    const selQ = sel.charAt(0) === 'q' ? parseInt(sel.slice(1), 10) : -1;
+    const fmt = this.v('fmt', 'shorts');
+    const themeId = this.v('theme', 'aurora');
+    const th = (THEMES.find((t) => t.id === themeId) || THEMES[0]);
+    const confirmed = this.state.confirmed || String(this.props.confirmed || '').split(',').filter(Boolean).map(Number);
+    const go = (s) => () => this.setState({ screen: s, lb: '' });
+    // ---------- validation ----------
+    const issues = [];
+    const qIssues = qs.map(() => []);
+    const push = (where, label, msg, empty) => { const it = { where: where, label: label, msg: msg, empty: empty }; issues.push(it); if (where.charAt(0) === 'q') qIssues[parseInt(where.slice(1), 10)].push(it); };
+    const hc = checkText('hook', f.hook), cc = checkText('cta', f.cta);
+    if (hc.empty || hc.err) push('intro', '후킹', hc.err, hc.empty);
+    if (cc.empty || cc.err) push('intro', '마무리', cc.err, cc.empty);
+    const qc = qs.map((x, i) => {
+      const r = { q: checkText('q', x.q), a: checkText('a', x.a), e: checkText('e', x.e) };
+      if (r.q.empty || r.q.err) push('q' + i, '문제 ' + (i + 1) + ' · 질문', r.q.err, r.q.empty);
+      if (!isChoice && (r.a.empty || r.a.err)) push('q' + i, '문제 ' + (i + 1) + ' · 정답', r.a.err, r.a.empty);
+      if (r.e.empty || r.e.err) push('q' + i, '문제 ' + (i + 1) + ' · 해설', r.e.err, r.e.empty);
+      if (isChoice) {
+        const filled = x.ch.filter((c) => len(c));
+        r.chErr = x.ch.map((c, j) => len(c) > LIM.ch ? '14자까지 쓸 수 있어요. ' + (len(c) - LIM.ch) + '자 줄여 주세요' : (x.ch.indexOf(c) !== j && len(c) ? '같은 보기가 있어요' : ''));
+        r.chErr.forEach((m) => { if (m) push('q' + i, '문제 ' + (i + 1) + ' · 보기', m, false); });
+        r.setMsg = filled.length < 2 ? '보기를 2개 이상 써 주세요' : (x.ch.indexOf(x.a) < 0 ? '정답으로 쓸 보기를 하나 골라 주세요' : '');
+        if (r.setMsg) push('q' + i, '문제 ' + (i + 1) + ' · 보기', r.setMsg, false);
+      }
+      return r;
+    });
+    const tc = f.meta.titles.map((t) => checkText('title', t));
+    tc.forEach((r, i) => { if (r.empty || r.err) push('upload', '제목 후보 ' + (i + 1), r.err, r.empty); });
+    const dc = { n: len(f.meta.desc), empty: !len(f.meta.desc) };
+    if (dc.empty) push('upload', '설명', '', true);
+    if (!f.meta.tags.length) push('upload', '태그', '', true);
+    const n = qs.length;
+    const fr = FMT[fmt];
+    const fmtOk = n >= fr.min && n <= fr.max;
+    const errs = issues.filter((x) => !x.empty), empties = issues.filter((x) => x.empty);
+    // ---------- job ----------
+    let jobKey = this.v('job', '');
+    let job = null;
+    const live = this.state.jobLive;
+    if (jobKey === 'live' && live) {
+      const p = live.pct, stage = p < 30 ? 0 : p < 85 ? 1 : 2;
+      const st = [['낭독 합성', Math.min(100, Math.round(p / 30 * 100))], ['장면 캡처', p < 30 ? 0 : Math.min(100, Math.round((p - 30) / 55 * 100))], ['영상 합치기', p < 85 ? 0 : Math.round((p - 85) / 15 * 100)]];
+      job = { kind: 'run', title: (fmt === 'all' ? '전부' : FMT[fmt].title) + ' 만드는 중', line: st[stage][0] + ' ' + st[stage][1] + '%', pct: p, eta: '약 ' + Math.max(1, Math.round((100 - p) * 0.3)) + '초 남음', stages: st.map((x) => [x[0], x[1] === 100 ? '끝' : x[1] ? x[1] + '%' : '대기', x[1]]) };
+    } else if (jobKey === 'live-done') {
+      job = { kind: 'done', title: '영상이 완성됐어요', line: '결과에서 재생하거나 폴더를 열 수 있어요' };
+    } else if (JOBS[jobKey]) job = JOBS[jobKey];
+    const jobBusy = !!(job && job.kind === 'run');
+    const jobPanelOpen = !!(this.v('jobPanel', '') === 'open' && job && job.kind !== 'done');
+    const jobV = job ? {
+      title: job.title, line: job.line, pct: job.pct || 0, pctW: (job.pct || 0) + '%', eta: job.eta || '',
+      running: job.kind === 'run', ok: job.kind === 'done', bad: job.kind === 'fail',
+      panelBtn: jobPanelOpen ? '접기' : '자세히', hasPanel: job.kind !== 'done',
+      stages: (job.stages || []).map((s) => ({ label: s[0], detail: s[1], pctW: s[2] + '%', bar: job.kind === 'fail' && s[2] < 100 && s[2] > 0 ? '#D92D20' : s[2] === 100 ? '#1F9D57' : '#4F46E5', color: s[2] === 100 ? '#126B3B' : '#17171C' })),
+      hasEds: !!job.eds, eds: (job.eds || []).map((e) => ({ label: e[0], detail: e[1], st: e[2], cls: e[3] }))
+    } : { stages: [], eds: [] };
+    // ---------- results ----------
+    const resultKey = this.v('result', '');
+    const sceneOf = (o, k, qi, extra) => { const x = qs[qi] || qs[0] || Q('', '', ''); return Object.assign({ o: o, k: k, th: th.tokens, q: x.q, a: x.a, e: x.e, ch: isChoice ? x.ch : [], n: qi + 1, m: n, hook: f.hook, cta: f.cta, total: n, count: x.cd || 3 }, extra || {}); };
+    const metaRows = (rk) => {
+      const m = f.meta;
+      const rows = [['제목 1', m.titles[0]], ['제목 2', m.titles[1]], ['제목 3', m.titles[2]], ['설명', m.desc], ['태그', m.tags.map((t) => '#' + t).join(' ')]];
+      return rows.map((r, i) => ({ k: r[0], v: r[1], btn: this.state.copied === rk + i ? '복사했어요' : '복사', copy: () => { this.setState({ copied: rk + i }); } }));
+    };
+    let resList = [];
+    const metaOpenIdx = String(this.state.metaOpen !== undefined ? this.state.metaOpen : (this.props.metaOpen ?? ''));
+    const rawOpenIdx = String(this.state.rawOpen !== undefined ? this.state.rawOpen : (this.props.rawOpen ?? ''));
+    const mk = (i, title, sub, st, o, sc, raw) => {
+      const done = st === 'done', fail = st === 'fail', skip = st === 'skip';
+      return { title: title, sub: sub, isDone: done, isFail: fail, badge: done ? '완성' : fail ? '실패' : '건너뜀', badgeCls: done ? 'bd-s' : fail ? 'bd-e' : 'bd-n', bd: fail ? '#F0C3BE' : '#E3E3EA',
+        s: sc, thumbW: o === 'H' ? 112 : 48, thumbBox: 112, hint: o === 'H' ? '112px,63px' : '48px,85px', thumbOp: skip ? '0.4' : '1',
+        metaOpen: done && metaOpenIdx === String(i), meta: metaRows('r' + i), rawOpen: rawOpenIdx === String(i), showRaw: fail && rawOpenIdx === String(i), raw: raw || RAW,
+        play: () => this.toast('기본 재생기에서 열었어요'), folder: () => this.toast('파일 탐색기에서 열었어요'),
+        toggleMeta: () => this.setState({ metaOpen: metaOpenIdx === String(i) ? '' : String(i) }),
+        toggleRaw: () => this.setState({ rawOpen: rawOpenIdx === String(i) ? '' : String(i) }),
+        resume: () => this.startJob() };
+    };
+    const rk = jobKey === 'live-done' ? (fmt === 'all' ? (n >= 10 ? 'done-all7' : 'done-allskip') : 'done-' + (fmt === 'long' ? 'long' : 'shorts')) : jobKey;
+    if (rk === 'done-shorts') resList = [mk(0, '쇼츠 · 문제 1–' + n, 'quiz-shorts.mp4 · 0:41 · 세로', 'done', 'V', sceneOf('V', 'hook', 0))];
+    else if (rk === 'done-long') resList = [mk(0, '롱폼 · 문제 1–' + n, f.name.replace('.yaml', '') + '-long.mp4 · 4:52 · 가로', 'done', 'H', sceneOf('H', 'hook', 0))];
+    else if (rk === 'done-all7' || rk === 'fail-all') {
+      const parts = splitShorts(n);
+      resList = [mk(0, '롱폼 · 문제 1–' + n, 'world-30-long.mp4 · 4:52 · 가로', 'done', 'H', sceneOf('H', 'hook', 0))].concat(parts.map((p, i) => {
+        const failed = i === 3 && jobKey !== 'live-done';
+        return mk(i + 1, '쇼츠 ' + (i + 1) + ' · 문제 ' + (p[0] + 1) + '–' + p[1], failed ? '인터넷 연결을 확인하세요 (낭독 합성 실패) · 이미 만든 장면은 남아 있어요' : 'world-30-shorts-' + (i + 1) + '.mp4 · 0:5' + (i + 2) + ' · 세로', failed ? 'fail' : 'done', 'V', sceneOf('V', 'question', p[0], { n: 1, m: p[1] - p[0] }));
+      }));
+    } else if (rk === 'done-allskip') {
+      resList = [mk(0, '롱폼', '롱폼은 10문제부터라 건너뛰었어요 (지금 ' + n + '문제)', 'skip', 'H', sceneOf('H', 'hook', 0)), mk(1, '쇼츠 1 · 문제 1–' + n, 'quiz-shorts-1.mp4 · 0:41 · 세로', 'done', 'V', sceneOf('V', 'hook', 0))];
+    } else if (rk === 'fail') {
+      resList = [mk(0, '쇼츠 · 문제 1–' + n, '인터넷 연결을 확인하세요 (낭독 합성 실패) · 이미 만든 부분은 남아 있어요', 'fail', 'V', sceneOf('V', 'hook', 0))];
+    }
+    const showResult = resultKey === 'open' && resList.length > 0;
+    const doneN = resList.filter((r) => r.isDone).length;
+    // ---------- editor fields ----------
+    const fieldOf = (id, label, value, chk, rows, ph, setter) => ({
+      id: id, label: label, value: value || '', rows: rows, ph: ph,
+      meta: chk.meta, metaCls: chk.err ? 'is-err' : '', cls: chk.err ? 'is-err' : '', hasErr: !!chk.err, err: chk.err,
+      onChange: (ev) => { const val = ev.target.value; this.edit((g) => setter(g, val)); }
+    });
+    let fields = [], panelTitle = '', panelKicker = '';
+    let choiceRows = [], choiceSetErr = false, choiceSetMsg = '', showChoices = false;
+    const isQ = selQ >= 0 && selQ < n;
+    if (sel === 'intro') {
+      panelKicker = '영상의 첫마디와 끝마디'; panelTitle = '시작과 마무리';
+      fields = [fieldOf('hook', '후킹 — 영상 첫마디', f.hook, hc, 2, '예: 상식 고수만 다 맞히는 퀴즈', (g, v) => { g.hook = v; }), fieldOf('cta', '마무리 — 끝에서 하는 말', f.cta, cc, 2, '예: 몇 개 맞혔는지 댓글로!', (g, v) => { g.cta = v; })];
+    } else if (sel === 'upload') {
+      panelKicker = '업로드할 때 붙여 넣을 내용'; panelTitle = '업로드 정보';
+      fields = f.meta.titles.map((t, i) => fieldOf('title' + i, '제목 후보 ' + (i + 1), t, tc[i], 1, '제목 후보 ' + (i + 1), (g, v) => { g.meta.titles[i] = v; }));
+      fields.push(fieldOf('desc', '설명', f.meta.desc, { meta: dc.n ? dc.n + '자' : '필수 · 비어 있어요', err: '' }, 3, '영상 설명', (g, v) => { g.meta.desc = v; }));
+    } else if (isQ) {
+      const x = qs[selQ], r = qc[selQ];
+      panelKicker = '문제 ' + (selQ + 1) + ' / ' + n; panelTitle = len(x.q) ? x.q : '새 문제';
+      fields = [fieldOf('q', '질문', x.q, r.q, 2, '예: 태양계에서 가장 큰 행성은?', (g, v) => { g.qs[selQ].q = v; })];
+      if (!isChoice) fields.push(fieldOf('a', '정답', x.a, r.a, 1, '예: 목성', (g, v) => { g.qs[selQ].a = v; }));
+      fields.push(fieldOf('e', '해설 — 화면에만 나오고 읽지 않아요', x.e, r.e, 2, '예: 지름이 지구의 약 11배다', (g, v) => { g.qs[selQ].e = v; }));
+      if (isChoice) {
+        showChoices = true;
+        choiceRows = x.ch.map((c, j) => {
+          const ok = len(c) && c === x.a, err = r.chErr[j];
+          return { label: 'ABCD'[j], value: c, checked: !!ok, isOk: !!ok, meta: len(c) + ' / 14자', metaCls: err ? 'is-err' : '', cls: err ? 'is-err' : '', hasErr: !!err, err: err,
+            bd: ok ? '#9FD6B4' : '#E3E3EA', bg: ok ? '#F1FAF4' : '#FFFFFF', labBg: ok ? '#1F9D57' : '#EBEBF1', labColor: ok ? '#FFFFFF' : '#3D3D48', noRemove: x.ch.length <= 2,
+            pick: () => this.edit((g) => { g.qs[selQ].a = g.qs[selQ].ch[j]; }),
+            onChange: (ev) => { const val = ev.target.value; this.edit((g) => { const was = g.qs[selQ].ch[j] === g.qs[selQ].a; g.qs[selQ].ch[j] = val; if (was) g.qs[selQ].a = val; }); },
+            remove: () => this.edit((g) => { g.qs[selQ].ch.splice(j, 1); }) };
+        });
+        choiceSetErr = !!r.setMsg; choiceSetMsg = r.setMsg;
+      }
+    }
+    const curQ = isQ ? qs[selQ] : null;
+    const needsReview = (x, i) => (x.st === 'flagged' || x.st === 'unverified') && confirmed.indexOf(i) < 0;
+    const reviewIdx = qs.map((x, i) => needsReview(x, i) ? i : -1).filter((i) => i >= 0);
+    const railQs = qs.map((x, i) => {
+      const e = qIssues[i].filter((it) => !it.empty).length;
+      return { num: i + 1, title: len(x.q) ? x.q : '질문 없음', titleColor: len(x.q) ? '#17171C' : '#73737F', sub: isChoice ? '보기 ' + x.ch.length + '개 · 정답 ' + (x.a || '—') : '정답 ' + (len(x.a) ? x.a : '—'),
+        cls: sel === 'q' + i ? 'is-on' : '', hasErr: e > 0, errN: e, review: needsReview(x, i), pick: () => this.setState({ sel: 'q' + i }) };
+    });
+    const sectionBadge = (where) => { const e = issues.filter((it) => it.where === where && !it.empty).length, m = issues.filter((it) => it.where === where && it.empty).length; return e ? { hasBadge: true, badge: String(e), badgeCls: 'bd-e' } : m ? { hasBadge: true, badge: '빈칸 ' + m, badgeCls: 'bd-n' } : { hasBadge: false }; };
+    const introItem = Object.assign({ cls: sel === 'intro' ? 'is-on' : '', pick: () => this.setState({ sel: 'intro' }) }, sectionBadge('intro'));
+    const uploadItem = Object.assign({ cls: sel === 'upload' ? 'is-on' : '', pick: () => this.setState({ sel: 'upload' }) }, sectionBadge('upload'));
+    // ---------- formats & themes ----------
+    const shortsK = splitShorts(n).length;
+    const formats = ['shorts', 'long', 'all'].map((id) => {
+      const d = FMT[id], ok = n >= d.min && n <= d.max, on = fmt === id;
+      let sub = id === 'shorts' ? '세로 영상 1편' : id === 'long' ? '가로 영상 1편' : (n >= 10 ? '롱폼 1편 + 쇼츠 ' + shortsK + '편' : '쇼츠 ' + shortsK + '편 · 롱폼은 10문제부터라 건너뛰어요');
+      if (!ok) sub = id === 'shorts' ? (n > 5 ? '쇼츠는 5문제까지. 지금 ' + n + '문제 — 전부를 고르면 쇼츠 여러 편으로 나눠요' : '쇼츠는 3문제부터. 지금 ' + n + '문제') : id === 'long' ? '롱폼은 10문제부터. 지금 ' + n + '문제' : '3문제부터 만들 수 있어요. 지금 ' + n + '문제';
+      return { title: d.title, range: d.range, sub: sub, on: on, dis: !ok, cls: on ? 'is-on' : !ok ? 'is-dis' : '', titleColor: ok ? '#17171C' : '#5F5F6B', subColor: ok ? '#5F5F6B' : '#8A3B08', pick: () => this.setState({ fmt: id }) };
+    });
+    const tileO = fmt === 'shorts' ? 'V' : 'H';
+    const tileW = tileO === 'V' ? 64 : 120;
+    const themeTiles = THEMES.map((t) => ({ label: t.label, on: t.id === themeId, cls: t.id === themeId ? 'is-on' : '', pick: () => this.setState({ theme: t.id }), w: tileW, hint: tileO === 'V' ? '64px,114px' : '120px,68px',
+      s: { o: tileO, k: 'answer', th: t.tokens, q: (qs[0] && qs[0].q) || '태양계에서 가장 큰 행성은?', a: (qs[0] && qs[0].a) || '목성', e: (qs[0] && qs[0].e) || '', ch: isChoice && qs[0] ? qs[0].ch : [], n: 1, m: n } }));
+    // ---------- blockers ----------
+    const blockList = [];
+    if (!fmtOk) blockList.push({ text: '형식 — ' + formats[['shorts', 'long', 'all'].indexOf(fmt)].sub, go: () => {} });
+    errs.forEach((it) => blockList.push({ text: it.label + ' — ' + it.msg, go: () => this.setState({ sel: it.where, screen: 'editor' }) }));
+    const totalBlock = blockList.length + empties.length;
+    let blockTitle = '', blockColor = '#B42318';
+    if (blockList.length) blockTitle = '고칠 곳 ' + blockList.length + '곳' + (empties.length ? ', 빈칸 ' + empties.length + '곳' : '') + '을 정리하면 만들 수 있어요';
+    else if (empties.length) { blockTitle = '빈칸 ' + empties.length + '곳을 채우면 만들 수 있어요'; blockColor = '#3D3D48'; empties.slice(0, 3).forEach((it) => blockList.push({ text: it.label, go: () => this.setState({ sel: it.where }) })); }
+    const shownBlocks = blockList.slice(0, 4);
+    const makeDisabled = totalBlock > 0 || jobBusy;
+    // ---------- preview ----------
+    const editions = [];
+    if (fmt === 'all') { if (n >= 10) editions.push({ id: 'long', label: '롱폼' }); splitShorts(n).forEach((p, i) => editions.push({ id: 's' + i, label: '쇼츠 ' + (i + 1) })); }
+    const edId = String(this.v('pvEd', editions.length ? editions[0].id : ''));
+    let pvO = fmt === 'long' ? 'H' : 'V', pvRange = [0, n];
+    if (fmt === 'all') { if (edId === 'long') { pvO = 'H'; } else { const p = splitShorts(n)[parseInt(edId.slice(1), 10) || 0]; pvRange = p; pvO = 'V'; } }
+    const pvQs = qs.slice(pvRange[0], pvRange[1]);
+    const m = pvQs.length;
+    const scenes = [];
+    scenes.push({ g: 0, label: '시작', s: { o: pvO, k: 'hook', th: th.tokens, hook: f.hook, total: m } , qi: -1, title: '시작 장면' });
+    pvQs.forEach((x, i) => ['question', 'countdown', 'answer'].forEach((k) => scenes.push({ g: i + 1, label: k === 'question' ? '질문' : k === 'countdown' ? '카운트다운' : '정답', qi: pvRange[0] + i, title: '문제 ' + (i + 1) + ' · ' + (k === 'question' ? '질문' : k === 'countdown' ? '카운트다운' : '정답') + ' 장면',
+      s: { o: pvO, k: k, th: th.tokens, q: x.q, a: x.a, e: x.e, ch: isChoice ? x.ch : [], n: i + 1, m: m, count: x.cd || 3 } })));
+    scenes.push({ g: m + 1, label: '마무리', s: { o: pvO, k: 'cta', th: th.tokens, cta: f.cta }, qi: -2, title: '마무리 장면' });
+    const tW = pvO === 'V' ? (m > 10 ? 96 : 132) : (m > 10 ? 176 : 224);
+    const tH = Math.round(tW * (pvO === 'V' ? 1920 / 1080 : 1080 / 1920));
+    const openLb = (i) => () => this.setState({ lb: String(i) });
+    const groups = [];
+    scenes.forEach((sc, i) => {
+      let gr = groups[groups.length - 1];
+      if (!gr || gr.key !== sc.g) { gr = { key: sc.g, w: 0, title: sc.g === 0 ? '시작' : sc.g === m + 1 ? '마무리' : '문제 ' + sc.g, sub: sc.g === 0 ? f.hook : sc.g === m + 1 ? f.cta : pvQs[sc.g - 1].q, tiles: [] }; groups.push(gr); }
+      gr.tiles.push({ s: sc.s, label: sc.label, aria: sc.title + ' 크게 보기', open: openLb(i) });
+      gr.w = Math.max(tW * 3 + 28, 200);
+    });
+    const lbIdx = parseInt(this.v('lb', '-1'), 10);
+    const lbSc = scenes[lbIdx];
+    const lbW = pvO === 'V' ? Math.min(380, Math.round((H - 200) * 1080 / 1920)) : Math.min(880, W - 520);
+    const pvLoading = this.v('pvLoading', '') === 'on';
+    const toEditorQ = (qi) => this.setState({ screen: 'editor', lb: '', sel: qi >= 0 ? 'q' + qi : 'intro' });
+    const envKey = this.v('env', '');
+    const fileName = f.isNew ? '새 퀴즈 (저장 안 함)' : f.name;
+    const unsaved = !!(this.state.unsaved !== undefined ? this.state.unsaved : this.props.unsaved === 'on') || !!f.isNew;
+    const music = this.v('music', '');
+    const recentMode = this.v('recent', 'some');
+    return {
+      W: W, H: H, railW: narrow ? 248 : 288, panelW: narrow ? 296 : 336, padX: narrow ? 24 : 40, drawerW: narrow ? 460 : 520, tileMin: tileO === 'V' ? 76 : 132,
+      isHome: screen === 'home', isEditor: screen === 'editor', isPreview: screen === 'preview', inFile: screen !== 'home',
+      fileName: fileName, unsaved: unsaved, savedShow: !unsaved, saveDisabled: !unsaved,
+      goHome: go('home'), goEditor: go('editor'),
+      goPreview: () => { this.setState({ screen: 'preview', lb: '', pvLoading: this.state.pvSeen ? '' : 'on', pvSeen: true }); if (!this.state.pvSeen) setTimeout(() => this.setState({ pvLoading: '' }), 1300); },
+      save: () => { if (f.isNew) { const g = JSON.parse(JSON.stringify(f)); g.isNew = false; g.name = '새 퀴즈.yaml'; this.setState({ file: g, unsaved: false }); } else this.setState({ unsaved: false }); this.toast('저장했어요'); },
+      newQuiz: () => this.setState({ screen: 'editor', file: JSON.parse(JSON.stringify(DATA.new)), sel: 'q0', fmt: 'shorts', unsaved: true }),
+      openFile: () => this.setState({ screen: 'editor', file: JSON.parse(JSON.stringify(DATA.quiz)), sel: 'q0', fmt: 'shorts', unsaved: false }),
+      resume: () => { this.setState({ screen: 'editor', file: JSON.parse(JSON.stringify(DATA.long30)), sel: 'q0', fmt: 'all', unsaved: false }); this.startJob(); },
+      hasResume: recentMode === 'some', hasRecent: recentMode === 'some', noRecent: recentMode !== 'some',
+      recent: RECENT.map((r) => Object.assign({}, r, { open: () => this.setState({ screen: 'editor', file: JSON.parse(JSON.stringify(DATA[r.key])), sel: 'q0', fmt: r.key === 'long30' ? 'long' : 'shorts', unsaved: false }) })),
+      modeOpen: !isChoice, modeChoice: isChoice,
+      setOpen: () => this.edit((g) => { g.mode = 'open'; }),
+      setChoice: () => this.edit((g) => { g.mode = 'choice'; g.qs.forEach((x) => { if (!x.ch.length) x.ch = len(x.a) ? [x.a, ''] : ['', '']; }); }),
+      introItem: introItem, uploadItem: uploadItem, qCount: n, railQs: railQs,
+      hasReview: reviewIdx.length > 0, reviewCount: reviewIdx.length, jumpReview: () => this.setState({ sel: 'q' + reviewIdx[0] }),
+      addQ: () => this.edit((g) => { g.qs.push(Q('', '', '', g.mode === 'choice' ? { ch: ['', ''] } : {})); }), addDisabled: n >= 30,
+      panelKicker: panelKicker, panelTitle: panelTitle, isQ: isQ, isUpload: sel === 'upload',
+      upDisabled: selQ <= 0, downDisabled: selQ >= n - 1, delDisabled: n <= 1,
+      moveUp: () => { this.edit((g) => { const t = g.qs[selQ]; g.qs[selQ] = g.qs[selQ - 1]; g.qs[selQ - 1] = t; }); this.setState({ sel: 'q' + (selQ - 1) }); },
+      moveDown: () => { this.edit((g) => { const t = g.qs[selQ]; g.qs[selQ] = g.qs[selQ + 1]; g.qs[selQ + 1] = t; }); this.setState({ sel: 'q' + (selQ + 1) }); },
+      delQ: () => { this.edit((g) => { g.qs.splice(selQ, 1); }); this.setState({ sel: 'q' + Math.max(0, selQ - 1) }); },
+      showReview: !!(curQ && needsReview(curQ, selQ)), reviewReason: curQ ? curQ.why : '',
+      showConfirmed: !!(curQ && (curQ.st === 'flagged' || curQ.st === 'unverified') && confirmed.indexOf(selQ) >= 0),
+      confirmReview: () => this.setState({ confirmed: confirmed.concat([selQ]) }),
+      fields: fields, showChoices: showChoices, choiceRows: choiceRows, choiceSetErr: choiceSetErr, choiceSetMsg: choiceSetMsg,
+      choiceCountText: curQ ? curQ.ch.length + ' / 4개' : '', addChoiceDisabled: !curQ || curQ.ch.length >= 4,
+      addChoice: () => this.edit((g) => { g.qs[selQ].ch.push(''); }),
+      cdText: curQ ? (curQ.cd ? curQ.cd + '초' : '3초 (기본)') : '',
+      cdMinus: () => this.edit((g) => { const c = g.qs[selQ].cd || 3; g.qs[selQ].cd = Math.max(1, c - 1); }),
+      cdPlus: () => this.edit((g) => { const c = g.qs[selQ].cd || 3; g.qs[selQ].cd = Math.min(10, c + 1); }),
+      diffs: [['easy', '쉬움'], ['medium', '보통'], ['hard', '어려움']].map((d) => ({ label: d[1] + (d[0] === 'medium' ? ' (기본)' : ''), on: !!(curQ && curQ.diff === d[0]), pick: () => this.edit((g) => { g.qs[selQ].diff = d[0]; }) })),
+      prevQ: () => this.setState({ sel: 'q' + (selQ - 1) }), nextQ: () => this.setState({ sel: 'q' + (selQ + 1) }), prevDisabled: selQ <= 0, nextDisabled: selQ >= n - 1,
+      tags: f.meta.tags.map((t, i) => ({ text: t, remove: () => this.edit((g) => { g.meta.tags.splice(i, 1); }) })),
+      tagMeta: f.meta.tags.length + ' / 10개', tagMetaCls: '', tagErr: false,
+      tagKey: (ev) => { if (ev.key === 'Enter' && ev.target.value.trim() && f.meta.tags.length < 10) { const v = ev.target.value.trim().replace(/^#/, ''); ev.target.value = ''; this.edit((g) => { g.meta.tags.push(v); }); } },
+      showShortsMeta: fmt === 'all',
+      formats: formats, themeTiles: themeTiles,
+      noMusic: !music, hasMusic: !!music, musicName: music, vol: Number(this.v('vol', 30)),
+      pickMusic: () => this.setState({ music: '잔잔한 피아노.mp3', vol: 30 }), clearMusic: () => this.setState({ music: '' }), setVol: (ev) => this.setState({ vol: Number(ev.target.value) }),
+      hasBlockers: !!blockTitle, blockTitle: blockTitle, blockColor: blockColor, blockList: shownBlocks, blockMore: blockList.length > 4, blockMoreText: '그 밖에 ' + (blockList.length - 4) + '곳',
+      jobBusy: jobBusy, makeDisabled: makeDisabled, makeLabel: fmt === 'all' ? '영상 ' + ((n >= 10 ? 1 : 0) + shortsK) + '편 만들기' : '영상 만들기',
+      make: () => { if (!makeDisabled) this.startJob(); },
+      pvMeta: (pvO === 'V' ? '세로 1080×1920' : '가로 1920×1080') + ' · 장면 ' + scenes.length + '장 · 테마 ' + th.label,
+      hasEditions: editions.length > 1, editions: editions.map((e) => ({ label: e.label, on: e.id === edId, pick: () => this.setState({ pvEd: e.id }) })),
+      pvLoading: pvLoading, pvReady: !pvLoading, skeletons: scenes.slice(0, Math.min(scenes.length, 11)).map((x, i) => ({ i: i })),
+      groups: groups, tileW: tW, tileH: tH, tileHint: tW + 'px,' + tH + 'px',
+      showLb: screen === 'preview' && !!lbSc, lb: lbSc ? { s: lbSc.s, w: lbW, hint: lbW + 'px,' + Math.round(lbW * (pvO === 'V' ? 1920 / 1080 : 1080 / 1920)) + 'px', title: lbSc.title, pos: (lbIdx + 1) + ' / ' + scenes.length } : { s: null, w: 10, hint: '10px,10px' },
+      lbPrev: () => this.setState({ lb: String(Math.max(0, lbIdx - 1)) }), lbNext: () => this.setState({ lb: String(Math.min(scenes.length - 1, lbIdx + 1)) }),
+      lbClose: () => this.setState({ lb: '' }), lbEdit: () => toEditorQ(lbSc ? lbSc.qi : -1),
+      showResult: showResult, results: resList, resTitle: rk === 'fail' ? '만들다 멈춘 영상' : '결과',
+      resSub: resList.length > 1 ? resList.length + '편 중 ' + doneN + '편 완성' : (doneN ? '완성' : ''),
+      closeResult: () => this.setState({ result: '' }), openResult: () => this.setState({ result: 'open' }),
+      showJobBar: !!job, job: jobV, jobPanelOpen: jobPanelOpen, toggleJobPanel: () => this.setState({ jobPanel: jobPanelOpen ? '' : 'open' }),
+      cancelJob: () => { if (this.timer) clearInterval(this.timer); this.setState({ job: '', jobLive: null, jobPanel: '' }); this.toast('만들기를 취소했어요. 끝난 부분은 남아 있어요'); },
+      resumeJob: () => this.startJob(),
+      showEnv: envKey === 'ffmpeg', env: { title: 'FFmpeg를 찾을 수 없어요', body: '장면을 이어 붙여 영상 파일로 만드는 데 FFmpeg가 필요해요. 설치한 뒤 다시 확인을 눌러 주세요. 문제 파일과 미리 보기는 지금도 쓸 수 있어요.', steps: ['FFmpeg를 설치해요 (Windows용).', '설치한 폴더를 시스템 경로에 넣어요.', 'Quizcast로 돌아와 다시 확인을 눌러요.'] },
+      closeEnv: () => this.setState({ env: '' }),
+      showToast: !!this.state.toast, toast: this.state.toast || ''
+    };
+  }
+}
+</script>
+</body>
+</html>

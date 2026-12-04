@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>영상 장면 썸네일</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:"Pretendard";font-weight:500;src:url(/_blob/8078c56cbe8b3efb74a040919e48c081) format("opentype")}
+@font-face{font-family:"Pretendard";font-weight:700;src:url(/_blob/733586e25aad8c8f79a15979ab55ff6b) format("opentype")}
+@font-face{font-family:"Pretendard";font-weight:800;src:url(/_blob/8699cd8c3b10118dc80c04e99960f046) format("opentype")}
+body{margin:0}
+</style>
+</helmet>
+<div style="position: relative; overflow: hidden; width: {{boxW}}px; height: {{boxH}}px; border-radius: {{radius}}px; font-family: Pretendard, sans-serif">
+<div style="position: absolute; left: 0; top: 0; width: {{g.W}}px; height: {{g.H}}px; transform: scale({{k}}); transform-origin: 0 0; background: {{bg}}; color: {{th.text}}; overflow: hidden">
+<div aria-hidden="true" style="position: absolute; left: {{glowL}}px; top: {{glowT}}px; width: {{glowD}}px; height: {{glowD}}px; border-radius: 50%; background: radial-gradient(circle, {{th.bgGlow}} 0%, rgba(0,0,0,0) 66%)"></div>
+
+<sc-if value="{{ isHook }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: {{blockL}}px; top: {{g.blockTop}}px; width: {{g.colW}}px; height: {{g.blockH}}px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 40px">
+<p style="margin: 0; padding: 8px 26px; border-radius: 999px; border: 2px solid {{th.cardBorder}}; background: {{th.card1}}; color: {{th.sub}}; font-size: {{g.kickFs}}px; line-height: 1.25; font-weight: 700; white-space: nowrap">{{kicker}}</p>
+<p style="margin: 0; text-align: center; text-wrap: balance; word-break: keep-all; font-weight: 800; letter-spacing: -0.02em; font-size: {{hookFs}}px; line-height: {{hookLh}}px">{{hook}}</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ isCta }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: {{blockL}}px; top: {{g.blockTop}}px; width: {{g.colW}}px; height: {{g.blockH}}px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 40px">
+<p style="margin: 0; text-align: center; text-wrap: balance; word-break: keep-all; font-weight: 800; letter-spacing: -0.02em; font-size: {{g.ctaFs}}px; line-height: {{g.ctaLh}}px">{{cta}}</p>
+<p style="margin: 0; padding: 22px 56px; border-radius: 999px; border: 3px solid transparent; background: linear-gradient({{th.aFill}}, {{th.aFill}}) padding-box, {{th.aBorder}} border-box; font-size: {{g.punchFs}}px; line-height: 1.2; font-weight: 800; white-space: nowrap; color: {{th.aText1}}">구독 · 좋아요</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ isQuiz }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: {{blockL}}px; top: {{g.progTop}}px; width: {{g.colW}}px; display: flex; flex-direction: column; align-items: center; gap: 14px">
+<p style="margin: 0; font-size: {{g.progFs}}px; line-height: 1.3; font-weight: 700; color: {{th.sub}}">문제 <span style="color: {{th.text}}; font-weight: 800">{{n}}</span> / 총 {{m}}</p>
+<div style="width: {{g.barW}}px; height: 10px; border-radius: 5px; background: {{th.track}}; overflow: hidden"><div style="height: 10px; border-radius: 5px; background: {{th.prog}}; width: {{progW}}"></div></div>
+</div>
+<div style="position: absolute; left: {{g.colL}}px; bottom: {{qBottom}}px; width: {{g.colW}}px; box-sizing: border-box; padding: {{g.qPad}}px; border-radius: 44px; background: linear-gradient(180deg, {{th.card0}}, {{th.card1}}); border: 2px solid {{th.cardBorder}}; box-shadow: 0 40px 100px {{th.cardShadow}}; opacity: {{qOpacity}}">
+<p style="margin: 0; text-align: center; text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; font-weight: 800; letter-spacing: -0.02em; font-size: {{qFs}}px; line-height: {{qLh}}px">{{q}}</p>
+</div>
+
+<sc-if value="{{ showRing }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: {{ringL}}px; top: {{ringT}}px; width: {{ringD}}px; height: {{ringD}}px; border-radius: 50%; background: linear-gradient(135deg, {{th.ringA}}, {{th.ringB}}); box-shadow: 0 0 40px {{th.ringGlow}}">
+<div style="position: absolute; left: {{ringBw}}px; top: {{ringBw}}px; right: {{ringBw}}px; bottom: {{ringBw}}px; border-radius: 50%; background: {{th.bg1}}; display: flex; align-items: center; justify-content: center; font-size: {{numFs}}px; line-height: 1; font-weight: 800; color: {{th.text}}">{{count}}</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ showAnswer }}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="position: absolute; left: {{gl.l}}px; top: {{gl.t}}px; width: {{gl.w}}px; height: {{gl.h}}px; border-radius: 50%; background: radial-gradient(closest-side, {{th.glow}} 0%, {{th.glow2}} 55%, rgba(0,0,0,0) 100%)"></div>
+<div style="position: absolute; left: {{g.colL}}px; top: {{g.aTop}}px; width: {{g.colW}}px; box-sizing: border-box; padding: {{g.aPad}}px; border-radius: 48px; border: 3px solid transparent; background: linear-gradient({{th.aFill}}, {{th.aFill}}) padding-box, {{th.aBorder}} border-box; display: flex; flex-direction: column; align-items: center; gap: 16px">
+<p style="margin: 0; padding: 6px 20px; border-radius: 999px; background: {{th.chipBg}}; color: {{th.chipText}}; font-size: {{g.chipFs}}px; line-height: 1.3; font-weight: 800">정답</p>
+<p style="margin: 0; text-align: center; text-wrap: balance; word-break: keep-all; overflow-wrap: break-word; font-weight: 800; letter-spacing: -0.03em; color: {{th.aText1}}; font-size: {{aFs}}px; line-height: {{aLh}}px">{{a}}</p>
+<p style="margin: 0; text-align: center; text-wrap: balance; word-break: keep-all; font-weight: 500; color: {{th.cap}}; font-size: {{g.capFs}}px; line-height: {{g.capLh}}px">{{e}}</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ isChoice }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: {{g.chLeft}}px; top: {{g.chTop}}px; width: {{g.chW}}px; display: grid; grid-template-columns: repeat({{g.chCols}}, minmax(0, 1fr)); gap: {{g.chGap}}px">
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
+<div style="height: {{g.chH}}px; box-sizing: border-box; padding: 0 24px; border-radius: 28px; display: flex; align-items: center; gap: 20px; border: 2px solid {{r.bd}}; background: {{r.bg}}; opacity: {{r.op}}">
+<span style="flex: none; width: {{g.chLab}}px; height: {{g.chLab}}px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; background: {{r.labBg}}; color: {{r.labColor}}">{{r.label}}</span>
+<span style="flex: 1 1 auto; min-width: 0; font-size: {{g.chFs}}px; font-weight: 700; white-space: nowrap; overflow: hidden; color: {{r.color}}">{{r.text}}</span>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{ showChoiceCap }}" hint-placeholder-val="{{ false }}">
+<p style="position: absolute; left: {{g.colL}}px; top: {{after}}px; width: {{g.colW}}px; margin: 0; text-align: center; text-wrap: balance; word-break: keep-all; font-weight: 500; color: {{th.cap}}; font-size: {{g.capFs}}px; line-height: {{g.capLh}}px">{{e}}</p>
+</sc-if>
+</sc-if>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"s":{"editor":null},"w":{"editor":null},"radius":{"editor":null},"$preview":{"width":270,"height":480}}'>
+const G = {
+  V: { W: 1080, H: 1920, cx: 540, colL: 160, colW: 760, progTop: 260, progFs: 34, barW: 760, qBottom: 820, qShift: 360, qPad: 44, qT: [[64, 84, 4], [56, 76, 4]], qInner: 672, ringD: 400, ringTop: 860, ringBw: 18, numFs: 200, aTop: 864, aPad: 44, capFs: 36, capLh: 56, chipFs: 28, aT: [[144, 156, 1], [88, 104, 1], [68, 80, 3]], blockTop: 260, blockH: 1240, hookT: [[76, 96, 3], [64, 84, 4]], ctaFs: 64, ctaLh: 84, punchFs: 80, kickFs: 32, chTop: 832, chH: 92, chGap: 14, chCols: 1, chLeft: 160, chW: 760, chFs: 42, chLab: 52, chQBottom: 800, miniD: 180, chAfter: 40 },
+  H: { W: 1920, H: 1080, cx: 960, colL: 360, colW: 1200, progTop: 80, progFs: 30, barW: 480, qBottom: 480, qShift: 200, qPad: 40, qT: [[56, 76, 3], [50, 68, 3]], qInner: 1120, ringD: 360, ringTop: 564, ringBw: 16, numFs: 170, aTop: 524, aPad: 36, capFs: 34, capLh: 52, chipFs: 26, aT: [[120, 132, 1], [72, 84, 2]], blockTop: 80, blockH: 880, hookT: [[72, 92, 2]], ctaFs: 60, ctaLh: 76, punchFs: 76, kickFs: 30, chTop: 500, chH: 88, chGap: 16, chCols: 2, chLeft: 200, chW: 1520, chFs: 40, chLab: 48, chQBottom: 460, miniD: 170, chAfter: 36 }
+};
+const AURORA = {"bg0":"#100D22","bg1":"#120F28","bg2":"#0C0A1B","bgGlow":"rgba(110,86,200,0.16)","text":"#FFFFFF","sub":"#B9B2D6","cap":"#D6D0EE","card0":"rgba(255,255,255,0.11)","card1":"rgba(255,255,255,0.05)","cardBorder":"rgba(255,255,255,0.16)","cardShadow":"rgba(5,2,20,0.45)","track":"rgba(255,255,255,0.16)","prog":"linear-gradient(90deg, #2EE6D6, #FF3D9A)","ringA":"#2EE6D6","ringB":"#FF3D9A","ringGlow":"rgba(255,61,154,0.5)","aFill":"#1A1036","aBorder":"linear-gradient(135deg, #FFE68A 0%, #FFB938 45%, #FF6FA8 100%)","aText1":"#FFC43D","chipBg":"linear-gradient(135deg, #FFE68A 0%, #FFB938 45%, #FF6FA8 100%)","chipText":"#1A1036","glow":"rgba(255,196,61,0.30)","glow2":"rgba(255,140,120,0.10)","chFill":"rgba(255,255,255,0.06)","chBorder":"rgba(255,255,255,0.14)","chLabel":"rgba(255,255,255,0.10)","chOkFill":"#2A1C3A"};
+const cw = (c) => /[가-힣ㄱ-ㆎ]/.test(c) ? 0.864 : c === ' ' ? 0.23 : /[0-9]/.test(c) ? 0.67 : /[A-Z]/.test(c) ? 0.74 : /[a-z]/.test(c) ? 0.56 : 0.42;
+const tw = (s, size) => { let w = 0; for (const c of Array.from(s)) w += cw(c); return w * size; };
+const lines = (s, size, width) => { let n = 1, cur = ''; for (const x of String(s || '').split(' ')) { const c = cur ? cur + ' ' + x : x; if (tw(c, size) <= width) cur = c; else { if (cur) n++; cur = x; } } return n; };
+const pick = (t, s, w) => { for (const x of t) if (lines(s, x[0], w) <= x[2]) return x; return t[t.length - 1]; };
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.props.s || { o: 'V', k: 'answer', q: '태양계에서 가장 큰 행성은?', a: '목성', e: '지름이 지구의 약 11배다', n: 1, m: 3 };
+    const g = G[s.o === 'H' ? 'H' : 'V'];
+    const th = Object.assign({}, AURORA, s.th || {});
+    const boxW = Number(this.props.w || 270);
+    const k = boxW / g.W;
+    const boxH = Math.round(g.H * k);
+    const ch = s.ch || [];
+    const isChoice = ch.length >= 2 && ['question', 'countdown', 'answer'].indexOf(s.k) >= 0;
+    const isAns = s.k === 'answer';
+    const qt = pick(g.qT, s.q || '', g.qInner);
+    const at = pick(g.aT, s.a || '', g.qInner);
+    const ht = pick(g.hookT, s.hook || '', g.colW);
+    const rowsN = g.chCols === 1 ? ch.length : Math.ceil(ch.length / g.chCols);
+    const after = g.chTop + rowsN * g.chH + (rowsN - 1) * g.chGap + g.chAfter;
+    const ok = ch.indexOf(s.a);
+    const rows = ch.map((t, i) => {
+      const good = isAns && i === ok;
+      return { label: 'ABCD'[i], text: t, bd: good ? 'transparent' : th.chBorder, bg: good ? 'linear-gradient(' + th.chOkFill + ', ' + th.chOkFill + ') padding-box, ' + th.aBorder + ' border-box' : th.chFill, op: isAns && i !== ok ? '0.35' : '1', labBg: good ? th.chipBg : th.chLabel, labColor: good ? th.chipText : th.text, color: good ? th.aText1 : th.text };
+    });
+    const ringD = isChoice ? g.miniD : g.ringD;
+    const glowD = Math.round(Math.max(g.W, g.H) * 0.85);
+    return {
+      g: g, th: th, k: k.toFixed(5), boxW: boxW, boxH: boxH, radius: this.props.radius ?? 8,
+      bg: 'linear-gradient(180deg, ' + th.bg0 + ' 0%, ' + th.bg1 + ' 50%, ' + th.bg2 + ' 100%)',
+      glowD: glowD, glowL: Math.round(g.W / 2 - glowD / 2), glowT: Math.round(g.H * 0.56 - glowD / 2),
+      blockL: g.cx - g.colW / 2,
+      isHook: s.k === 'hook', isCta: s.k === 'cta', isQuiz: ['question', 'countdown', 'answer'].indexOf(s.k) >= 0,
+      hook: s.hook || '', kicker: (s.kicker || '상식 퀴즈') + ' · ' + (s.total || s.m || 3) + '문제', hookFs: ht[0], hookLh: ht[1], cta: s.cta || '',
+      n: s.n || 1, m: s.m || 3, progW: (((s.n || 1) / (s.m || 3)) * 100).toFixed(1) + '%',
+      q: s.q || '', qFs: qt[0], qLh: qt[1],
+      qBottom: g.H - (isChoice ? g.chQBottom : g.qBottom) - (s.k === 'question' && !isChoice ? g.qShift : 0),
+      qOpacity: isAns ? '0.7' : '1',
+      showRing: s.k === 'countdown', ringD: ringD, ringBw: isChoice ? 12 : g.ringBw, numFs: isChoice ? 80 : g.numFs,
+      ringL: g.cx - ringD / 2, ringT: isChoice ? after : g.ringTop, count: s.count || 3,
+      showAnswer: isAns && !isChoice, a: s.a || '', aFs: at[0], aLh: at[1], e: s.e || '',
+      gl: { l: g.cx - 620, t: g.aTop - 320, w: 1240, h: 900 },
+      isChoice: isChoice, rows: rows, after: after, showChoiceCap: isAns && isChoice
+    };
+  }
+}
+</script>
+</body>
+</html>
