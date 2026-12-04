@@ -30,7 +30,7 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import IO, Any, AsyncIterator
 
-from . import PACKAGE_LOGGER, video_renderer
+from . import PACKAGE_LOGGER, text_fit, video_renderer
 from .assets import DEFAULT_THEME, FONT_FILES, AssetError, font_path, theme_presets
 from .run_context import commit_staged, staging_path
 from .schemas.scenes import validate_scenes_final
@@ -244,7 +244,9 @@ def payload(
     장면 밖에서 오는 것은 둘이다 (#175). 테마의 색 토큰(`assets.theme_presets` — 색을 장면
     스크립트에 적지 않는다)과, 장면이 아니라 프로젝트 설정인 문구·시각(`render.cta_punch`·
     `cta_tail`·`caption_onset_sec`). 테마는 `render.theme`에서 읽고 없으면 기본 테마다 —
-    **사용자 설정 키는 아직 없다**(#177이 config에 연다).
+    **사용자 설정 키는 아직 없다**(#177이 config에 연다). 그리고 배치 표(`html/layouts.json`,
+    #186)다 — 입력 단계 줄 수 검사(`text_fit`)와 같은 파일을 보게 하려고 페이지가 직접 읽지 않고
+    여기서 넘긴다.
 
     Raises:
         RenderError: 번들 폰트·테마 프리셋이 없거나 `render.theme`이 모르는 이름일 때.
@@ -273,6 +275,8 @@ def payload(
         "fonts": fonts,
         "marker": MARKER_BITS if marker else 0,
         "theme": {"name": theme, "tokens": themes[theme]},
+        # 배치 표 (#186). 입력 단계 줄 수 검사(`text_fit`)가 같은 파일을 읽는다.
+        "tables": text_fit.tables(),
         "text": {
             "cta_punch": render_section["cta_punch"],
             "cta_tail": render_section["cta_tail"],

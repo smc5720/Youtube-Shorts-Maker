@@ -42,7 +42,7 @@ where = ["src"]
 
 # HTML 렌더러의 페이지(#174). 파이썬 파일이 아니라 따로 적어야 설치본에 들어간다.
 [tool.setuptools.package-data]
-shorts_maker = ["html/*.html", "html/*.js"]
+shorts_maker = ["html/*.html", "html/*.js", "html/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
