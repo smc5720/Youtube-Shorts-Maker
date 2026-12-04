@@ -10,7 +10,9 @@
 
 from __future__ import annotations
 
+import importlib.util
 import random
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -18,7 +20,7 @@ import pytest
 from shorts_maker import html_renderer, text_fit
 from shorts_maker.video_renderer import align
 from test_html_renderer import needs_engine, project_for
-from test_v2_scenes import LAYOUT, block, cta, hook, load, page, seek, synth, video
+from test_v2_scenes import LAYOUT, block, cta, hook, load, mixed, page, seek, synth, video
 
 __all__ = ["page"]  # 모듈 스코프 픽스처를 이 모듈에서도 쓴다
 
@@ -27,9 +29,6 @@ each_canvas = pytest.mark.parametrize("canvas", ["short", "long"])
 SEED = 186
 SAMPLES = 300
 """요소 × 캔버스마다 문장 수."""
-
-# 섞어 넣는 어절 — 추정식의 글자 분류(숫자·대문자·소문자·%·그 밖)를 모두 지나게 한다
-ODD_WORDS = ["1947미터", "GPS", "DNA는", "iPhone", "99%", "(약)", "A4", "3.14", "x-ray", "UN"]
 
 # 요소 → 길이 범위. 상한(`config.quiz.*_max_len`)보다 길게 잡아 마지막 단계·넘침까지 지나게 한다.
 LENGTHS = {
@@ -54,13 +53,13 @@ PAGE_FIT = """
   return items.map(([name, s]) => {
     if (tiered[name]) {
       const [tiers, width, ls] = tiered[name];
-      const tier = v2.pick(G[tiers], s, G[width], ls);
-      return [tier[0], v2.lineCount(s, tier[0], G[width], ls)];
+      const tier = v2.pick(G[tiers], s, G[width], ls, 800);
+      return [tier[0], v2.lineCount(s, tier[0], G[width], ls, 800)];
     }
     if (name === "explanation") {
-      return [S.caption[0], v2.lineCount(s, S.caption[0], G.qInner * 0.98, -0.01)];
+      return [S.caption[0], v2.lineCount(s, S.caption[0], G.qInner * 0.98, -0.01, 500)];
     }
-    return [S.row.text[0], v2.textW(s, S.row.text[0], -0.01)];
+    return [S.row.text[0], v2.textW(s, S.row.text[0], -0.01, 700)];
   });
 }
 """
@@ -68,11 +67,7 @@ PAGE_FIT = """
 
 def sentence(rng: random.Random, name: str) -> str:
     text = synth(rng, rng.randint(*LENGTHS[name]))
-    if rng.random() < 0.3:
-        words = text.split(" ")
-        words[rng.randrange(len(words))] = rng.choice(ODD_WORDS)
-        text = " ".join(words)
-    return text
+    return mixed(rng, text) if rng.random() < 0.3 else text
 
 
 @needs_engine
@@ -89,7 +84,7 @@ def test_python_and_the_scene_script_estimate_the_same(page: Any, canvas: str) -
         result = text_fit.fit(name, text, LAYOUT[canvas])
         assert result.size == size, (name, text)
         if name == "choice":
-            assert text_fit.text_width(text, size, -0.01) == measure, text
+            assert text_fit.text_width(text, size, -0.01, 700) == measure, text
             assert result.overflows == (measure > width), text
         else:
             assert result.lines == measure, (name, text)
@@ -104,6 +99,7 @@ def test_the_page_draws_with_the_same_tables(page: Any, canvas: str) -> None:
     scenes = video(hook(), block("질문?", "정답", None), cta(), canvas=canvas)
     data = html_renderer.payload(project_for(canvas), scenes, timeline=align(scenes))
     assert data["tables"] == text_fit.tables()
+    assert data["glyphs"] == text_fit.glyphs()
 
     load(page, scenes)
     assert page.evaluate("v2.layouts") == text_fit.tables()["layouts"]
@@ -165,6 +161,33 @@ def test_a_choice_that_passes_the_check_fits_its_row(page: Any, canvas: str) -> 
     assert rejected_but_fit <= len(seen) // 10, rejected_but_fit
 
 
+# --- 글자 폭 표 (#187) ------------------------------------------------------------------------
+
+
+def _glyph_tool() -> Any:
+    path = Path(__file__).resolve().parents[1] / "tools" / "glyph_advances.py"
+    spec = importlib.util.spec_from_file_location("glyph_advances", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_glyph_table_is_the_bundled_fonts_advances() -> None:
+    """`html/glyphs.json`이 번들 폰트에서 다시 만든 표와 같다 — 폰트를 바꾸고 도구를 돌리지 않으면 깨진다."""
+    pytest.importorskip("fontTools")
+    assert _glyph_tool().build() == text_fit.glyphs()
+
+
+def test_latin_letters_and_question_marks_are_counted_at_their_real_width() -> None:
+    """#187의 실측(800, em)이 표에서 나온다. 예전 근사는 `m` 0.56 · `?` 0.42였다."""
+    measured = {"m": 0.895, "w": 0.833, "W": 1.027, "?": 0.558, "M": 0.893}
+    for char, em in measured.items():
+        assert text_fit.cw(char, 800) == pytest.approx(em, abs=0.001), char
+    assert text_fit.cw("?", 500) < text_fit.cw("?", 800)  # 웨이트마다 다르다
+    assert text_fit.cw("가", 500) == text_fit.cw("가", 800) == text_fit.glyphs()["hangul"]
+    assert text_fit.cw("😀", 800) == text_fit.glyphs()["missing"]  # 폰트에 없는 글자
+
+
 # --- 최대 줄 수 -------------------------------------------------------------------------------
 
 
@@ -205,7 +228,7 @@ def test_an_explanation_is_counted_on_98_percent_of_the_width() -> None:
     rng = random.Random(SEED)
     for _ in range(20_000):
         text = synth(rng, 60)
-        full = text_fit.line_count(text, 36, width, -0.01)
+        full = text_fit.line_count(text, 36, width, -0.01, 500)
         if full == 3 and text_fit.fit("explanation", text, "vertical").lines == 4:
             break
     else:  # pragma: no cover - 표본에서 경계 문장을 찾지 못했을 때만

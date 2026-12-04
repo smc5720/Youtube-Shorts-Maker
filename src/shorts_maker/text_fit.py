@@ -5,9 +5,14 @@
 단계에서도 넘치는 문장을 거부한다 — 두 자리가 다른 답을 내면 검사를 통과한 문장이 화면에서
 넘치거나 멀쩡한 문장이 거부된다. 두 구현의 일치는 `tests/test_text_fit.py`가 고정한다.
 
-**표는 여기 적지 않는다.** 단계·폭·치수는 `html/layouts.json` 한 벌이고 장면 스크립트도 같은 파일을
-`payload.tables`로 받는다(`html_renderer.payload`). 추정식의 상수(`cw`)는 두 구현에 한 벌씩 있다 —
-식이라 JSON으로 옮길 수 없고, 대조 테스트가 둘을 묶는다.
+**표는 여기 적지 않는다.** 단계·폭·치수는 `html/layouts.json`, 글자 폭은 `html/glyphs.json`(#187) 한
+벌씩이고 장면 스크립트도 같은 파일을 `payload.tables`·`payload.glyphs`로 받는다(`html_renderer.payload`).
+식(합·줄바꿈·단계 고르기)만 두 벌이고 대조 테스트가 둘을 묶는다.
+
+**글자 폭은 번들 폰트의 advance다** (#187). 웨이트마다 다르므로 추정식이 웨이트를 받는다 — 질문·정답·
+후킹·CTA 800, 보기 700, 해설 500(`scenes.js`의 `font-weight`). 예전 상수(한글 0.864·소문자 0.56·그 밖
+0.42 …)는 대조 표본이 한글뿐이라 라틴 글자·`?`를 좁게 센 것을 놓쳤다(`m` +60%, `?` +33%). 커닝은 세지
+않는다. 표는 `tools/glyph_advances.py`가 폰트에서 만든다.
 
 요소별 검사 규칙 (스펙 3장·8.1·9장, 시안 tables 3장):
 
@@ -18,10 +23,6 @@
   보기형 해설은 더 넓은 컬럼에 그려지므로 좁은 폭으로 센 검사가 그쪽에서도 안전하다.
 - 보기는 높이 고정 한 줄이다(`white-space: nowrap`). 폭은 격자 칸에서 여백·테두리·라벨·간격을 뺀
   값이다. 라벨(A–D)은 글자 앞의 원이라 검사 문구에 붙이지 않는다(D1과 다르다).
-
-**알려진 한계 (#187).** `cw`는 한글만 실측에 가깝고 라틴 글자·`?`를 실제보다 좁게 센다(`m` +60%,
-`W` +39%, `?` +33%, 흔한 소문자 +10%). 스펙의 대조 표본이 한글 어절뿐이어서 드러나지 않았다. 고칠
-때는 이 파일과 `scenes.js`를 함께 고친다 — 한쪽만 고치면 대조 테스트가 깨지는 것이 의도다.
 """
 
 from __future__ import annotations
@@ -37,6 +38,9 @@ from typing import Any
 TABLES_FILE = Path(__file__).with_name("html") / "layouts.json"
 """장면 스크립트와 함께 읽는 배치 표. 페이지 옆에 있어야 동결 배포에서도 같은 자리다."""
 
+GLYPHS_FILE = Path(__file__).with_name("html") / "glyphs.json"
+"""번들 폰트의 글자 폭 표 (#187, `tools/glyph_advances.py`가 만든다)."""
+
 CANVAS_OF_FORMAT = {"short": "vertical", "long": "horizontal"}
 """`scenes.json`의 형식 → 표의 캔버스 이름. 장면 스크립트는 페이로드의 가로·세로로 고른다."""
 
@@ -47,16 +51,19 @@ ELEMENTS = ("question", "answer", "hook", "cta", "explanation", "choice")
 """검사할 수 있는 요소 이름."""
 
 _TIERED = {
-    # 요소 → (단계 키, 폭 키, 자간) — 스펙 3장 표
-    "question": ("qTiers", "qInner", -0.02),
-    "answer": ("aTiers", "qInner", -0.03),
-    "hook": ("hookTiers", "hookW", -0.02),
-    "cta": ("ctaTiers", "hookW", -0.02),
+    # 요소 → (단계 키, 폭 키, 자간, 웨이트) — 스펙 3장 표
+    "question": ("qTiers", "qInner", -0.02, 800),
+    "answer": ("aTiers", "qInner", -0.03, 800),
+    "hook": ("hookTiers", "hookW", -0.02, 800),
+    "cta": ("ctaTiers", "hookW", -0.02, 800),
 }
 _CAPTION_SPACING = -0.01
+_CAPTION_WEIGHT = 500
 _CHOICE_SPACING = -0.01
+_CHOICE_WEIGHT = 700
 
 _HANGUL = re.compile(r"[가-힣ㄱ-ㆎ]")
+"""한글 — 세 웨이트 모두 advance 하나다(`glyphs.json`의 `hangul`). `scenes.js`와 같은 범위."""
 
 
 @cache
@@ -65,41 +72,46 @@ def tables() -> dict[str, Any]:
     return json.loads(TABLES_FILE.read_text(encoding="utf-8"))
 
 
+@cache
+def glyphs() -> dict[str, Any]:
+    """`html/glyphs.json` — `{"hangul": em, "missing": em, "weights": {웨이트: {em: 글자들}}}`."""
+    return json.loads(GLYPHS_FILE.read_text(encoding="utf-8"))
+
+
+@cache
+def _advances(weight: int) -> dict[str, float]:
+    return {char: float(em) for em, chars in glyphs()["weights"][str(weight)].items() for char in chars}
+
+
+def is_hangul(char: str) -> bool:
+    return bool(_HANGUL.match(char))
+
+
 # --- 추정식 (scenes.js와 같은 식, 같은 연산 순서) ----------------------------------------------
 
 
-def cw(char: str) -> float:
-    """글자 하나의 폭(em) — Pretendard 실측 근사."""
+def cw(char: str, weight: int) -> float:
+    """글자 하나의 폭(em) — 번들 폰트 `weight`의 advance. 폰트에 없는 글자는 `missing`."""
     if _HANGUL.match(char):
-        return 0.864
-    if char == " ":
-        return 0.23
-    if "0" <= char <= "9":
-        return 0.67
-    if "A" <= char <= "Z":
-        return 0.74
-    if "a" <= char <= "z":
-        return 0.56
-    if char == "%":
-        return 0.97
-    return 0.42
+        return glyphs()["hangul"]
+    return _advances(weight).get(char, glyphs()["missing"])
 
 
-def text_width(text: str, size: float, spacing: float) -> float:
+def text_width(text: str, size: float, spacing: float, weight: int) -> float:
     """`textW`. 합을 같은 순서로 더한다 — 부동소수 경계에서 JS와 갈리지 않게."""
     width = 0.0
     for char in text:
-        width += cw(char)
+        width += cw(char, weight)
     return (width + spacing * max(len(text) - 1, 0)) * size
 
 
-def line_count(text: str, size: float, width: float, spacing: float) -> int:
+def line_count(text: str, size: float, width: float, spacing: float, weight: int) -> int:
     """`lineCount` — 어절(공백 하나) 단위 greedy 줄바꿈의 줄 수."""
     lines = 1
     current = ""
     for word in str(text).split(" "):
         candidate = f"{current} {word}" if current else word
-        if text_width(candidate, size, spacing) <= width:
+        if text_width(candidate, size, spacing, weight) <= width:
             current = candidate
         else:
             if current:
@@ -108,10 +120,12 @@ def line_count(text: str, size: float, width: float, spacing: float) -> int:
     return lines
 
 
-def pick(tiers: Sequence[Sequence[float]], text: str, width: float, spacing: float) -> Sequence[float]:
+def pick(
+    tiers: Sequence[Sequence[float]], text: str, width: float, spacing: float, weight: int
+) -> Sequence[float]:
     """`pick` — 줄 수가 단계의 최대 줄 수 안인 첫 단계, 없으면 마지막 단계."""
     for tier in tiers:
-        if line_count(text, tier[0], width, spacing) <= tier[2]:
+        if line_count(text, tier[0], width, spacing, weight) <= tier[2]:
             return tier
     return tiers[-1]
 
@@ -149,17 +163,17 @@ def fit(name: str, text: str, canvas: str) -> Fit:
     g = tables()["layouts"][canvas]
     s = tables()["sizes"][canvas]
     if name in _TIERED:
-        tiers_key, width_key, spacing = _TIERED[name]
+        tiers_key, width_key, spacing, weight = _TIERED[name]
         tiers = g[tiers_key]
-        tier = pick(tiers, text, g[width_key], spacing)
-        return Fit(tier[0], line_count(text, tier[0], g[width_key], spacing), tiers[-1][2])
+        tier = pick(tiers, text, g[width_key], spacing, weight)
+        return Fit(tier[0], line_count(text, tier[0], g[width_key], spacing, weight), tiers[-1][2])
     if name == "explanation":
         size, _, max_lines = s["caption"]
         width = g["qInner"] * CAPTION_CHECK_RATIO
-        return Fit(size, line_count(text, size, width, _CAPTION_SPACING), max_lines)
+        return Fit(size, line_count(text, size, width, _CAPTION_SPACING, _CAPTION_WEIGHT), max_lines)
     if name == "choice":
         size = s["row"]["text"][0]
-        fits = text_width(text, size, _CHOICE_SPACING) <= choice_width(canvas)
+        fits = text_width(text, size, _CHOICE_SPACING, _CHOICE_WEIGHT) <= choice_width(canvas)
         return Fit(size, 1 if fits else 2, 1)
     raise KeyError(f"모르는 요소다: {name!r}. 있는 요소: {', '.join(ELEMENTS)}")
 

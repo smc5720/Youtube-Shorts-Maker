@@ -374,15 +374,35 @@ def synth(rng: random.Random, length: int) -> str:
         used += size + (1 if len(words) > 1 else 0)
 
 
+# 섞어 넣는 어절 (#187) — 라틴 대소문자의 넓은 글자(m·w·W·M)·숫자·문장부호. 추정식의 대조 표본이
+# 한글뿐이어서 라틴 글자와 `?`를 좁게 센 것을 놓쳤다.
+ODD_WORDS = [
+    "1947미터", "GPS", "DNA는", "iPhone", "99%", "(약)", "A4", "3.14", "x-ray", "UN", "WWW", "Wi-Fi",
+    "mm", "MBTI", "World", "momentum", "Q&A", "K-pop", "MW급", "2,026년", "e-mail", "Windows", "summer",
+]
+
+
+def mixed(rng: random.Random, text: str, rate: float = 0.5) -> str:
+    """`text`의 어절 일부를 `ODD_WORDS`로 바꾸고 절반은 `?`로 끝낸다."""
+    words = text.split(" ")
+    for index in range(len(words)):
+        if rng.random() < rate / 2:
+            words[index] = rng.choice(ODD_WORDS)
+    if rng.random() < rate:
+        words[rng.randrange(len(words))] = rng.choice(ODD_WORDS)
+    text = " ".join(words)
+    return text + "?" if rng.random() < 0.5 else text
+
+
 PREDICT = """
 ([canvas, s, tiers, width, ls]) => {
   const G = v2.layouts[canvas];
-  const t = v2.pick(G[tiers], s, G[width], ls);
+  const t = v2.pick(G[tiers], s, G[width], ls, 800);
   return {
     size: t[0],
-    lines: v2.lineCount(s, t[0], G[width], ls),
+    lines: v2.lineCount(s, t[0], G[width], ls, 800),
     // 폭을 1% 늘렸을 때의 줄 수 — 다르면 줄 끝 어절이 폭 경계 1% 안에 걸린 문장이다
-    roomy: v2.lineCount(s, t[0], G[width] * 1.01, ls),
+    roomy: v2.lineCount(s, t[0], G[width] * 1.01, ls, 800),
     last: G[tiers][G[tiers].length - 1][0],
   };
 }
@@ -418,8 +438,12 @@ def test_the_tier_estimate_predicts_the_lines_chromium_draws(page: Any, canvas: 
     같은 추정식으로 거부하므로, 갈리면 검사를 통과한 문장이 화면에서 넘친다."""
     rng = random.Random(175 if canvas == "short" else 176)
     per = 24
+    # 절반은 라틴·숫자·문장부호를 섞는다 (#187)
     samples = {
-        name: [synth(rng, rng.randint(max(2, limit // 3), limit)) for _ in range(per)]
+        name: [
+            mixed(rng, text) if index % 2 else text
+            for index, text in enumerate(synth(rng, rng.randint(max(2, limit // 3), limit)) for _ in range(per))
+        ]
         for name, (_, _, _, limit) in ELEMENTS.items()
     }
     load(page, two_blocks(canvas))
@@ -427,6 +451,8 @@ def test_the_tier_estimate_predicts_the_lines_chromium_draws(page: Any, canvas: 
         drops = []
         while len(drops) < 6:
             text = synth(rng, rng.randint(low, high))
+            if len(drops) % 2:
+                text = mixed(rng, text)
             guess = predict(page, canvas, name, text)
             if guess["size"] == guess["last"]:
                 drops.append(text)
