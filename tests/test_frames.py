@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -141,6 +142,96 @@ def test_a_failed_extraction_keeps_the_previous_frames(
 
     assert old.read_bytes() == b"old"
     assert not (run_dir / f"{FRAMES_DIR}.tmp").exists()
+
+
+# --- 옛 프레임을 누가 잡고 있을 때 (#192) ------------------------------------------------------
+# 그림은 이 테스트들의 관심이 아니라 `video_renderer.preview`를 대역으로 바꾼다 — 교체만 본다.
+# 잠금은 진짜 파일 핸들이다: Python의 `open`은 Windows에서 `FILE_SHARE_DELETE` 없이 열어, 뷰어·백신
+# 검사가 파일을 잡은 것과 같이 그 파일과 그것을 담은 디렉터리의 삭제·이름 바꾸기를 막는다.
+
+windows_only = pytest.mark.skipif(
+    sys.platform != "win32", reason="열린 파일이 삭제·이름 바꾸기를 막는 것은 Windows의 동작이다"
+)
+
+
+def old_frames(run_dir: Path, count: int = 3) -> list[Path]:
+    target = run_dir / FRAMES_DIR
+    target.mkdir()
+    paths = [target / f"scene-{index:03d}.png" for index in range(count)]
+    for path in paths:
+        path.write_bytes(b"old")
+    return paths
+
+
+@pytest.fixture
+def drawn(monkeypatch: pytest.MonkeyPatch) -> None:
+    def preview(project: Any, scenes: Any, *, run_dir: Path, out_dir: Path) -> dict[int, Path]:
+        out_dir.mkdir()
+        produced = {}
+        for index in range(len(scenes["scenes"])):
+            path = out_dir / f"scene-{index:03d}.png"
+            path.write_bytes(b"new")
+            produced[index] = path
+        return produced
+
+    monkeypatch.setattr(frames.video_renderer, "preview", preview)
+
+
+@windows_only
+def test_a_locked_frame_is_named_and_the_previous_frames_survive(
+    tmp_path: Path, drawn: None, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_dir = make_run(tmp_path, 3, "short")
+    paths = old_frames(run_dir)
+    monkeypatch.setattr(frames, "RETRY_DELAYS", ())
+
+    with paths[1].open("rb"):
+        assert main(["--frames", str(run_dir)]) == EXIT_CONFIG_ERROR
+
+    error = capsys.readouterr().err
+    assert "scene-001.png" in error
+    assert "scene-000.png" not in error
+    assert [path.read_bytes() for path in paths] == [b"old"] * 3
+    assert sorted(child.name for child in run_dir.iterdir() if child.name.startswith(FRAMES_DIR)) \
+        == [FRAMES_DIR]
+
+
+@windows_only
+def test_a_lock_released_while_retrying_lets_the_new_frames_in(
+    tmp_path: Path, drawn: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = make_run(tmp_path, 3, "short")
+    paths = old_frames(run_dir)
+    handle = paths[0].open("rb")
+    waits: list[float] = []
+
+    def release(seconds: float) -> None:
+        waits.append(seconds)
+        handle.close()
+
+    monkeypatch.setattr(frames.time, "sleep", release)
+    try:
+        produced = frames.extract(run_dir)
+    finally:
+        handle.close()
+
+    assert len(waits) == 1
+    assert {path.read_bytes() for path in produced.values()} == {b"new"}
+    assert not (run_dir / f"{FRAMES_DIR}.old").exists()
+
+
+def test_old_frames_left_aside_by_an_earlier_run_are_cleared(tmp_path: Path, drawn: None) -> None:
+    run_dir = make_run(tmp_path, 3, "short")
+    old_frames(run_dir)
+    aside = run_dir / f"{FRAMES_DIR}.old"
+    aside.mkdir()
+    (aside / "scene-000.png").write_bytes(b"older")
+
+    frames.extract(run_dir)
+
+    assert not aside.exists()
+    assert (run_dir / FRAMES_DIR / "scene-000.png").read_bytes() == b"new"
 
 
 def test_a_run_without_a_project_points_to_resume(tmp_path: Path) -> None:

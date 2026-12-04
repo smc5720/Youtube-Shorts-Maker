@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import shutil
+import time
 from pathlib import Path
 
 from . import PACKAGE_LOGGER, video_renderer
@@ -35,7 +36,8 @@ fps는 `project.json`에서 온다 — 사람이 얹은 `render.scene_overrides`
 
 
 class FramesError(Exception):
-    """프레임을 뽑을 수 없는 디렉터리다. run 디렉터리가 아니거나 필요한 산출물이 없다."""
+    """프레임을 뽑을 수 없는 디렉터리다. run 디렉터리가 아니거나 필요한 산출물이 없거나, 옛
+    `frames/` 안의 파일을 다른 프로그램이 잡고 있어 바꿔 끼우지 못했다(#192)."""
 
 
 def check(run_dir: Path) -> None:
@@ -72,7 +74,8 @@ def extract(run_dir: Path) -> dict[int, Path]:
         `{장면 인덱스: PNG 경로}`. 장면 전부다.
 
     Raises:
-        FramesError: run 디렉터리가 아니거나 필요한 산출물이 없을 때.
+        FramesError: run 디렉터리가 아니거나 필요한 산출물이 없을 때, 옛 `frames/` 안의 파일이
+            잠겨 있어 바꿔 끼우지 못했을 때(이전 프레임은 그대로다).
         SchemaError: `scenes.json`이 확정 상태가 아니거나 `project.json`이 계약을 어겼을 때.
         RenderError: FFmpeg가 없거나 실패했을 때.
     """
@@ -91,8 +94,77 @@ def extract(run_dir: Path) -> dict[int, Path]:
         shutil.rmtree(staging, ignore_errors=True)
         raise
 
-    shutil.rmtree(target, ignore_errors=True)
-    staging.replace(target)
+    _swap(staging, target)
     frames = {index: target / path.name for index, path in produced.items()}
     LOGGER.info("정지 프레임 %d장 — %s", len(frames), target)
     return frames
+
+
+RETRY_DELAYS = (0.1, 0.2, 0.4, 0.8)
+"""옛 `frames`를 옮기지 못했을 때 다시 해 보기 전에 기다리는 초. 백신 검사·인덱서는 방금 쓴
+PNG를 잠깐 잡는다 — #177의 전체 테스트에서 한 번 밟은 실패가 그 형태다(#192)."""
+
+
+def _swap(staging: Path, target: Path) -> None:
+    """새 프레임 `staging`을 `target` 자리에 끼운다. **옛 프레임은 끼운 뒤에 지운다.**
+
+    `rmtree(target)` → `replace` 순서로 하면 Windows에서 안의 파일 하나를 누가 잡고 있을 때
+    `rmtree`가 나머지만 조용히 지우고 `replace`가 실패한다 — 새 프레임도 옛 프레임도 남지 않는다.
+    디렉터리 rename은 안에 잠긴 파일이 있으면 아무것도 바꾸지 않고 실패하므로, 옛 디렉터리를
+    먼저 옆으로 옮기는 쪽이 실패해도 옛 프레임을 지킨다(#192).
+    """
+    aside = target.with_name(f"{target.name}.old")
+    shutil.rmtree(aside, ignore_errors=True)  # 지난 실행이 지우지 못하고 남긴 것
+
+    if target.exists():
+        try:
+            _move_with_retry(target, aside)
+        except OSError as error:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise FramesError(_locked_message(target, error)) from error
+
+    try:
+        _move_with_retry(staging, target)
+    except OSError:
+        if aside.exists() and not target.exists():
+            aside.replace(target)
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+    shutil.rmtree(aside, ignore_errors=True)
+    if aside.exists():
+        LOGGER.warning(
+            "옛 프레임 %s를 지우지 못했다 — 안의 파일을 연 프로그램이 있다. 다음 실행이 지운다",
+            aside,
+        )
+
+
+def _move_with_retry(source: Path, destination: Path) -> None:
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            source.replace(destination)
+            return
+        except PermissionError:
+            if delay is None:
+                raise
+            time.sleep(delay)
+
+
+def _locked_message(target: Path, error: OSError) -> str:
+    locked = [path.name for path in sorted(target.iterdir()) if _is_locked(path)]
+    which = f" ({', '.join(locked)})" if locked else ""
+    return (
+        f"{target} 안의 파일을 다른 프로그램이 열고 있어 새 프레임으로 바꾸지 못했다{which} — "
+        f"이미지 뷰어 등을 닫고 다시 실행한다. 이전 프레임은 그대로 있다: {error}"
+    )
+
+
+def _is_locked(path: Path) -> bool:
+    """`path`를 지우거나 옮길 수 없게 잡은 프로그램이 있는가. 이름을 바꿔 보고 되돌린다."""
+    probe = path.with_name(f"{path.name}.probe")
+    try:
+        path.replace(probe)
+    except OSError:
+        return True
+    probe.replace(path)
+    return False
