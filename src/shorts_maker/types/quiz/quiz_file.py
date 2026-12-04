@@ -36,7 +36,6 @@ import yaml
 from ...schemas import SchemaError
 from ...schemas.metadata import SCHEMA_VERSION as METADATA_SCHEMA_VERSION
 from ...schemas.metadata import TITLE_COUNT, validate_metadata
-from ...overlay import choice_line
 from ...schemas.quiz import (
     AUTHORED,
     CHOICE_COUNT,
@@ -341,8 +340,8 @@ def _choices(
             errors.append(f"{label}: 같은 보기가 두 번 있다 — {choice!r}")
         seen.add(choice)
         if position < high and len(choice) <= config.get("quiz.choice_max_len"):
-            # 라벨을 붙인 한 줄이 화면 한 줄에 들어가는가 (#158과 같은 검사, 렌더러 표 기준).
-            line = line_violation("choices", choice_line(position, choice))
+            # 보기 칸 한 줄에 들어가는가 (#158과 같은 검사, 영상 스펙 v2 추정식).
+            line = line_violation("choices", choice)
             if line is not None:
                 errors.append(f"{label} {position + 1}번째: {line}")
     return choices

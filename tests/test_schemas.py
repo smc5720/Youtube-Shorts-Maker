@@ -38,6 +38,7 @@ from shorts_maker.schemas.core import (
     section,
     text,
 )
+from shorts_maker.schemas.project import drop_retired
 from shorts_maker.schemas.quiz import QUIZ_SCHEMA, content_json_schema
 from shorts_maker.schemas.scenes import DEFAULT_FORMAT, scenes_format
 
@@ -165,11 +166,11 @@ def project(**overrides: Any) -> dict[str, Any]:
         "type": "quiz",
         "language": "ko",
         "scenes": "scenes.json",
-        "background": {"kind": "preset", "value": "deep_navy"},
         "audio": {"voice": "voice.mp3", "music": None, "sfx_volume": 1.0},
         "render": {
             "width": 1080, "height": 1920, "fps": 30,
-            "output": "final_short.mp4", "caption_style": "impact_yellow", "font_path": None, "cta_punch": "구독 · 좋아요", "cta_tail": "매일 새 상식 퀴즈",
+            "output": "final_short.mp4", "theme": "aurora",
+            "cta_punch": "구독 · 좋아요", "cta_tail": "",
             "caption_onset_sec": 0.90,
         },
     }
@@ -631,12 +632,51 @@ def test_project_rejects_a_zero_duck_fade() -> None:
     assert_reports(failures(validate_project, data), "audio.music_duck_fade_sec")
 
 
-def test_project_rejects_unknown_background_kind() -> None:
+def d1_project() -> dict[str, Any]:
+    """#177 전에 쓴 `project.json` — D1 그리기 코드만 읽던 칸이 섞여 있다."""
     data = project()
-    data["background"]["kind"] = "pexels"
+    data["background"] = {
+        "kind": "image", "value": "bg.png", "motion": {"kind": "zoom_in", "strength": 0.08},
+    }
+    del data["render"]["theme"]
+    data["render"] |= {
+        "caption_style": "impact_yellow", "font_path": None,
+        "scene_overrides": [
+            {"role": "hook", "overlays": [{"id": "o1", "text": "여기"}]},
+            {"role": "cta", "duration": 2.0, "overlays": [{"id": "o1", "text": "여기"}]},
+        ],
+    }
+    return data
 
-    message = assert_reports(failures(validate_project, data), "background.kind")
-    assert "preset | color | image | video" in message
+
+def test_project_rejects_the_d1_fields_in_a_new_file() -> None:
+    """새로 쓰는 프로젝트에 지운 칸이 있으면 위반이다 — 버리는 것은 옛 파일을 읽을 때뿐이다."""
+    found = failures(validate_project, d1_project())
+    assert_reports(found, "background")
+    assert_reports(found, "render.caption_style")
+
+
+def test_an_old_project_opens_without_the_d1_fields(tmp_path: Path) -> None:
+    """#177 — 옛 run이 `--resume`·`--frames`·앱에서 다시 열린다. 오버레이만 얹혀 있던 항목은
+    얹는 값이 없어지므로 항목째 버리고, 길이가 함께 있던 항목은 길이를 지킨다."""
+    path = tmp_path / "project.json"
+    path.write_text(json.dumps(d1_project(), ensure_ascii=False), encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+
+    opened = load_project(path)
+
+    assert "background" not in opened
+    assert not {"caption_style", "font_path"} & set(opened["render"])
+    assert opened["render"]["scene_overrides"] == [{"role": "cta", "duration": 2.0}]
+    assert path.read_text(encoding="utf-8") == before  # 파일은 고치지 않는다
+
+
+def test_dropping_retired_fields_leaves_a_current_project_as_it_is() -> None:
+    """새 프로젝트를 열고 저장만 해도 모양이 바뀌면 안 된다 — 빈 `scene_overrides`도 그대로다."""
+    data = project()
+    data["render"]["scene_overrides"] = []
+
+    assert drop_retired(data) == data
 
 
 def test_project_reports_missing_nested_field() -> None:
@@ -655,9 +695,9 @@ def test_project_rejects_scene_array_in_place_of_reference() -> None:
 
 def test_project_rejects_editing_state_fields_for_now() -> None:
     # 편집 상태는 #26에서 스키마와 함께 추가한다. 미리 흘러들면 앱과 엔진의 가정이 갈린다.
-    data = project(caption_style={"font": "malgun"})
+    data = project(editor={"zoom": 2})
 
-    assert_reports(failures(validate_project, data), "caption_style")
+    assert_reports(failures(validate_project, data), "editor")
 
 
 def test_project_rejects_non_mapping_root() -> None:

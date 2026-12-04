@@ -4,7 +4,7 @@
 // 것 하나이고(`schemas/scenes.py`의 통과 필드), 그 번호가 무엇의 번호인지는 앱도 모른다 —
 // 퀴즈 스펙 1.1의 경계가 앱 쪽에서도 같은 모양이다.
 
-import type { Overlay, Project, Scene, SceneOverride } from './protocol'
+import type { Project, Scene, SceneOverride } from './protocol'
 
 /** 문제에 속한 장면. 이 셋만 `question_id`로 특정된다 (`schemas/project.py`의 `GROUPED_ROLES`). */
 const GROUPED_ROLES: ReadonlyArray<Scene['role']> = ['question', 'countdown', 'answer']
@@ -58,11 +58,6 @@ export function effectiveScenes (scenes: Scene[], project: Project): Scene[] {
     if (override.text !== undefined) next.text = override.text
     return next
   })
-}
-
-/** 이 장면에 사람이 얹은 오버레이 (#83). 없으면 빈 목록이다. */
-export function overlaysFor (project: Project, scene: Scene): Overlay[] {
-  return overrideFor(project, scene)?.overlays ?? []
 }
 
 /**

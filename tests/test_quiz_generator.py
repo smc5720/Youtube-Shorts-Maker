@@ -442,15 +442,16 @@ def test_every_overrun_is_reported_at_once(stub_llm: StubLLM) -> None:
 
 
 
-WRAPS_TO_FOUR_LINES = "다음 중 대한민국에서 가장 높은 산으로 해발 1,947미터인 산의 이름은?"
-"""41자 — 글자 수 상한(45) 안이지만 어절 단위 줄바꿈으로 질문 T2(15자/줄)에서 4줄이 된다 (#158)."""
+WRAPS_PAST_THE_LIMIT = "대한민국최고봉인 한라산정상부의 백록담분화구는 언제쯤형성되었을까요? 정답은?"
+"""41자 — 글자 수 상한(45) 안이지만 어절이 길어 세로 질문 카드의 가장 작은 단계(56px)에서 5줄이
+된다(상한 4줄, v2 추정식 `text_fit`, #158·#177)."""
 
 
 def test_line_overrun_takes_the_same_stop_path_as_a_length_overrun(stub_llm: StubLLM) -> None:
     """글자 수 안이어도 화면 줄 수를 넘으면 글자 수 초과와 같은 `LLMError`로 멈춘다 (#158)."""
-    assert len(WRAPS_TO_FOUR_LINES) <= DEFAULT_CAPS["question"]
+    assert len(WRAPS_PAST_THE_LIMIT) <= DEFAULT_CAPS["question"]
     payload = model_output(count=3)
-    payload["questions"] = [question(), question(question=WRAPS_TO_FOUR_LINES), question()]
+    payload["questions"] = [question(), question(question=WRAPS_PAST_THE_LIMIT), question()]
     stub_llm.reply(payload)
 
     with pytest.raises(LLMError) as error:
@@ -460,7 +461,7 @@ def test_line_overrun_takes_the_same_stop_path_as_a_length_overrun(stub_llm: Stu
     assert error.value.retryable is False
     message = str(error.value)
     assert "questions[1].question" in message
-    assert "4줄" in message and "3줄까지" in message
+    assert "5줄" in message and "4줄까지" in message
 
 @pytest.mark.parametrize(("cap", "accepted"), [(12, True), (11, False)])
 def test_length_caps_are_read_from_config(stub_llm: StubLLM, cap: int, accepted: bool) -> None:

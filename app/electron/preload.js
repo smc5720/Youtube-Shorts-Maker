@@ -17,8 +17,6 @@ contextBridge.exposeInMainWorld('api', {
   call: (method, params) => ipcRenderer.invoke('rpc', method, params),
   context: () => ipcRenderer.invoke('context'),
   pickRunDir: () => ipcRenderer.invoke('pick-run-dir'),
-  // 배경 파일 (#80). 받는 확장자는 백엔드가 정하므로 렌더러가 실어 보낸다.
-  pickBackgroundFile: (extensions) => ipcRenderer.invoke('pick-background-file', extensions),
   // 렌더 결과를 파일 탐색기에서 보여준다 (#30). 네트워크가 아니라 파일 관리자다.
   reveal: (target) => ipcRenderer.invoke('reveal', target),
   // 저장하지 않은 변경이 있는지. 창을 닫을 때 물어볼지가 이 값으로 갈린다.

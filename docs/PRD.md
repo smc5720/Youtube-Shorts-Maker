@@ -114,15 +114,15 @@ outputs/run-{timestamp}/      ← 상위 디렉터리. 산출물도 run.log도 �
 
 문제 파일 읽기·검사(또는 `--topic`의 LLM 생성 → 블라인드 검증 → 검수 판정) → 장면 구성
 (타입의 장면 템플릿, 퀴즈 스펙 2·4장. 형식은 파이프라인이 얹는다) → 메타데이터 → TTS 세그먼트 → 실측 길이로
-타임라인 확정 → 낭독 트랙·자막 → 배경·오버레이 번인 + 오디오 믹스 → 최종 MP4.
+타임라인 확정 → 낭독 트랙·자막 → 장면 페이지 캡처(Chromium) + 오디오 믹스 → 최종 MP4.
 
 ### 6.5 앱 편집 기능
 
 > **얼림 (2026-12-03, 14.1 "편집 앱").** 아래 기능은 구현된 채 남아 있지만 더 키우지 않는다.
 > 쇼츠 run만 대상이고, 렌더 전 화면 확인은 CLI `--frames`로 옮겼다.
 
-미리보기, 자막 텍스트 수정, 자막 스타일 선택, 텍스트 오버레이 편집, 배경 교체,
-장면 순서 변경, 장면 길이 조정, 오디오 볼륨 조정, 최종 MP4 내보내기.
+미리보기, 자막 텍스트 수정, 장면 순서 변경, 장면 길이 조정, 오디오 볼륨 조정, 최종 MP4
+내보내기. 자막 스타일·텍스트 오버레이·배경 교체는 D1 렌더러와 함께 지웠다(#177).
 
 ## 7. 기능 요구사항
 
@@ -256,16 +256,17 @@ duration = max(
 | 낭독 없음 | 장면 시작 | 장면 끝 |
 
 **줄바꿈은 두 층이다.** `captions.max_chars_per_line`(기본 18) / `captions.max_lines`(기본 4)는
-외부 재생기가 여는 SRT 트랙의 값이고, 화면 번인은 이 값을 쓰지 않는다 — 번인은 `drawtext`
-인스턴스마다 폰트 크기가 달라 렌더러가 `floor(840 / font_size)`로 계산한다. 줄바꿈은 어절
+외부 재생기가 여는 SRT 트랙의 값이고, 화면은 이 값을 쓰지 않는다 — 화면의 줄은 요소마다 글자
+크기와 칸 폭이 달라 장면 페이지가 그리고, 입력 검사는 같은 추정식(`text_fit`)으로 센다. 줄바꿈은 어절
 단위이고, **줄 수 상한을 넘으면 자르지 않고 경고한다** (원문을 잃는 쪽이 더 나쁘다).
 
 ### 7.7 영상 합성
 
-- FFmpeg를 기본 렌더링 엔진으로 쓰고 명령을 직접 만든다 (14.1).
-- 배경은 비율을 유지한 채 넘치는 쪽을 잘라 `1080x1920`을 채운다 — 빈 영역을 남기지 않는다.
-- 장면 전환은 MVP에서 단순 컷만 쓴다. 약한 zoom/pan은 **장면 전환이 아니라 배경에 걸린다**
-  (아래 배경 모션).
+- 장면은 HTML/CSS 장면 페이지(`html/scenes.js`, 영상 스펙 v2)를 Playwright headless Chromium으로
+  프레임마다 캡처하고, FFmpeg는 그 PNG를 stdin으로 받아 인코딩하며 오디오를 섞는다 (14.1 "새 렌더러"·
+  "기본 렌더러 전환"). 배경은 테마(`render.theme`)가 그린다.
+- 장면 사이의 움직임은 v2 스펙의 블록 타임라인이다 — 질문 카드가 question → countdown → answer 내내
+  같은 요소다 (스펙 4장).
 - **오디오 스트림은 낭독이 없어도 항상 정확히 하나다.** 낭독 장면이 없으면 무음 트랙을 넣는다 —
   효과음을 얹는 단계가 스트림 하나를 전제할 수 있어야 한다.
 
@@ -300,21 +301,6 @@ duration = max(
 - 음악이 붙으면 트랙이 하나 늘므로 **리미터가 붙는다.** 짧은 음악은 반복하지 않고(뒤가
   무음이다) 긴 음악은 `-t`가 끊는다.
 
-#### 배경 모션
-
-배경에 약한 zoom/pan을 건다 (`zoompan`, 이슈 #34). **배경 체인 안이고 오버레이는 그 뒤에
-붙으므로 자막·텍스트는 함께 움직이지 않는다.**
-
-- 값은 `project.json`의 `background.motion`(`kind` + `strength`)이고 **프로젝트 전역이다** —
-  장면별로 갈 수 없는 이유는 `zoompan`에 timeline 지원이 없어서다(아래 14.1).
-- **이미지·영상 배경에만 붙는다.** 프리셋·단색은 어느 값을 줘도 프레임이 같다 — 공간 변화를
-  옮기는 필터라 그림이 균일한 소스에서는 옮길 것이 없다.
-- 확대 배율은 **1 이상으로만** 움직이고 `x`·`y`는 확대로 생긴 여백 안으로 제한한다. 어느
-  프레임에도 캔버스를 못 채운 영역이 남지 않는다.
-- **움직임의 실질 갱신률은 fps가 아니라 `strength`가 정한다.** 크롭 창이 정수 픽셀이라 이웃한
-  두 프레임은 같을 수 있다 (기본값 0.08에서 크롭 폭 1080 → 1000px, 그 80단계가 영상 전체에
-  퍼진다).
-
 #### 프레임 경계 정렬
 
 `duration`은 밀리초 자리 실수이고 30fps 한 프레임은 33.33ms라, 정렬 규칙이 없으면 장면 경계가
@@ -326,8 +312,8 @@ start_i      = sum(frames_0..i-1) / fps
 total_frames = sum(frames_i)
 ```
 
-오버레이가 `enable`에 쓸 장면 시작 시각을 각자 `duration`으로 다시 누적하면 요소마다 경계가
-갈리므로 그 값은 이 함수에서만 받는다. 영상 총 길이는 `total_frames / fps`이고 `voice.mp3`
+장면 페이지(시작 프레임·프레임 수를 그대로 받는다)와 효과음이 장면 시작 시각을 각자 `duration`으로
+다시 누적하면 경계가 갈리므로 그 값은 이 함수에서만 받는다. 영상 총 길이는 `total_frames / fps`이고 `voice.mp3`
 길이와 최대 반 프레임 차이가 나므로 오디오를 무음으로 패딩한다.
 
 ### 7.8 메타데이터 생성
@@ -382,13 +368,12 @@ total_frames = sum(frames_i)
 - **번들 프리셋·지원 형식 목록은 백엔드가 돌려준다** (`presets` 메서드). 앱은 `assets/`를 직접
   읽지 않는다 — 동결 배포에서 그 디렉터리는 백엔드 실행 파일 옆이라 앱에서 본 경로와 다르고,
   이름을 앱에도 적으면 화면에 보이는 목록과 렌더가 아는 목록이 갈린다.
-  - **자막 스타일을 고르면 배경이 기본 짝으로 함께 바뀐다.** 다만 **프리셋이 아닌 배경(사용자
-    파일·색)은 건드리지 않는다** — 프리셋 이름으로 표현되지 않는 값이라 갈아 끼우면 사용자가
-    넣은 것이 사라진다. 배경 프리셋 목록은 배경이 파일일 때도 그린다 (돌아오는 길이 그것뿐이다).
+  - #177부터 남은 목록은 배경음악 형식 하나다 — 자막 스타일·배경 프리셋·배경 파일 형식·오버레이
+    후보는 D1 렌더러와 함께 지웠다.
   - **파일 대화상자의 필터가 거부를 대신하지 않는다.** 사용자가 이름을 직접 입력할 수 있으므로
     판정은 값을 적용하는 쪽에 있고, 목록 밖 형식은 값을 적용하지 않은 채 `danger`로 알린다.
   - **고른 파일의 존재를 앱이 확인하지 않는다.** 확인해도 그 뒤에 지워질 수 있고, 없는 파일은
-    프리뷰가 경로와 함께 말한다 (`video_renderer._source_file`).
+    렌더가 경로와 함께 말한다 (`video_renderer._source_file`).
 - **최종 내보내기는 CLI와 같은 `video_renderer.render`를 부르고, 입력은 파일이 아니라 앱이
   들고 있는 프로젝트다** — 파일을 다시 읽으면 화면에서 본 것과 결과가 갈린다 (14.1).
   진행률은 `-progress pipe:1`에서 오고 퍼센트와 남은 시간은 화면이 계산한다. **렌더는 한 번에
@@ -406,10 +391,6 @@ total_frames = sum(frames_i)
   "type": "quiz",
   "language": "ko",
   "scenes": "scenes.json",
-  "background": {
-    "kind": "preset", "value": "deep_navy",
-    "motion": { "kind": "none", "strength": 0.08 }
-  },
   "audio": {
     "voice": "voice.mp3", "music": null,
     "music_volume": 0.30, "music_duck": 0.35, "music_duck_fade_sec": 0.25,
@@ -417,8 +398,8 @@ total_frames = sum(frames_i)
   },
   "render": {
     "width": 1080, "height": 1920, "fps": 30, "output": "final_short.mp4",
-    "caption_style": "impact_yellow", "font_path": null,
-    "cta_punch": "구독 · 좋아요", "cta_tail": "매일 새 상식 퀴즈",
+    "theme": "aurora",
+    "cta_punch": "구독 · 좋아요", "cta_tail": "",
     "caption_onset_sec": 0.90,
     "scene_overrides": []
   },
@@ -431,22 +412,22 @@ total_frames = sum(frames_i)
 | 필드 | 규칙 |
 | --- | --- |
 | `scenes` | **장면 배열을 복사하지 않고 경로만 참조한다** — 같은 장면이 두 곳에 있으면 어느 쪽이 원본인지 모호해진다 (7.4.1) |
-| `background.kind` | `preset` \| `color` \| `image` \| `video`. `preset`은 번들 프리셋 이름, 나머지 둘은 사용자 파일 경로이고 **확장자가 `kind`를 정한다** (14.1) |
-| `background.motion` | 배경에 걸리는 zoom/pan (`none` \| `zoom_in` \| `zoom_out` \| `pan_left` \| `pan_right` \| `pan_up` \| `pan_down`) + `strength`(확대 배율의 증분, 0~1.0). **`render`가 아니라 배경과 한 섹션인 이유는 적용 여부가 `kind`에 달려 있기 때문이다** — 프리셋·단색에서는 필터가 붙지 않는다. **선택 필드**이고 없으면 `none`이다 |
 | `audio.voice` | 낭독 장면이 없으면 `voice.mp3`가 없으므로 `null`이 될 수 있다 |
 | `audio.music` | 배경음악 파일 경로. **기본은 `null`이고 번들 음악이 없다** (8장) — 경로를 적는 것이 라이선스를 확인했다는 사용자의 행위이고, 그 경로와 확인 책임이 run.log에 남는다. 받는 확장자는 스키마가 아니라 백엔드가 소유한다 (`audio_mix.MUSIC_FILE_EXTENSIONS`) |
 | `audio.music_volume` / `music_duck` / `music_duck_fade_sec` | 음악 트랙의 선형 게인 / 낭독 구간에서 곱하는 배수(0~1) / 감쇠 전환 시간(초, **0은 거부한다**). **셋 다 선택 필드**이고 없으면 `0.30` · `0.35` · `0.25`다. `music`이 `null`이면 명령에 닿지 않는다 |
 | `audio.voice_volume` | 낭독의 선형 게인. **선택 필드다** — 이 값이 생기기 전에 만들어진 run 디렉터리가 열려야 하고, 없으면 `1.0`이다. **화면의 눈금 100이 게인 1.0**이며 상한이 없다 (리미터가 -1 dBFS에서 잡는다) |
+| `render.theme` | 색 테마 이름(`assets/themes/`, 영상 스펙 v2 6장). 후보는 스키마가 아니라 번들이 정하고 없는 이름은 렌더 시작 전에 멈춘다. **선택 필드**이고 없으면 `aurora`다 (#177 전의 파일) |
+| `render.cta_tail` | CTA 마지막 줄. **빈 문자열이 기본이고 비면 그리지 않는다** (#177) |
 | `render.caption_onset_sec` | 해설 자막이 뜨는 시각. **7.5.1의 길이 하한 공식이 읽은 값과 같은 값이다** — 렌더러가 상수를 갖거나 config를 다시 열면 화면과 길이 계산이 갈린다 |
-| `render.scene_overrides` | 사람이 얹은 장면 편집. 항목마다 `role` + `question_id`로 장면을 가리키고 `duration` / `text` / `overlays`를 얹는다. **`scenes.json`을 덮지 않는다**(14.1). 키가 인덱스가 아닌 이유는 문제를 추가·삭제하면 인덱스가 밀려 값이 다른 장면에 붙기 때문이다. 얹는 값이 없는 항목과 빈 `overlays`는 거부한다 — 되돌린 편집이 껍데기로 남으면 그때부터 저장이 실패한다. **선택 필드** |
-| `render.scene_overrides[].overlays[]` | `id` / `text` / `pos`(9칸) / `offset`(**고른 모서리에서의** px) / `color`(`preset`\|`white`\|`muted`) / `size`(28\|40\|56) / `weight`(**500\|700\|800**) / `timing`(`"scene"` 또는 `{start, dur}`). 확정 스키마는 D2 확정 스펙 5.5 |
+| `render.scene_overrides` | 사람이 얹은 장면 편집. 항목마다 `role` + `question_id`로 장면을 가리키고 `duration` / `text`를 얹는다. **`scenes.json`을 덮지 않는다**(14.1). 키가 인덱스가 아닌 이유는 문제를 추가·삭제하면 인덱스가 밀려 값이 다른 장면에 붙기 때문이다. 얹는 값이 없는 항목은 거부한다 — 되돌린 편집이 껍데기로 남으면 그때부터 저장이 실패한다. **선택 필드** |
+| (지운 칸) | `background`(배경 프리셋·파일·모션), `render.caption_style`·`render.font_path`, `scene_overrides[].overlays`는 **#177에서 D1 그리기 코드와 함께 지웠다.** 새 파일에 쓰면 거부하고, 옛 파일은 읽을 때 버린다(`schemas.project.drop_retired` — 파일은 고치지 않는다) |
 | `review` | **앱이 소유하고 렌더러가 읽지 않는 유일한 섹션이다.** `acknowledged`(사람이 확인한 항목) / `stale`(낭독 문구가 바뀌어 **음성까지** 낡음) / `captions_stale`(낭독으로 가지 않는 문구가 바뀌어 **자막만** 낡음) / `timeline_stale`(얹은 편집이 `voice.mp3`·`captions.srt`에 아직 반영되지 않음 — 목록이 아니라 참·거짓). 항목 번호는 `scenes.json`의 `question_id`와 같은 값이다. **전부 선택 필드다** |
 
 - 경로 값은 모두 **run 디렉터리 기준 상대 경로**다 (절대 경로도 받는다). 디렉터리를 옮겨도
   프로젝트가 열려야 한다.
 - **초기 상태를 쓰는 것은 `project.py`이고 렌더보다 먼저 쓴다.** 렌더가 실패한 run에도 값을
   고쳐 다시 돌릴 파일이 남는다 (6.2).
-- **렌더러의 입력 계약이다.** 배경·오디오·출력 규격·자막 스타일·폰트 경로·cta 문구를 렌더러가
+- **렌더러의 입력 계약이다.** 오디오·출력 규격·테마·cta 문구를 렌더러가
   config에서 다시 읽지 않는다 — 값을 정하는 경로가 둘이 되면 앱이 편집한 프로젝트와 CLI 렌더가
   갈린다. 새 렌더 설정은 `config.SPEC`만 여는 것으로 부족하고 `schemas/project.py`와
   `project.build`가 함께 움직여야 렌더에 도달한다. **config의 섹션과 이 파일의 섹션이 같을
@@ -487,15 +468,15 @@ total_frames = sum(frames_i)
 - 언어: Python 3.11+ / CLI: argparse / 설정: YAML
 - 앱(얼림): Electron + React — 백엔드는 앱이 자식 프로세스로 띄우고 stdio JSON Lines로 말한다.
   동봉은 PyInstaller onedir, **FFmpeg는 동봉하지 않고 PATH에서 찾는다**
-- 영상 처리: FFmpeg 명령 직접 생성 (MoviePy 미사용). 가로 롱폼은 FFmpeg 7.0+
-  (`-/filter_complex` 파일). 다음 렌더러는 HTML/CSS 캡처로 정했고 구현은 #135다
-- 기본 배경: 단색/그라디언트 내장 + 사용자 파일 교체
+- 영상 처리: 장면은 HTML/CSS 페이지를 Playwright headless Chromium으로 캡처하고(#135), FFmpeg는
+  캡처한 PNG의 인코딩과 오디오 믹싱만 한다 (MoviePy 미사용). 형식별 FFmpeg 버전 요구는 없다(#177)
+- 색: 테마 셋(`assets/themes/`, `render.theme`) — 배경은 테마가 그린다
 - 1차 언어: 한국어 — 스키마의 `language` 필드로 확장 여지 유지
 - LLM: 로컬 `claude` CLI 헤드리스 호출만, 기본 모델 `claude-opus-5` — `--topic` 경로에서만 부른다
 - TTS: Edge TTS, 기본 음성 `ko-KR-SunHiNeural` (provider 교체 가능)
   - 공식 승격 경로 Azure AI Speech(같은 음성 이름) / 오프라인 승격 경로 MeloTTS-Korean(MIT).
     **Kokoro는 한국어 미지원으로 제외**
-- 자막: 화면은 `drawtext` 번인, 외부 재생기용은 SRT. ASS는 하지 않기로 했다(#33)
+- 자막: 화면은 장면 페이지가 그리고, 외부 재생기용은 SRT. ASS는 하지 않기로 했다(#33)
 - 전사/정렬: Edge TTS의 WordBoundary가 단어 타이밍을 주므로 word-level timestamp에 전사가
   불필요할 수 있다. Faster Whisper는 TTS 외 입력이 생길 때 검토
 - 업로드: 구현하지 않는다 (#37)
@@ -508,7 +489,7 @@ Youtube-Shorts-Maker/
   config.example.yaml     # 설정 키 전체와 기본값
   examples/               # 문제 파일 예시 (quiz.yaml · quiz-choices.yaml)
   app/                    # Electron + React 편집 앱 (얼림)
-  assets/                 # fonts / backgrounds / caption-styles / sfx / music
+  assets/                 # fonts / themes / sfx
   packaging/              # 앱 백엔드 동결 스펙
   docs/  outputs/  tests/  tools/
   src/shorts_maker/
@@ -517,8 +498,10 @@ Youtube-Shorts-Maker/
     shorts_types.py       # 타입 레지스트리 (이름 → 선언 모듈 경로)
     config.py  assets.py  metadata_generator.py
     narration.py  timeline.py  captions.py  audio_mix.py
-    overlay.py            # 번인 배치 표 (LAYOUTS: 세로·가로)
-    video_renderer.py     # 캔버스 표 (CANVASES), 렌더·프리뷰
+    text_fit.py           # 줄 수 추정식 (입력 검사, 표는 html/layouts.json·glyphs.json)
+    video_renderer.py     # 캔버스 표 (CANVASES), 프레임 정렬, 인코딩 명령, 렌더 입구
+    html_renderer.py      # Playwright 캡처 → FFmpeg stdin
+    html/                 # 장면 페이지 (index.html · engine.js · scenes.js · 표 JSON)
     frames.py  resume.py  project.py  regenerate.py
     api.py                # 앱 백엔드 — stdio JSON Lines 디스패처 (HTTP 서버가 아니다)
     llm/  tts/            # provider 계약과 구현 (claude_cli / edge_tts)
@@ -558,11 +541,15 @@ Youtube-Shorts-Maker/
 
 #### 렌더링 방식: FFmpeg 명령 직접 생성 (MoviePy 미사용)
 
+> **#177에서 대체됐다** — 이 렌더러와 기능은 지웠고 아래는 결정 기록이다. 지금은 "기본 렌더러 전환"(#177).
+
 퀴즈 타입은 프레임 단위 타이밍 제어가 핵심이고, `drawtext`의 시간 표현식으로 직접 제어하는
 편이 MoviePy 추상화보다 정확하다. `fontsize`가 시간 표현식을 받는 것이 실제 렌더로 확인됐으므로
 정답 강조에 PNG 시퀀스 사전 렌더링이 필요 없다.
 
 #### 기본 배경 소스: 단색/그라디언트 기본 제공 + 사용자 파일 교체
+
+> **#177에서 대체됐다** — 이 렌더러와 기능은 지웠고 아래는 결정 기록이다. 지금은 "기본 렌더러 전환"(#177).
 
 무료 이미지 API 연동은 MVP 이후로 미룬다 — 라이선스 조건이 제공자마다 달라 검증 부담이 크고,
 퀴즈 타입은 텍스트 가독성이 우선이라 복잡한 배경의 이득이 작다.
@@ -574,6 +561,8 @@ Youtube-Shorts-Maker/
 
 #### 배경 사용자 파일의 지원 형식: PNG · JPG · MP4(H.264)만
 
+> **#177에서 대체됐다** — 이 렌더러와 기능은 지웠고 아래는 결정 기록이다. 지금은 "기본 렌더러 전환"(#177).
+
 나머지는 이유를 표시하며 거부한다(webm 포함). 좁게 시작하는 이유는 **실패 시점**이다 — FFmpeg를
 동봉하지 않으므로 앱은 사용자 환경의 빌드가 무엇을 디코드하는지 알 수 없고, 넓게 열면 파일을
 고르는 순간이 아니라 수십 초 걸리는 렌더 도중에 실패한다. 목록은 필요할 때 넓히는 쪽이 안전하다.
@@ -584,6 +573,8 @@ Youtube-Shorts-Maker/
 - 파일은 run 디렉터리로 복사하지 않는다 — 사용자 파일은 있는 자리를 가리킨다.
 
 #### 배경 모션: 전역 zoom/pan 하나, 이미지·영상 배경만 (이슈 #34)
+
+> **#177에서 대체됐다** — 이 렌더러와 기능은 지웠고 아래는 결정 기록이다. 지금은 "기본 렌더러 전환"(#177).
 
 `zoompan` 실측 셋이 범위를 정했다.
 
@@ -755,6 +746,8 @@ FFmpeg를 안은 백엔드가 남는다는 뜻이라 수명 관리 코드를 앱
 실측은 [`docs/spikes/25-app-framework.md`](spikes/25-app-framework.md).
 
 #### 프리뷰 프레임: 요청이 하나든 전부든 FFmpeg 프로세스는 하나다
+
+> **#177에서 대체됐다** — 이 렌더러와 기능은 지웠고 아래는 결정 기록이다. 지금은 "기본 렌더러 전환"(#177).
 
 장면 대표 프레임(장면 한가운데)을 프로세스 하나로 전부 만들어 캐시에 넣는다. 캐시 키는
 `project.json` + `scenes.json`의 지문이고 바뀌면 통째로 버린다. 프레임은 run 디렉터리 밖
@@ -1215,10 +1208,10 @@ Anthropic API 키**로 Messages API를 부른다 (이슈 #109, 근거 `docs/spik
 - **화면 설계는 Claude Design 세션 없이 D1 스펙의 가로 절로 정한다**(#151). 폰트·색·프리셋은
   세로와 공유하고, 글자 크기·웨이트·`borderw`도 세로 표 그대로이며 좌표·칼럼 폭(1520)·줄 수만
   가로 표를 둔다(D1 11.1). 실제 렌더 대조로 확정했고 고친 수치는 없다(#152, D1 11.10).
-- **문제가 많은 롱폼은 FFmpeg 7.0 이상이 필요하다**(#152). 가로 10문제의 필터 그래프가 Windows
-  명령줄 상한을 넘어 파일(`-/filter_complex`, 7.0에서 생긴 문법)로 넘기기 때문이다. 상한 아래인
-  세로 쇼츠는 명령이 바뀌지 않아 요구 버전도 그대로다 — FFmpeg를 동봉하지 않으므로(위) 늘 파일로
-  넘기면 6.x 사용자의 쇼츠까지 멈춘다.
+- **문제가 많은 롱폼은 FFmpeg 7.0 이상이 필요했다**(#152) — **#177에서 사라졌다**(아래 "기본
+  렌더러 전환"). 가로 10문제의 그리기 필터 그래프가 Windows 명령줄 상한을 넘어 파일
+  (`-/filter_complex`, 7.0에서 생긴 문법)로 넘겼는데, 그리기가 장면 페이지로 옮겨 남은 그래프는
+  오디오 체인뿐이다.
 - **롱폼은 10~30문제이고 장면 순서는 쇼츠와 같다.** 질문 장면에 "문제 N / 총 M"을 두고, 움직이는
   전환은 넣지 않는다(새 렌더러의 일). 목표 길이 약 5~15분은 적어 두되 경고하지 않는다 — 6.3의
   "목표 미달은 경고가 아니다"와 같은 이유다.
@@ -1379,7 +1372,7 @@ Anthropic API 키**로 Messages API를 부른다 (이슈 #109, 근거 `docs/spik
 
 2026-12-04 구현. 장면은 검증용 최소 장면이었고 세로 v2 장면은 #175(아래), 가로는 #176이다.
 
-- **켜는 자리는 환경 변수 `SHORTS_MAKER_RENDERER=html` 하나다.** config 키나 CLI 인자가 아닌
+- **켜는 자리는 환경 변수 `SHORTS_MAKER_RENDERER=html` 하나였다(#177에서 스위치째 지웠다).** config 키나 CLI 인자가 아닌
   이유는 #177이 기본을 바꾸며 스위치째 지우기 때문이다 — 키로 열면 `config.used.yaml`·
   `project.json`에 칸이 남아 옛 run이 들고 다니고, 인자로 열면 `--resume`·`--frames`의 인자 거부
   규칙에 자리가 하나 더 생긴다. 갈라지는 자리는 `video_renderer.render`·`preview` 두 입구라
@@ -1412,7 +1405,7 @@ Anthropic API 키**로 Messages API를 부른다 (이슈 #109, 근거 `docs/spik
   의존성화, 줄 수 검사 v2는 #177에서 한 번에 한다. 얼린 앱의 프리뷰·렌더와 `--frames`도 그때 새
   경로로 옮긴다.
 - **롱폼의 FFmpeg 7.0 요구는 사라질 것으로 본다**(위 "롱폼"). 긴 그리기 필터 그래프가 없어지기
-  때문이다. 확인은 #177에서 한다.
+  때문이다. → #177에서 실측으로 확인했다(아래).
 
 #### v2 세로 장면 (#175)
 
@@ -1500,12 +1493,55 @@ Anthropic API 키**로 Messages API를 부른다 (이슈 #109, 근거 `docs/spik
 - 라틴·숫자·문장부호를 섞은 1,200개에서 한 줄 적게 센 것 **49 → 0**. 해설 검사의 98%(스펙 8.1)는
   원인이 같은 칸 문제로 보이지만 다시 재지 않고 둔다 — 보수적인 쪽이다.
 
+#### 기본 렌더러 전환과 D1 기능 정리 (#177)
+
+2026-12-04 구현. **렌더러는 장면 페이지 하나다** — `video_renderer.render`·`preview`가 바로
+`html_renderer`로 가고 켜는 환경 변수(`SHORTS_MAKER_RENDERER`)와 FFmpeg 그리기 코드(`overlay.py`,
+배경·모션·그라디언트·`zoompan`, FFmpeg 프리뷰 명령)를 지웠다. `playwright`는 필수 의존성이다.
+이 절부터 D1 확정 스펙은 기록이고 구현 기준은 영상 스펙 v2다.
+
+- **D1 전용 기능을 지웠다.** config `render.font_path`·`background`·`caption_style`·`motion`,
+  `project.json`의 `background`·`render.caption_style`·`render.font_path`·`scene_overrides[].overlays`,
+  `assets/backgrounds/`·`assets/caption-styles/`, 앱 `presets`의 해당 항목(남은 것은 음악 형식 하나).
+  얼린 앱에서는 그 컨트롤을 뺐고 **테마 컨트롤은 넣지 않는다**(앱은 얼렸다).
+- **옛 run은 그대로 열린다 — 읽을 때만 버린다.** 기록(`config.used.yaml`)은 `config.RETIRED_KEYS`
+  (#180의 `source` 섹션을 키 단위로 넓혔다), `project.json`은 `schemas.project.drop_retired`가 지운 칸을
+  버리고 파일은 고치지 않는다. 사용자 `config.yaml`과 새로 쓰는 프로젝트에서는 여전히 모르는 키다 —
+  조용히 무시하면 사람은 설정이 먹었다고 믿는다. 오버레이만 얹혀 있던 오버라이드 항목은 항목째 버린다.
+- **테마는 config `render.theme`이다**(`aurora` · `paper` · `mint`, 기본 `aurora`). 프로젝트에 옮겨
+  담기고 없는 이름은 설정 단계에서 후보를 나열하며 멈춘다. **CTA 꼬리 줄 기본은 빈 문자열이다** —
+  D1의 "매일 새 상식 퀴즈"는 채널 문구를 대신 지어 넣은 값이었고, 비면 장면 페이지가 줄을 그리지
+  않는다. CTA 두 줄의 글자 수 상한(9·21자)은 v2 알약·컬럼 폭에서 한글로 꽉 채워도 한 줄이라
+  그대로 두고, 검사는 렌더 전(`html_renderer.payload`)에 한다.
+- **입력 줄 수 검사는 v2 추정식(`text_fit`)이다.** 상한은 세로 질문 4줄 · 정답 3 · 후킹 4 · CTA 3,
+  가로는 시안 tables 3장. 글자 수 상한(`quiz.*_max_len`)은 그대로 둔다 — 줄은 어절 단위로 바뀌어
+  상한 안의 문장도 넘칠 수 있고(긴 어절 다섯의 41자 질문이 세로 56px에서 5줄), 그것을 잡는 것이 이
+  검사다. 보기 상한 14자는 v2 보기 칸(세로 636px)에서 한글 17자까지 들어가 여유가 남는다.
+- **효과음 박자는 `audio_mix`가 들고 v2 장면과 실제 페이지에서 맞춘다.** D1에서는 그리기 코드와
+  같은 상수(`countdown_windows`·`ANSWER_ONSET_SEC`)를 읽어 한 값이었는데 그 코드가 사라져, 값은
+  `audio_mix`로 옮기고 `test_v2_scenes.py`가 페이지에서 잰다. 결과: 비프는 숫자가 바뀌는
+  프레임에 정확히 울리고(첫 숫자만 링이 투명에서 들어와 한 프레임 뒤에 보인다), 정답음(0.15초 =
+  30fps 프레임 4)은 주관식 정답 카드(+0.12초)와 같은 프레임, 보기형 정답 강조(+0.15초)와 한
+  프레임(33ms) 차이다. 값을 바꾸지 않았다.
+- **롱폼의 FFmpeg 버전 요구가 사라졌다 (실측).** 남은 명령에서 가장 긴 것 — 롱폼 최대 30문제,
+  효과음 120개(비프 90 + 정답 30), 낭독 게인, 음악 ducking — 의 명령줄이 **약 11,000자**로 Windows
+  상한(32,767)의 3분의 1이다. D1에서는 가로 10문제가 약 41,000자였다(#152). 그래서 그래프를 파일로
+  넘기는 경로(`-/filter_complex`, 7.0+)는 실제 입력에서 쓰이지 않고 안전망으로만 남으며, 쇼츠와
+  롱폼의 요구가 같다. 지키는 것은 `tests/test_video_renderer.py`의 최대 구성 테스트다(상한의 절반
+  아래). 남은 필터(`adelay`·`amix`·`alimiter`·`apad`)의 최소 버전은 따로 재지 않았다 — 개발 머신은
+  9.1이다.
+- **설치에 브라우저가 붙는다.** `python -m playwright install chromium --only-shell`(사용자 캐시,
+  약 290MB). 없으면 렌더·정지 프레임이 그 명령을 알려 주며 멈춘다. **동결 백엔드는 Playwright
+  드라이버만 싣고 브라우저는 CLI와 같은 사용자 캐시를 쓴다** — 동결본에서 Playwright가 기본으로
+  패키지 안을 보므로(`PLAYWRIGHT_BROWSERS_PATH=0`) 진입점(`packaging/backend_entry.py`)이 캐시
+  경로를 먼저 놓는다. 장면 페이지 파일은 `datas`로 모듈 옆에 들어간다. 동결본으로 정지 프레임을
+  그려 확인했다.
+
 ### 14.2 남은 미해결 항목
 
 확정되면 근거와 함께 14.1로 옮긴다.
 
-- **새 렌더러 구현.** 결정은 14.1 "새 렌더러"에 있고 구현은 #174~#177이다. **#177이 머지되기
-  전까지 구현 기준은 D1 확정 스펙과 현행 FFmpeg 렌더러다.**
+현재 없다. 새 렌더러(#174~#177)는 위 "기본 렌더러 전환"으로 끝났다.
 
 FFmpeg essentials 빌드 동봉 여부는 더 이상 미해결이 아니다 — 대상이 Claude Code 사용자로
 바뀌어 동봉 이슈(#110·#132)를 닫았다(2026-12-03). 전제는 FFmpeg PATH 하나다.

@@ -339,24 +339,6 @@ app.whenReady().then(async () => {
     })
     return canceled ? null : filePaths[0]
   })
-  // 배경 사용자 파일 (#80). **받는 확장자를 렌더러에서 받는다** — 목록은 백엔드가 소유하고
-  // (`presets.background_files`) 여기서 다시 적으면 세 번째 사본이 생긴다.
-  //
-  // **필터가 거부를 대신하지 않는다.** "모든 파일"을 함께 두는 것은 사용자가 이름을 직접
-  // 입력할 수 있고 플랫폼마다 필터의 강제력이 다르기 때문이다 — 받지 않는 형식을 고르는
-  // 길이 실제로 있으므로, 판정은 값을 적용하는 쪽(렌더러 `App.pickBackground`)에 있다.
-  ipcMain.handle('pick-background-file', async (_event, extensions) => {
-    const accepted = Array.isArray(extensions) ? extensions : []
-    const { canceled, filePaths } = await pick({
-      title: '배경으로 쓸 이미지나 영상을 고른다',
-      properties: ['openFile'],
-      filters: [
-        { name: `배경 파일 (${accepted.map((name) => `.${name}`).join(' ')})`, extensions: accepted },
-        { name: '모든 파일', extensions: ['*'] }
-      ]
-    })
-    return canceled ? null : filePaths[0]
-  })
   // 렌더 결과를 파일 탐색기에서 보여준다 (#30). **`ask`·`pick`과 같은 자리를 지난다** —
   // 스모크가 여기를 바꿔 끼우지 않으면 자동 실행 중에 탐색기 창이 뜬다.
   ipcMain.handle('reveal', (_event, target) => reveal(String(target)))

@@ -60,8 +60,7 @@ if (build.status !== 0) fail(`PyInstaller가 실패했다 (종료 코드 ${build
 
 if (!fs.existsSync(EXE)) fail(`실행 파일이 나오지 않았다: ${EXE}`)
 
-// **넣지 않으면 프리셋 조회부터 실패한다** — 앱은 배경·자막 스타일 목록을 백엔드의
-// `presets`로만 얻는다 (#79, #80, #83).
+// **넣지 않으면 렌더·프리뷰가 폰트·테마를 못 찾는다** (`assets.ASSETS_DIR`).
 const assetsFrom = path.join(REPO_ROOT, 'assets')
 const assetsTo = path.join(OUT_DIR, 'assets')
 fs.rmSync(assetsTo, { recursive: true, force: true })
@@ -69,7 +68,7 @@ fs.cpSync(assetsFrom, assetsTo, { recursive: true })
 
 // 실행 파일 옆이 맞는지 확인한다. `_internal/assets`에 들어가면 경로는 있는데 백엔드가
 // 못 찾는 상태가 되고, 그때 드러나는 곳은 빌드가 아니라 프리뷰다.
-const presets = path.join(assetsTo, 'backgrounds', 'presets.json')
+const presets = path.join(assetsTo, 'themes', 'presets.json')
 if (!fs.existsSync(presets)) fail(`assets/ 복사가 어긋났다: ${presets}가 없다.`)
 
 console.log(`[build-backend] 완료: ${OUT_DIR}`)

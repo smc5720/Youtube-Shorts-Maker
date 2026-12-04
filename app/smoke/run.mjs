@@ -1,4 +1,4 @@
-// 앱 스모크 (#26, #27, #28, #82, #79, #80, #81, #83, #30, #77) — 앱을 실제로 띄워 완료 조건을
+// 앱 스모크 (#26, #27, #28, #82, #81, #83, #30, #77) — 앱을 실제로 띄워 완료 조건을
 // 밟고 결과를 남긴다.
 //
 // 열 번 띄운다. **한 프로세스 안에서 다시 여는 것은 "재시작"의 증거가 되지 못하기 때문이다.**
@@ -6,13 +6,11 @@
 //   1. edit               — 열기 · 스키마 오류 · 편집 표시 · 닫기 확인 · 저장 · 저장하며 닫기 (#26)
 //   2. verify             — 다시 띄워서 저장한 것이 그대로 열리는지 (#26)
 //   3. preview            — 3분할 · 장면 목록 · 프리뷰 프레임 · 대기 표현 2종 · 총 길이 (#27),
-//                           장면 길이 조정 (#82), 자막 스타일·배경 프리셋 교체 (#79),
-//                           배경 사용자 파일과 미지원 형식 거부 (#80), 트랙 볼륨 (#81),
-//                           자막 문구와 텍스트 오버레이 (#83)
+//                           장면 길이 조정 (#82), 트랙 볼륨 (#81), 자막 문구 (#83)
 //   4. questions          — 2분할 · 세 상태 표기 · 확인 기록 · 낡음 두 종류 · 순서·추가·삭제
 //                           (#28, #83)
-//   5. questions-verify   — 다시 띄워서 문제 편집·길이·프리셋·배경 파일·볼륨·자막 문구·오버레이가
-//                           남았는지 (#28, #82, #79, #80, #81, #83)
+//   5. questions-verify   — 다시 띄워서 문제 편집·길이·볼륨·자막 문구가 남았는지
+//                           (#28, #82, #81, #83)
 //   6. regenerate         — 편집 → 저장 → 재생성 → 표시 해제 · 취소 · 진행 · 편집 잠금 (#77)
 //   7. regenerate-verify  — 다시 띄워서 지워진 표시가 파일에서도 지워졌는지 (#77)
 //   8. render             — 경고 게이트 · 진행률 · 완료 · 실패 · 다시 시도 · 파일 위치 (#30)
@@ -25,7 +23,7 @@
 //
 // **순서가 있다.** 4번이 `run-smoke`의 두 파일을 고치므로 앞선 시나리오보다 뒤에 오고,
 // **8번은 그 편집 전부가 실제 렌더를 지나는지를 보므로 마지막 편집 뒤에 온다** — 사람이 얹은
-// 길이·자막 문구·오버레이가 mp4까지 가는지가 그 시나리오의 절반이다 (#30).
+// 길이·자막 문구가 mp4까지 가는지가 그 시나리오의 절반이다 (#30).
 // **6·7번은 전용 run을 쓴다** — 재생성이 재합성 없이 끝나려면 콘텐츠와 세그먼트 기록이
 // 맞아떨어져야 하고, 앞선 시나리오가 고친 `run-smoke`는 그 상태가 아니다 (#77).
 //
@@ -95,27 +93,17 @@ if (made.status !== 0) {
   console.error(made.stderr || made.error)
   process.exit(1)
 }
-const {
-  run: RUN, long: LONG, regen: REGEN, background: BG, unsupported: BG_BAD,
-  // **웨이트 목록을 이 파일에 적지 않는다** (#83). 픽스처가 스키마에서 읽어 보내므로, 시안이
-  // 적은 400·600이 되살아나면 아래 확인이 걸린다 (확정 스펙 7.1-2).
-  overlay_weights: OVERLAY_WEIGHTS
-} = JSON.parse(made.stdout.trim())
+const { run: RUN, long: LONG, regen: REGEN } = JSON.parse(made.stdout.trim())
 record('스모크가 열 run 디렉터리를 만든다', fs.existsSync(path.join(RUN, 'project.json')), RUN)
 record('상한을 넘는 run 디렉터리도 만든다', fs.existsSync(path.join(LONG, 'scenes.json')), LONG)
 // **재생성은 설정 기록과 진짜 세그먼트 오디오를 요구한다** (#92, #15). 둘 중 하나만 없어도
 // 한 단계도 지나지 못하고, 세그먼트가 없으면 그 실행이 네트워크로 나간다.
 record('재생성이 돌 수 있는 run 디렉터리를 만든다',
   fs.existsSync(path.join(REGEN, 'config.used.yaml'))
-  && fs.readdirSync(path.join(REGEN, 'audio')).filter((name) => name.endsWith('.mp3')).length === 6,
+  && fs.readdirSync(path.join(REGEN, 'audio')).filter((name) => name.endsWith('.mp3')).length
+    === JSON.parse(fs.readFileSync(path.join(REGEN, 'scenes.json'), 'utf8')).scenes
+      .filter((scene) => scene.narrate === true).length,
   REGEN)
-// **run 디렉터리 밖이다** (#80). 앱은 고른 파일을 복사하지 않고 있는 자리를 가리킨다.
-record('배경 파일이 run 디렉터리 밖에 있다',
-  fs.existsSync(BG) && !BG.startsWith(RUN) && !BG.startsWith(LONG), BG)
-
-// 고른 순간 거부되는 형식. **디코드되지 않는 내용이어도 된다** — 확장자만으로 걸린다.
-const BG_MISSING = path.join(WORK, '배경', '사라진배경.png')
-
 // 계약을 어긴 사본. **원본을 망가뜨리지 않는다** — 같은 디렉터리를 고쳤다 되돌리면 앞선
 // 단계가 무엇을 봤는지가 순서에 좌우된다.
 const BROKEN = path.join(WORK, 'broken-run')
@@ -165,14 +153,8 @@ const previewOut = path.join(WORK, 'preview.json')
 const preview = await wait(electron('preview', {
   SHORTS_SMOKE_RUN: RUN,
   SHORTS_SMOKE_LONG: LONG,
-  // 배경 사용자 파일 (#80) — 받는 것 / 받지 않는 것 / 없는 것 셋을 시나리오가 차례로 고른다.
-  SHORTS_SMOKE_BG: BG,
-  SHORTS_SMOKE_BG_BAD: BG_BAD,
-  SHORTS_SMOKE_BG_MISSING: BG_MISSING,
   SHORTS_SMOKE_OUT: previewOut,
   SHORTS_SMOKE_SHOT: path.join(APP_DIR, 'smoke', 'screenshot-preview.png'),
-  SHORTS_SMOKE_SHOT_BG: path.join(APP_DIR, 'smoke', 'screenshot-background.png'),
-  SHORTS_SMOKE_SHOT_OVERLAY: path.join(APP_DIR, 'smoke', 'screenshot-overlay.png'),
   SHORTS_APP_LOG: path.join(WORK, 'app.log')
 }), 240000)
 
@@ -186,47 +168,38 @@ record('프리뷰 시나리오가 끝난다', previewResult && previewResult.ok 
 const leaked = fs.readdirSync(RUN).filter((name) => name.endsWith('.mp4'))
 record('프리뷰가 최종 렌더 산출물을 만들지 않는다', leaked.length === 0, leaked.join(', '))
 
-// **배경 파일은 복사되지 않는다** (#80). 시나리오가 `run-smoke-long`에 고른 파일을 저장했고,
-// 값은 있는 자리를 가리키는 절대 경로여야 한다 (PRD 14.1).
-const longProject = JSON.parse(fs.readFileSync(path.join(LONG, 'project.json'), 'utf8'))
-record('고른 배경이 project.json에 절대 경로로 남는다',
-  longProject.background.kind === 'image' && longProject.background.value === BG
-  && path.isAbsolute(longProject.background.value),
-  JSON.stringify(longProject.background))
-record('배경 파일이 run 디렉터리로 복사되지 않는다',
-  !fs.readdirSync(LONG).some((name) => name.includes('배경')), fs.readdirSync(LONG).join(', '))
-
 // **파일에 사는 값은 눈금이 아니라 선형 게인이다** (#81, D2 확정 스펙 5장). 시나리오가 슬라이더를
 // 60으로 두었으므로 파일에는 0.6이 있어야 하고, 60이 그대로 있으면 렌더가 60배로 돈다.
 const volumes = JSON.parse(fs.readFileSync(path.join(RUN, 'project.json'), 'utf8')).audio
 record('볼륨이 선형 게인으로 project.json에 남는다',
   volumes.voice_volume === 0.6 && volumes.sfx_volume === 0, JSON.stringify(volumes))
 
-// **사람이 얹은 편집은 전부 `project.json`에 있다** (#82, #83). 자막 문구와 오버레이를
+// **사람이 얹은 편집은 전부 `project.json`에 있다** (#82, #83). 자막 문구를
 // `scenes.json`에 쓰면 재생성(#77)이 장면을 다시 만들 때 사라지고, 낭독보다 짧은 길이는
 // 확정 검증이 거부해 그 run 디렉터리가 다시 열리지 않는다 (PRD 14.1).
 const edited = JSON.parse(fs.readFileSync(path.join(RUN, 'project.json'), 'utf8'))
 const scenesOnDisk = JSON.parse(fs.readFileSync(path.join(RUN, 'scenes.json'), 'utf8'))
 const overrides = edited.render.scene_overrides ?? []
 const answerOverride = overrides.find((item) => item.role === 'answer') ?? null
-const hookOverride = overrides.find((item) => item.role === 'hook') ?? null
 
 record('길이와 자막 문구가 project.json의 한 항목에 있다',
   answerOverride !== null && typeof answerOverride.duration === 'number'
   && typeof answerOverride.text === 'string',
   JSON.stringify(answerOverride))
-record('오버레이도 같은 섹션에 있다',
-  hookOverride !== null && Array.isArray(hookOverride.overlays)
-  && hookOverride.overlays.length === 1,
-  JSON.stringify(hookOverride))
-// **화면에는 보이지 않고 렌더에서만 실패하는 종류의 오류다** (확정 스펙 7.1-2).
-record('저장된 오버레이 웨이트가 번들 웨이트다',
-  OVERLAY_WEIGHTS.includes(hookOverride.overlays[0].weight),
-  `${hookOverride.overlays[0].weight} / ${OVERLAY_WEIGHTS.join(',')}`)
 record('scenes.json에는 사람이 얹은 값이 없다',
-  scenesOnDisk.scenes.every((scene) => !('overlays' in scene))
-  && scenesOnDisk.scenes[3].text !== answerOverride.text,
+  scenesOnDisk.scenes[3].text !== answerOverride.text,
   scenesOnDisk.scenes[3].text)
+
+// **D1 렌더러와 함께 사라진 필드를 앱이 쓰지 않는다** (#177). 스키마가 저장 때 거부하지만,
+// 거부가 아니라 처음부터 쓰지 않는다는 것이 계약이다.
+const retiredWritten = (project) => [
+  'background' in project ? 'background' : null,
+  'caption_style' in project.render ? 'render.caption_style' : null,
+  'font_path' in project.render ? 'render.font_path' : null,
+  (project.render.scene_overrides ?? []).some((item) => 'overlays' in item) ? 'overlays' : null
+].filter(Boolean)
+record('저장한 project.json에 사라진 필드가 없다',
+  retiredWritten(edited).length === 0, retiredWritten(edited).join(', '))
 
 // --- 4. 문제 편집 (#28) -------------------------------------------------------------
 
@@ -273,16 +246,10 @@ record('확인 기록이 project.json의 review로 간다',
 
 // --- 5. 재시작하고 문제 편집 확인 ---------------------------------------------------
 
-// **배경 파일을 지우고 넘긴다** (#80 완료 조건 — 파일이 사라진 뒤 프로젝트를 열면).
-// 다음 시나리오는 새 프로세스라 프리뷰 캐시가 비어 있어, 사라진 배경이 실제로 프리뷰 경로를
-// 지난다 — 같은 프로세스에서 지우면 캐시가 옛 프레임으로 답해 아무 일도 일어나지 않는다.
-fs.rmSync(BG)
-
 const qVerifyOut = path.join(WORK, 'questions-verify.json')
 const qVerify = await wait(electron('questions-verify', {
   SHORTS_SMOKE_RUN: RUN,
   SHORTS_SMOKE_LONG: LONG,
-  SHORTS_SMOKE_BG: BG,
   SHORTS_SMOKE_OUT: qVerifyOut,
   SHORTS_APP_LOG: path.join(WORK, 'app.log')
 }), 120000)
@@ -333,8 +300,7 @@ record('고친 해설도 captions.srt에 들어간다', regenCaptions.includes(M
 const regenScenes = JSON.parse(fs.readFileSync(path.join(REGEN, 'scenes.json'), 'utf8'))
 const regenProject = JSON.parse(fs.readFileSync(path.join(REGEN, 'project.json'), 'utf8'))
 record('재생성한 scenes.json에는 사람이 얹은 문구가 없다',
-  regenScenes.scenes[3].text !== MARKERS.regenCaption
-  && regenScenes.scenes.every((scene) => !('overlays' in scene)),
+  regenScenes.scenes[3].text !== MARKERS.regenCaption,
   regenScenes.scenes[3].text)
 
 // **`voice.mp3`가 오버라이드를 얹은 타임라인으로 만들어진다** (#77 완료 조건). 얹지 않고
@@ -374,8 +340,7 @@ record('재생성 재시작 시나리오가 끝난다',
 
 // --- 8. 최종 렌더 (#30) -------------------------------------------------------------
 
-// **여기까지의 편집이 그대로 렌더에 들어간다** — 사람이 얹은 길이·자막 문구(`%`·`:` 포함)·
-// 오버레이가 실제 mp4를 지나고, 남아 있는 `flagged`·`unverified`가 게이트를 밟는다.
+// **여기까지의 편집이 그대로 렌더에 들어간다** — 사람이 얹은 길이·자막 문구(`%`·`:` 포함)가 실제 mp4를 지나고, 남아 있는 `flagged`·`unverified`가 게이트를 밟는다.
 const ffmpegPids = () => {
   if (process.platform === 'win32') {
     const listed = spawnSync('tasklist', ['/FI', 'IMAGENAME eq ffmpeg.exe', '/NH', '/FO', 'CSV'], { encoding: 'utf8' })
@@ -443,12 +408,6 @@ if (fs.existsSync(OUTPUT)) {
 //
 // **긴 run을 쓴다.** `run-smoke`는 28초 영상이라 이 머신에서 3~4초에 끝나고, 그러면 죽이려는
 // 순간에 ffmpeg가 이미 없을 수 있다 — 92.5초 쪽은 10초 넘게 돌아 창이 넉넉하다.
-// 배경은 프리셋으로 되돌린다: 이 run이 가리키던 사용자 파일은 5번 시나리오를 위해 지워졌고
-// (없는 파일은 명령을 만들기 전에 걸린다) 그러면 렌더가 시작조차 하지 않는다.
-const longFixture = JSON.parse(fs.readFileSync(path.join(LONG, 'project.json'), 'utf8'))
-longFixture.background = JSON.parse(fs.readFileSync(path.join(RUN, 'project.json'), 'utf8')).background
-fs.writeFileSync(path.join(LONG, 'project.json'), JSON.stringify(longFixture, null, 2) + '\n')
-
 const ffmpegBefore = ffmpegPids()
 const killReady = path.join(WORK, 'render-kill.json')
 const killing = electron('render-kill', {
@@ -547,32 +506,6 @@ record('CSS가 원격 폰트를 부르지 않는다', remote.length === 0, remot
 
 const fonts = bundled.filter((name) => name.endsWith('.otf'))
 record('번들 폰트가 dist에 들어간다', fonts.length === 3, fonts.join(', '))
-
-// --- 12. 프리셋 이름이 앱 코드에 없는가 (#79) -----------------------------------------
-
-// **목록의 출처가 하나여야 한다.** 프리셋은 `assets/`가 소유하고(D1 확정 스펙 6장) 앱은
-// 백엔드를 지나서만 그것을 안다 — 동결 배포에서 `assets/`는 백엔드 실행 파일 옆이라 앱에서
-// 본 경로와 다르다. 이름을 앱에 적으면 프리셋을 하나 더할 때 **화면의 목록과 렌더가 아는
-// 목록이 갈리고**, 그것은 화면만 보고는 드러나지 않는다.
-const presetNames = ['caption-styles', 'backgrounds'].flatMap((dir) => Object.keys(
-  JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'assets', dir, 'presets.json'), 'utf8')).presets
-))
-
-const sources = []
-const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach((entry) => {
-  const full = path.join(dir, entry.name)
-  if (entry.isDirectory()) walk(full)
-  else if (/\.(ts|tsx|js|mjs|css|html)$/.test(entry.name)) sources.push(full)
-})
-walk(path.join(APP_DIR, 'src'))
-walk(path.join(APP_DIR, 'electron'))
-walk(path.join(APP_DIR, 'smoke'))
-
-const hits = sources
-  .map((file) => ({ file, found: presetNames.filter((name) => fs.readFileSync(file, 'utf8').includes(name)) }))
-  .filter((entry) => entry.found.length > 0)
-  .map((entry) => `${path.relative(APP_DIR, entry.file)}: ${entry.found.join(' ')}`)
-record('앱 코드에 프리셋 이름이 없다', hits.length === 0, hits.join(' / '))
 
 // --- 결과 -----------------------------------------------------------------------
 

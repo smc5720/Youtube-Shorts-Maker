@@ -9,7 +9,6 @@ export interface Project {
   type: string
   language: string
   scenes: string
-  background: { kind: string; value: string }
   audio: {
     voice: string | null
     music: string | null
@@ -37,8 +36,8 @@ export interface Project {
     height: number
     fps: number
     output: string
-    caption_style: string
-    font_path: string | null
+    /** 장면 테마 이름 (#177). 앱이 고치지 않는다 — 통째로 주고받을 뿐이다. */
+    theme?: string
     cta_punch: string
     cta_tail: string
     caption_onset_sec: number
@@ -80,35 +79,7 @@ export interface SceneOverride {
    * 편집(#28)이 소유한다 (D2 확정 스펙 7.3).
    */
   text?: string
-  /** 사람이 얹은 텍스트 오버레이 (#83). **빈 목록은 스키마가 거부한다** — 앱이 키를 지운다. */
-  overlays?: Overlay[]
 }
-
-/**
- * 장면에 얹은 텍스트 하나 (`schemas/project.py`의 `_OVERLAY`, D2 확정 스펙 7.2).
- *
- * **후보 목록을 이 파일에 적지 않는다** — 9칸·색·크기·웨이트는 백엔드가 `presets`로 보낸다
- * (`OverlayContract`). 특히 웨이트를 앱이 들면 시안이 적은 400·600이 저장될 수 있고, 그때
- * **화면은 정상이고 렌더에서만** 멈춘다 (확정 스펙 7.1-2).
- */
-export interface Overlay {
-  id: string
-  /** 줄바꿈 허용. 줄 하나가 `drawtext` 하나이고 자동 줄바꿈은 없다 (D1 확정 스펙 7.3). */
-  text: string
-  /** `top|mid|bottom-left|center|right` 9칸. */
-  pos: string
-  /** 고른 모서리에서의 거리(px, 1080x1920 기준). */
-  offset: { x: number, y: number }
-  /** `preset` | `white` | `muted`. 값이 아니라 자막 스타일의 색 역할을 가리킨다. */
-  color: string
-  size: number
-  weight: number
-  /** `"scene"`이면 장면 전체, 객체면 장면 시작 기준 구간이다. */
-  timing: 'scene' | { start: number, dur: number }
-}
-
-/** 장면 전체를 덮는 `timing` (`schemas/project.py`의 `TIMING_SCENE`). */
-export const TIMING_SCENE = 'scene'
 
 /** 세 목록 모두 문제 `id`이고 `scenes.json`의 `question_id`와 같은 값이다. */
 export interface Review {
@@ -235,73 +206,12 @@ export interface SaveResult {
 }
 
 /**
- * 번들 자막 스타일 프리셋 하나 (#79).
- *
- * **이름도 색도 백엔드에서 온다.** 프리셋은 `assets/`가 소유하고(D1 확정 스펙 6장) 앱은
- * `assets/`를 직접 읽지 못한다 — 동결 배포에서 그 디렉터리는 백엔드 실행 파일 옆이다.
+ * `presets`의 결과. **배경음악 후보뿐이다** (#177) — 자막 스타일·배경·오버레이 목록은 D1
+ * 렌더러와 함께 사라졌다. 번들 음악이 없으므로(PRD 8장) 프리셋 목록도 오지 않는다.
  */
-export interface CaptionStylePreset {
-  name: string
-  label: string
-  /**
-   * **기본으로 짝지어진 배경 프리셋 이름이다** (D1 확정 스펙 6.3의 ◎). 조합을 막는 값이
-   * 아니라 스타일을 고를 때 배경이 함께 가는 근거다 — 9조합 전부 고를 수 있다.
-   */
-  background: string
-  /** 색 역할 → `#RRGGBB` (`assets.CAPTION_COLOR_ROLES`). 견본을 그리는 데 쓴다. */
-  colors: Record<string, string>
-}
-
-export interface BackgroundPreset {
-  name: string
-  label: string
-  /** 1개면 단색, 2개면 위→아래 2스톱 그라디언트다 (D1 확정 스펙 6.2). */
-  stops: string[]
-}
-
-/**
- * 배경으로 받는 사용자 파일 한 형식 (#80).
- *
- * **목록은 렌더러가 소유한다** (`video_renderer.BACKGROUND_FILE_KINDS`). 앱이 자기 목록을
- * 들면 앱이 받은 파일을 렌더가 거부할 수 있고, 그 어긋남은 파일을 고르는 순간이 아니라
- * 렌더 도중에 드러난다 (PRD 14.1).
- */
-export interface BackgroundFileFormat {
-  /** 소문자 확장자, 점 포함 (`.png`). */
-  extension: string
-  /** 이 확장자가 정하는 `background.kind`. */
-  kind: string
-}
-
-/**
- * 텍스트 오버레이가 고를 수 있는 것들 (#83).
- *
- * **배경 형식 목록과 같은 이유로 백엔드에서 온다** — 소유자는 `assets/`가 아니라 스키마와
- * 렌더러지만, 앱이 적어 두면 화면이 허용하는 값과 렌더가 아는 값이 갈린다는 점이 같다.
- */
-export interface OverlayContract {
-  /** 9칸. 문자열 그대로 `Overlay.pos`에 들어간다. */
-  positions: string[]
-  /** 색 이름과 그것이 가리키는 자막 스타일의 색 역할. 견본은 그 역할로 찾는다. */
-  colors: Array<{ name: string, role: string }>
-  sizes: number[]
-  /** **번들 웨이트다** — 400·600이 오면 렌더가 `AssetError`로 멈춘다 (확정 스펙 7.1-2). */
-  weights: number[]
-}
-
 export interface PresetsResult {
-  caption_styles: CaptionStylePreset[]
-  backgrounds: BackgroundPreset[]
-  /** 이 필드가 없는 백엔드 세대가 있을 수 있다 (동결 배포, `ready` 이벤트의 `protocol`). */
-  background_files?: BackgroundFileFormat[]
-  /** 이 필드가 없는 백엔드 세대에서는 오버레이 편집이 열리지 않는다 (#83). */
-  overlay?: OverlayContract
-  /**
-   * 배경음악으로 받는 확장자 (#35). **`kind`가 없는 것이 `background_files`와 갈리는
-   * 지점이다** — 음악에는 확장자가 정하는 종류가 없다. 번들 음악이 없으므로(PRD 8장)
-   * 프리셋 목록도 오지 않는다.
-   */
-  music_files?: string[]
+  /** 배경음악으로 받는 확장자 (#35). */
+  music_files: string[]
 }
 
 export interface ScenesResult {
@@ -434,13 +344,6 @@ export interface Bridge {
   call<T>(method: string, params?: Record<string, unknown>): Promise<Response<T>>
   context(): Promise<AppContext>
   pickRunDir(): Promise<string | null>
-  /**
-   * 배경 파일 하나를 고른다 (#80). 취소하면 `null`이다.
-   *
-   * **받는 확장자를 인자로 넘긴다.** 대화상자 필터를 main이 만들지만 목록은 백엔드가
-   * 소유하므로(`presets.background_files`), main이 자기 목록을 들면 그 순간 두 벌이 된다.
-   */
-  pickBackgroundFile(extensions: string[]): Promise<string | null>
   /**
    * 렌더 결과를 파일 탐색기에서 보여준다 (#30). 성공 여부를 돌려준다.
    *

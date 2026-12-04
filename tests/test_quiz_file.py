@@ -194,8 +194,9 @@ def test_violations_name_the_question_and_field(
 
 
 
-WRAPS_TO_FOUR_LINES = "다음 중 대한민국에서 가장 높은 산으로 해발 1,947미터인 산의 이름은?"
-"""41자 — 글자 수 상한(45) 안이지만 어절 단위 줄바꿈으로 질문 T2(15자/줄)에서 4줄이 된다 (#158)."""
+WRAPS_PAST_THE_LIMIT = "대한민국최고봉인 한라산정상부의 백록담분화구는 언제쯤형성되었을까요? 정답은?"
+"""41자 — 글자 수 상한(45) 안이지만 어절이 길어 세로 질문 카드의 가장 작은 단계(56px)에서 5줄이
+된다(상한 4줄, v2 추정식 `text_fit`, #158·#177)."""
 
 
 @pytest.mark.parametrize("video_format", ["short", "long"])
@@ -204,10 +205,10 @@ def test_question_that_wraps_past_the_line_limit_is_rejected(
 ) -> None:
     """글자 수 상한 안이어도 세로 화면에서 줄 수를 넘으면 거부한다 (#158). 롱폼 하나만 만들 때도
     세로를 본다 — 같은 파일이 `--format all`에서 쇼츠를 만든다."""
-    text = VALID.replace("태양계에서 가장 큰 행성은?", WRAPS_TO_FOUR_LINES)
+    text = VALID.replace("태양계에서 가장 큰 행성은?", WRAPS_PAST_THE_LIMIT)
     if video_format == "long":
-        text = with_questions(10).replace("질문 1번은?", WRAPS_TO_FOUR_LINES, 1)
-        assert WRAPS_TO_FOUR_LINES in text
+        text = with_questions(10).replace("질문 1번은?", WRAPS_PAST_THE_LIMIT, 1)
+        assert WRAPS_PAST_THE_LIMIT in text
 
     with pytest.raises(ContentFileError) as caught:
         quiz_type().load_content(
@@ -215,8 +216,8 @@ def test_question_that_wraps_past_the_line_limit_is_rejected(
         )
 
     message = str(caught.value)
-    assert "문제 1 question: 세로 쇼츠 화면에서 4줄이 된다" in message
-    assert "3줄까지" in message
+    assert "문제 1 question: 세로 쇼츠 화면에서 5줄이 된다" in message
+    assert "4줄까지" in message
 
 
 def test_line_check_skips_a_field_that_already_broke_the_length_cap(tmp_path: Path) -> None:

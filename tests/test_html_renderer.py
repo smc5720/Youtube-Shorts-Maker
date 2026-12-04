@@ -1,6 +1,6 @@
 """HTML 렌더 엔진 — 이슈 #174의 완료 조건.
 
-**두 층이다.** 페이지에 넘기는 값과 렌더러 스위치는 브라우저 없이 돌고, 결정성·장면 경계·
+**두 층이다.** 페이지에 넘기는 값과 입구는 브라우저 없이 돌고, 결정성·장면 경계·
 산출물 규격·실패 시 산출물은 진짜 Chromium과 FFmpeg로 렌더해 확인한다. 후자는 playwright·
 headless shell·FFmpeg 중 하나라도 없으면 건너뛴다.
 
@@ -29,7 +29,6 @@ from shorts_maker.html_renderer import INSTALL_HINT, MARKER_BITS, payload
 from shorts_maker.video_renderer import (
     CANVASES,
     PREVIEW_NAME,
-    RENDERER_ENV,
     RenderError,
     RenderProgress,
     align,
@@ -155,35 +154,50 @@ def test_the_marker_is_off_unless_asked() -> None:
     )
 
 
-# --- 렌더러 스위치 ----------------------------------------------------------------
+# --- 입구 -------------------------------------------------------------------------
 
 
-def test_the_default_renderer_is_ffmpeg() -> None:
-    assert video_renderer.selected_renderer() == "ffmpeg"
-
-
-def test_an_unknown_renderer_is_rejected_with_the_choices(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv(RENDERER_ENV, "skia")
-
-    with pytest.raises(RenderError, match="ffmpeg, html"):
-        video_renderer.selected_renderer()
-
-
-def test_the_switch_sends_render_and_preview_to_the_html_renderer(
+def test_render_and_preview_go_to_the_html_renderer_without_a_switch(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """생성·`--resume`·`--frames`·앱 백엔드가 모두 이 두 입구를 지난다."""
+    """#177 — 기본이자 유일한 렌더러다. 생성·`--resume`·`--frames`·앱 백엔드가 모두 이 두 입구를
+    지나고, 켜는 환경 변수(`SHORTS_MAKER_RENDERER`)는 없다."""
     calls: list[str] = []
     monkeypatch.setattr(html_renderer, "render", lambda *a, **k: calls.append("render"))
     monkeypatch.setattr(html_renderer, "preview", lambda *a, **k: calls.append("preview"))
-    monkeypatch.setenv(RENDERER_ENV, "html")
 
     video_renderer.render(project_with(), scenes_with(1.0), run_dir=tmp_path)
     video_renderer.preview(project_with(), scenes_with(1.0), run_dir=tmp_path, out_dir=tmp_path)
 
     assert calls == ["render", "preview"]
+    assert not hasattr(video_renderer, "RENDERER_ENV")
+
+
+def test_the_cta_lines_over_their_limits_stop_before_the_browser() -> None:
+    """CTA 고정 줄은 설정값이라 넘치면 사람의 오타다 — 브라우저를 띄우기 전에 멈춘다."""
+    scenes = scenes_for("short")
+    for key, limit in (("cta_punch", html_renderer.CTA_PUNCH_MAX_LEN),
+                       ("cta_tail", html_renderer.CTA_TAIL_MAX_LEN)):
+        project = project_for("short")
+        project["render"] = project["render"] | {key: "가" * (limit + 1)}
+        with pytest.raises(RenderError, match=f"render.{key}는 {limit}자 이하"):
+            payload(project, scenes, timeline=align(scenes))
+
+
+@pytest.mark.parametrize("canvas", ["vertical", "horizontal"])
+def test_the_cta_line_limits_still_fit_the_v2_cta(canvas: str) -> None:
+    """D1에서 이어 온 상한이 v2에서도 넘치지 않는다 (#177). 강조 줄은 알약 안 한 줄(줄을 바꾸지
+    않는다)이고 꼬리 줄은 컬럼 안 한 줄이다 — 한글로 꽉 채운 문구를 추정식(`text_fit`)으로 잰다.
+    알약의 좌우 여백 56px·테두리 3px은 `scenes.js`의 `drawCta`다."""
+    from shorts_maker import text_fit
+
+    g = text_fit.tables()["layouts"][canvas]
+    s = text_fit.tables()["sizes"][canvas]
+    punch = text_fit.text_width("가" * html_renderer.CTA_PUNCH_MAX_LEN, s["punch"][0], -0.02, 800)
+    tail = text_fit.text_width("가" * html_renderer.CTA_TAIL_MAX_LEN, s["tail"][0], 0.0, 700)
+
+    assert punch <= g["colW"] - 2 * 56 - 2 * 3
+    assert tail <= g["colW"]
 
 
 def test_a_missing_playwright_package_says_what_to_install(
@@ -371,12 +385,8 @@ def test_a_failed_encode_leaves_no_output_and_keeps_the_previous_one(tmp_path: P
 
 
 @needs_engine
-def test_still_frames_go_through_the_switch_and_are_named_by_scene(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_still_frames_are_named_by_scene(tmp_path: Path) -> None:
     """`--frames`(#163)가 지나는 입구. 장면 한가운데 프레임을 장면 인덱스 이름으로 쓴다."""
-    monkeypatch.setenv(RENDERER_ENV, "html")
-
     produced = video_renderer.preview(
         project_for("long"), scenes_for("long"), run_dir=tmp_path, out_dir=tmp_path / "frames",
         indices=[1, 3],

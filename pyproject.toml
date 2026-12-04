@@ -9,26 +9,25 @@ description = "세로형 쇼츠 자동 생성 엔진"
 readme = "README.md"
 requires-python = ">=3.11"
 
-# **렌더러도 파이썬 의존성을 추가하지 않는다** (#19). FFmpeg 명령을 직접 만들어
-# `subprocess`로 부르므로(PRD 14.1) 래퍼 라이브러리가 필요 없다. 대신 `ffmpeg`·`ffprobe`가
-# PATH에 있어야 하고, 없으면 렌더 단계가 그 사실을 말하며 멈춘다.
+# 렌더는 장면 HTML을 headless Chromium으로 캡처하고(playwright) FFmpeg가 인코딩·오디오를 맡는다
+# (PRD 14.1 "새 렌더러", #177). `ffmpeg`·`ffprobe`는 PATH에 있어야 하고, 브라우저는 패키지와 따로
+# 받는다: `python -m playwright install chromium --only-shell`. 없으면 렌더 단계가 그 명령을 말하며
+# 멈춘다.
 dependencies = [
     "pyyaml>=6.0",  # config.yaml 파싱 (#6)
     # 기본 TTS provider (#14). 비공식 엔드포인트를 쓰므로 예고 없이 깨질 수 있다 —
     # 승격 경로는 스파이크 #2 5.2에 있다. 하한은 실측에 쓴 버전이다.
     "edge-tts>=7.3.0",
+    # 장면 캡처 (#174, #177). **패키지 버전이 headless shell 리비전을 정한다** — 올리면 이미 받아
+    # 둔 브라우저를 쓰지 못하고 위 설치 명령을 다시 돌려야 한다. 하한은 실측에 쓴 버전이다.
+    "playwright>=1.65.3",
 ]
 
 [project.optional-dependencies]
 # fonttools는 번들 폰트 검사 전용이다 (#38) — 웨이트·임베딩 허용 비트·한글 커버리지를
 # 커밋된 파일에서 다시 재는 데 쓴다. 파이프라인은 폰트를 파싱하지 않으므로 런타임 의존이
 # 아니고, 손으로 cmap을 파싱하는 코드를 테스트에 두지 않기 위한 선택이다.
-#
-# playwright는 새 렌더러(#174)의 HTML 캡처다. **아직 기본 렌더러가 아니라서 `dev`에만 둔다** —
-# `SHORTS_MAKER_RENDERER=html`로만 켜지고, 기본 전환과 필수 의존성화는 #177이 한 번에 한다
-# (PRD 14.1 "새 렌더러"). 패키지만으로는 렌더하지 못한다 — 브라우저를 따로 받는다:
-# `python -m playwright install chromium --only-shell`. 하한은 실측에 쓴 버전이다.
-dev = ["pytest>=8.0", "fonttools>=4.50", "playwright>=1.65.3"]
+dev = ["pytest>=8.0", "fonttools>=4.50"]
 # 배포본을 만드는 데만 쓴다 (#106). **`dev`에 넣지 않는 이유는 테스트가 쓰지 않기
 # 때문이다** — 동결 배포는 `app/scripts/build-backend.mjs`가 부르는 별도 단계이고, 앱을
 # 고치는 사람 전원이 이 트리를 받을 필요는 없다. 하한은 실측에 쓴 버전이다.
@@ -40,7 +39,7 @@ shorts-maker = "shorts_maker.main:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
-# HTML 렌더러의 페이지(#174). 파이썬 파일이 아니라 따로 적어야 설치본에 들어간다.
+# 렌더 페이지(#174)와 그 표(#186·#187). 파이썬 파일이 아니라 따로 적어야 설치본에 들어간다.
 [tool.setuptools.package-data]
 shorts_maker = ["html/*.html", "html/*.js", "html/*.json"]
 

@@ -257,7 +257,7 @@ class _Run:
         data = project.build(scenes, config=config, run_dir=self.run_dir)
         write_artifact(self.run_dir, PROJECT_SCHEMA.name, data)
         self.remade.append(PROJECT_SCHEMA.name)
-        LOGGER.info("%s 생성 완료 — 배경 %s", PROJECT_SCHEMA.name, data["background"]["value"])
+        LOGGER.info("%s 생성 완료 — 테마 %s", PROJECT_SCHEMA.name, data["render"]["theme"])
         return data
 
     def _render(self, scenes: dict[str, Any], data: dict[str, Any]) -> Path:

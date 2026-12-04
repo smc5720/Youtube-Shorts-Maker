@@ -52,15 +52,13 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any, TextIO
 
-from . import audio_mix, overlay, video_renderer
+from . import audio_mix, video_renderer
 from . import regenerate as regenerate_module
-from .assets import AssetError, background_presets, caption_styles
 from .captions import CaptionError
 from .config import ConfigError
 from .regenerate import RegenerateCancelled
 from .run_context import commit_staged, serialize_artifact, stage_text, staging_path
 from .schemas import SchemaError, load_project, validate_project
-from .schemas import project as project_schema
 from .schemas.core import Schema
 from .schemas.project import PREVIEW_BLIND_SECTIONS, PROJECT_SCHEMA
 from .schemas.scenes import SCENES_SCHEMA, load_scenes
@@ -185,83 +183,19 @@ def method_env(params: dict[str, Any]) -> Any:
 
 
 def method_presets(params: dict[str, Any]) -> Any:
-    """앱이 배경·자막 스타일로 **고를 수 있는 것들** (#38, 이슈 #79·#80).
+    """앱이 **고를 수 있는 것들** (#38, 이슈 #79·#80·#35).
 
-    번들 프리셋 둘과 사용자 파일의 지원 형식이 함께 온다. 셋 다 "앱이 적어 두면 안 되는
-    목록"이라는 같은 이유로 여기를 지난다 — 프리셋 이름은 `assets/`가, 형식 목록은 렌더러가
-    소유한다 (PRD 14.1).
+    "앱이 적어 두면 안 되는 목록"이 여기를 지난다 — 동결 배포에서 `assets/`는 백엔드 실행 파일
+    옆이라 앱이 직접 읽을 수 없고, 앱이 자기 목록을 들면 화면에 보이는 목록과 렌더가 아는 목록이
+    갈린다 (PRD 14.1).
 
-    **이름을 앱에 적지 않게 하는 것이 이 메서드의 존재 이유다.** 프리셋은 `assets/`가
-    소유하고(D1 확정 스펙 6장) 앱이 `assets/`를 직접 읽을 수는 없다 — 동결 배포(PyInstaller
-    onedir)에서 `assets/`는 백엔드 실행 파일 옆이라 앱에서 본 경로와 다르다 (스파이크 5.1).
-    이름을 앱에도 적으면 프리셋을 하나 더할 때 고칠 곳이 둘이 되고, 그때 갈리는 것은 화면에
-    보이는 목록과 렌더가 아는 목록이다.
-
-    색까지 함께 준다. 앱이 스타일·배경 견본을 그리므로 색이 필요한데, 그것을 앱 CSS에 적으면
-    같은 표가 두 번째로 생긴다 (`assets.py` 머리말).
-
-    `caption_styles[].background`는 그 스타일의 **기본 짝**이고 조합을 막는 값이 아니다 —
-    9조합 전부 사용 가능하다 (D1 확정 스펙 6.3). 앱이 스타일을 고를 때 배경을 함께 바꾸는
-    근거가 이 필드다.
-
-    Raises:
-        ApiError: 프리셋 파일이 없거나 계약을 어겼을 때(`assets`). 동결 배포에서 `assets/`가
-            실행 파일 옆에 없는 것이 실제 실패 경로다.
+    **#177에서 배경 프리셋·자막 스타일·배경 파일 형식·텍스트 오버레이 항목을 지웠다** — 그 기능이
+    D1 그리기 코드와 함께 사라졌다. 남은 것은 배경음악 형식이다. 테마 선택은 앱에 넣지 않는다
+    (앱은 얼렸다, PRD 14.1 "편집 앱").
     """
-    try:
-        styles = caption_styles()
-        backgrounds = background_presets()
-    except AssetError as error:
-        raise ApiError(
-            "assets",
-            f"번들 프리셋을 읽을 수 없다 — {error}",
-            ["동결 배포에서는 assets/가 백엔드 실행 파일 옆에 있어야 한다"],
-        ) from error
-
     return {
-        # **파일 정의 순서 그대로다.** 앱이 다시 정렬하면 목록 순서가 두 곳에서 정해진다.
-        "caption_styles": [
-            {
-                "name": style.name,
-                "label": style.label,
-                "background": style.background,
-                "colors": dict(style.colors),
-            }
-            for style in styles.values()
-        ],
-        "backgrounds": [
-            # `stops`가 1개면 단색, 2개면 위→아래 2스톱 그라디언트다 (확정 스펙 6.2).
-            # 종류를 따로 싣지 않는 것은 스톱 수와 어긋날 수 있는 값을 만들지 않기 위함이다.
-            {"name": preset.name, "label": preset.label, "stops": list(preset.stops)}
-            for preset in backgrounds.values()
-        ],
-        # 배경으로 받는 사용자 파일 (#80). **확장자가 `kind`를 정하므로 둘을 함께 보낸다** —
-        # 확장자 목록만 보내면 어느 것이 `image`이고 어느 것이 `video`인지를 앱이 다시
-        # 정하게 되고, 그 판단이 두 곳에 생긴다 (PRD 14.1).
-        "background_files": [
-            {"extension": extension, "kind": kind}
-            for extension, kind in video_renderer.BACKGROUND_FILE_KINDS.items()
-        ],
-        # 배경음악으로 받는 사용자 파일 (#35). **`kind`가 없는 것이 배경 파일과 갈리는
-        # 지점이다** — 음악에는 확장자가 정하는 종류가 없어서 표가 목록 하나로 끝난다.
-        # 번들 음악이 없으므로(PRD 8장) 프리셋 목록도 없다.
+        # 배경음악으로 받는 사용자 파일 (#35). 번들 음악이 없으므로(PRD 8장) 프리셋 목록도 없다.
         "music_files": list(audio_mix.MUSIC_FILE_EXTENSIONS),
-        # 텍스트 오버레이가 고를 수 있는 것들 (#83). **배경 형식 목록과 같은 이유로 여기를
-        # 지난다** — 소유자는 `assets/`가 아니라 스키마(`schemas/project.py`)와 렌더러지만,
-        # 앱이 적어 두면 안 되는 목록이라는 점이 같다. 특히 웨이트는 앱이 시안대로 400·600을
-        # 적으면 **화면은 정상이고 렌더에서만** `AssetError`로 멈춘다 (확정 스펙 7.1-2).
-        "overlay": {
-            "positions": list(project_schema.OVERLAY_POSITIONS),
-            # 색 이름과 그것이 가리키는 프리셋 역할을 **한 표로 함께 보낸다** —
-            # 확장자와 `kind`를 함께 보내는 것과 같은 판단이다. 앱은 이 역할로 위의
-            # `caption_styles[].colors`에서 견본 색을 찾고, 값 자체는 들지 않는다.
-            "colors": [
-                {"name": name, "role": role}
-                for name, role in overlay.OVERLAY_COLOR_ROLES.items()
-            ],
-            "sizes": list(project_schema.OVERLAY_SIZES),
-            "weights": list(project_schema.OVERLAY_WEIGHTS),
-        },
     }
 
 
@@ -409,9 +343,9 @@ def _content_schema(params: dict[str, Any]) -> Schema:
 def method_preview(params: dict[str, Any]) -> Any:
     """장면 하나의 대표 프레임을 PNG로 돌려준다 (PRD 7.9, 이슈 #27).
 
-    **최종 렌더 경로를 지나지 않는다.** 명령은 `video_renderer.build_preview_command`가 만들고
-    거기에는 인코더도 오디오도 출력 mp4도 없다. 두 명령이 같은 그림을 내는 것은 배경·오버레이를
-    `_video_stage` 하나에서 함께 받기 때문이다.
+    **최종 렌더 경로를 지나지 않는다.** `video_renderer.preview`가 장면 페이지를 띄워 찍기만 하고
+    인코더도 오디오도 출력 mp4도 없다. 렌더와 같은 그림인 것은 두 경로가 같은 장면 페이지와 같은
+    페이지 값(`html_renderer.payload`)을 쓰기 때문이다 (#177).
 
     **프로젝트를 앱에서 받는다.** 파일을 다시 읽으면 저장하지 않은 편집이 프리뷰에 보이지
     않고, 그러면 프리뷰가 편집 도구가 되지 못한다. 대신 저장과 같은 검증을 지난다 — 계약을
@@ -453,7 +387,7 @@ def method_preview(params: dict[str, Any]) -> Any:
         "scene_index": index,
         "signature": signature,
         "scene_count": len(frames),
-        # **이 호출이 FFmpeg를 지났는가.** 앱이 대기를 어떻게 그릴지와는 무관하고, 실측
+        # **이 호출이 프레임을 새로 찍었는가.** 앱이 대기를 어떻게 그릴지와는 무관하고, 실측
         # 지연을 화면에 그대로 띄우기 위한 값이다 (#27 완료 조건).
         "generated": elapsed_ms is not None,
         "elapsed_ms": elapsed_ms,
@@ -529,7 +463,8 @@ def method_render(params: dict[str, Any], notify: Notifier) -> Any:
                 "render",
                 f"렌더에 실패했다 — {error}",
                 [
-                    "FFmpeg가 PATH에 있는지, 배경·폰트·오디오 경로가 맞는지 확인한다",
+                    "FFmpeg가 PATH에 있는지, Chromium이 설치됐는지"
+                    " (python -m playwright install chromium --only-shell), 오디오 경로가 맞는지 확인한다",
                     "같은 명령과 stderr가 run.log에 남는다",
                 ],
                 # ffmpeg stderr는 사람이 읽는 문구와 갈라져 온다 (`RenderError.raw`).
@@ -707,7 +642,7 @@ _CANCEL_REGENERATE = threading.Event()
 # --- 프리뷰 캐시 -----------------------------------------------------------------
 
 _PREVIEW_LOCK = threading.Lock()
-"""프리뷰는 스레드에서 돈다. 같은 서명에 두 요청이 겹치면 FFmpeg를 두 번 띄우게 된다."""
+"""프리뷰는 스레드에서 돈다. 같은 서명에 두 요청이 겹치면 브라우저를 두 번 띄우게 된다."""
 
 _PREVIEW: dict[str, Any] = {"root": None, "signature": None, "frames": {}}
 """**서명 하나 분량만 들고 있다.**
@@ -775,7 +710,7 @@ def _preview_cache(
             raise ApiError(
                 "render",
                 f"프리뷰 프레임을 만들지 못했다 — {error}",
-                ["FFmpeg가 PATH에 있는지, 배경·폰트 경로가 맞는지 확인한다"],
+                ["Chromium이 설치됐는지 확인한다 (python -m playwright install chromium --only-shell)"],
             ) from error
         elapsed_ms = round((time.perf_counter() - started) * 1000)
 

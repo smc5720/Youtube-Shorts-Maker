@@ -1,4 +1,4 @@
-// 스모크 시나리오 — 사람 없이 #26 · #27 · #28 · #82 · #79 · #80 · #81 · #83 · #30 · #77의
+// 스모크 시나리오 — 사람 없이 #26 · #27 · #28 · #82 · #81 · #83 · #30 · #77의
 // 완료 조건을 밟는다.
 //
 // **UI가 쓰는 경로를 그대로 부른다.** 렌더러에 붙은 `window.__smoke`는 버튼이 부르는 것과
@@ -21,16 +21,8 @@ const OUT = process.env.SHORTS_SMOKE_OUT
 const EXPECT = process.env.SHORTS_SMOKE_EXPECT
 const READY = process.env.SHORTS_SMOKE_READY
 const SHOT = process.env.SHORTS_SMOKE_SHOT
-// 배경 파일을 고른 뒤의 화면 (#80). 프리셋 상태와 다른 파일이라 둘을 나란히 볼 수 있다.
-const SHOT_BG = process.env.SHORTS_SMOKE_SHOT_BG
-// 자막 문구·오버레이 편집 화면 (#83). 오버레이 카드는 프리셋 목록보다 아래에 있다.
-const SHOT_OVERLAY = process.env.SHORTS_SMOKE_SHOT_OVERLAY
 // 렌더 완료 화면 (#30). 네 카드 중 완료가 선 상태다.
 const SHOT_RENDER = process.env.SHORTS_SMOKE_SHOT_RENDER
-// 배경 사용자 파일 셋 (#80) — 받는 것 / 받지 않는 것 / 고른 뒤 사라진 것.
-const BG = process.env.SHORTS_SMOKE_BG
-const BG_BAD = process.env.SHORTS_SMOKE_BG_BAD
-const BG_MISSING = process.env.SHORTS_SMOKE_BG_MISSING
 // 재생성 전용 run (#77). **다른 시나리오가 건드리지 않는다** — 재생성이 재합성 없이 끝나려면
 // 콘텐츠와 `audio/segments.json`의 텍스트가 맞아떨어져야 한다.
 const REGEN = process.env.SHORTS_SMOKE_REGEN
@@ -43,10 +35,12 @@ const MARKERS = {
   close: '스모크 · 닫기 저장',
   /** 문제 편집 쪽 표식 (#28). 낭독 문구라 확인 기록이 풀리고 재생성 대상이 된다. */
   answer: '스모크 · 고친 정답',
+  /** 8절이 볼륨 편집과 비교할 기준 프레임을 만들려고 얹는 임시 문구. */
+  volumeBase: '스모크 · 볼륨 기준',
+  /** 5절이 프리뷰 대기 표현을 보려고 얹는 임시 문구. 11절이 다른 값으로 덮는다. */
+  preview: '스모크 · 임시 자막',
   /** 자막 문구 (#83). `%`·`:`가 들어 있어 이스케이프 회귀가 렌더에서 함께 걸린다. */
   caption: '스모크 · 고친 자막 71%',
-  /** 오버레이 문구 (#83). */
-  overlay: '스모크 · 오버레이',
   /**
    * 해설 (#83). **낭독으로 가지 않는 문구라** 이것만 고치면 자막만 낡는다 — 시안의 두 상태가
    * 갈리는 지점이고, 고치기 전에는 해설이 `narration`에 섞여 있어 음성까지 낡음으로 표시됐다.
@@ -231,6 +225,7 @@ async function verify ({ evaluate, quote, record, finish, network }) {
   const state = await evaluate('window.__smoke.state()')
   record('저장한 편집이 유지된다', settled && state.project.render.cta_tail === EXPECT, state.project && state.project.render.cta_tail)
   record('다시 연 직후에는 변경이 없다', state.unsaved === false)
+
   network()
   finish(0)
 }
@@ -244,7 +239,7 @@ async function verify ({ evaluate, quote, record, finish, network }) {
  * 않는다는 것은 `tests/test_video_renderer.py`가 FFmpeg 없이도 지킨다.
  */
 async function preview (host) {
-  const { window, evaluate, quote, attribute, text, record, finish, network, setPick } = host
+  const { window, evaluate, quote, attribute, text, record, finish, network } = host
 
   const rect = (selector) => evaluate(
     `(() => { const n = document.querySelector(${quote(selector)}); if (!n) return null;
@@ -333,25 +328,18 @@ async function preview (host) {
   //    (`docs/spikes/27-preview-frames.md` 3장).
   const before = await shown()
 
-  // **프리셋 이름을 여기 적지 않는다** (#79). 목록은 백엔드가 `assets/`에서 읽어 보내므로,
-  // 이름을 스모크에 박으면 프리셋이 바뀔 때 이 파일도 고쳐야 한다 — 그리고 확인하려는 것
-  // (출처가 하나)이 확인되지 않는다.
+  // 프리셋은 배경음악 후보뿐이다 (#177) — 자막 스타일·배경 목록은 D1 렌더러와 함께 사라졌다.
   const presets = await evaluate('window.__smoke.state().presets')
-  record('프리셋 목록이 백엔드에서 온다',
-    presets !== null && presets.caption_styles.length === 3 && presets.backgrounds.length === 3,
-    JSON.stringify(presets && {
-      styles: presets.caption_styles.map((style) => style.name),
-      backgrounds: presets.backgrounds.map((preset) => preset.name)
-    }))
+  record('프리셋 응답이 배경음악 후보만 담는다',
+    presets !== null && Array.isArray(presets.music_files)
+    && Object.keys(presets).join(',') === 'music_files',
+    JSON.stringify(presets))
 
-  const styleOf = () => evaluate('window.__smoke.state().project.render.caption_style')
-  const backgroundOf = () => evaluate('window.__smoke.state().project.background')
-  const opening = await styleOf()
-  const otherStyle = presets.caption_styles.find((style) => style.name !== opening)
 
   // (a) 같은 장면의 값 변경 → **이전 프레임을 유지한다.** 지우면 값 하나 고칠 때마다
-  //     화면이 비어 무엇이 어떻게 바뀌는지 비교할 수 없다.
-  await evaluate(`window.__smoke.edit('render','caption_style',${quote(otherStyle.name)})`)
+  //     화면이 비어 무엇이 어떻게 바뀌는지 비교할 수 없다. 값은 정답 장면의 자막 문구이고
+  //     (프레임에 닿는 편집이다), 11절이 같은 항목의 문구를 다시 고친다.
+  await evaluate(`window.__smoke.editCaption(3, ${quote(MARKERS.preview)})`)
   const stale = await until(async () => await previewState() === 'stale')
   const kept = await shown()
   record(
@@ -450,147 +438,7 @@ async function preview (host) {
   // (d) 파일까지 간다. 재시작 뒤 확인은 `questions-verify`가 한다.
   record('길이 조정을 저장한다', await evaluate('window.__smoke.save()') === true)
 
-  // 8. **자막 스타일과 배경 프리셋 교체** (#79). 목록은 5(a)에서 이미 받았다 — 프리셋 이름을
-  //    이 파일에 적지 않는 이유가 거기 있다.
-  // **화면의 목록이 백엔드 목록과 같은지**를 본다 — 개수만 세면 셋 중 둘만 그려도 통과한다.
-  const drawn = (testid) => evaluate(
-    `[...document.querySelectorAll('[data-testid=${quote(`presets-${testid}`)}] .preset')].map((n) => n.dataset.value)`
-  )
-  record('화면의 스타일 목록이 백엔드 목록과 같다',
-    (await drawn('caption-style')).join(',') === presets.caption_styles.map((s) => s.name).join(','),
-    (await drawn('caption-style')).join(','))
-  record('화면의 배경 목록이 백엔드 목록과 같다',
-    (await drawn('background')).join(',') === presets.backgrounds.map((p) => p.name).join(','),
-    (await drawn('background')).join(','))
-
-  // 지금 고른 것이 아닌 스타일 — 5(a)가 `otherStyle`을 이미 골라 뒀으므로 값이 바뀌는 쪽이다.
-  const current = await styleOf()
-  const other = presets.caption_styles.find((style) => style.name !== current)
-  const frameBefore = await shown()
-
-  await evaluate(`document.querySelector('[data-testid="presets-caption-style"] .preset[data-value=${quote(other.name)}]').click()`)
-  const picked = await until(async () => await styleOf() === other.name)
-  record('자막 스타일을 눌러서 고른다', picked, `${current} → ${await styleOf()}`)
-  record('고른 카드만 선택 표시가 붙는다',
-    (await evaluate(
-      `[...document.querySelectorAll('[data-testid="presets-caption-style"] .preset')]
-         .filter((n) => n.dataset.selected === "true").map((n) => n.dataset.value)`
-    )).join(',') === other.name)
-
-  // **기본 짝은 `presets.json`이 정한다** — 시안이 적은 짝은 민트와 오렌지가 서로 바뀐
-  // 값이라, 그것을 옮기면 사용자가 스타일 선택만으로 △ 조합에 들어간다 (확정 스펙 1.1).
-  record('스타일을 고르면 배경이 기본 짝으로 함께 바뀐다',
-    await until(async () => (await backgroundOf()).value === other.background),
-    JSON.stringify(await backgroundOf()))
-
-  // 기본 짝이 **아닌** 조합도 고를 수 있다 — 매트릭스에 차단 대상이 없다 (D1 확정 스펙 6.3).
-  const off = presets.backgrounds.find((preset) => preset.name !== other.background)
-  await evaluate(`document.querySelector('[data-testid="presets-background"] .preset[data-value=${quote(off.name)}]').click()`)
-  const combined = await until(async () => (await backgroundOf()).value === off.name)
-  record('기본 짝이 아닌 조합도 고를 수 있다', combined,
-    `${other.name} × ${JSON.stringify(await backgroundOf())}`)
-  record('배경만 바꿔도 자막 스타일은 그대로다', await styleOf() === other.name)
-  record('배경 kind는 preset으로 남는다', (await backgroundOf()).kind === 'preset')
-
-  // 프리뷰까지 간다 — 두 값 모두 렌더러가 읽으므로 지문이 바뀌고 프레임이 다시 만들어진다.
-  const restyled = await until(async () => {
-    const frame = await shown()
-    return frame !== null && frameBefore !== null && frame.index === 3
-      && frame.bytes !== frameBefore.bytes
-  }, 120, 100)
-  record('고른 스타일·배경이 프리뷰 프레임까지 간다', restyled,
-    `${frameBefore && frameBefore.bytes} → ${JSON.stringify(await shown())}`)
-
-  record('프리셋 교체를 저장한다', await evaluate('window.__smoke.save()') === true)
-
-  // 9. **배경 사용자 파일** (#80). 대화상자만 바꿔 끼운다 — 고른 경로를 무엇으로 판정하는지는
-  //    제품 코드가 그대로 지난다 (확인 대화상자를 `setAsk`로 바꾸는 것과 같은 자리다).
-  let asked = null
-  const pickReturns = (target) => setPick(async (options) => {
-    asked = options
-    return { canceled: false, filePaths: [target] }
-  })
-  const pick = async () => {
-    await evaluate('document.querySelector(\'[data-testid="pick-background"]\').click()')
-  }
-
-  // (a) 받지 않는 형식 — **거부이고 값이 적용되지 않는다**(확정 스펙 4장의 `danger`).
-  //     `warn`(낭독보다 짧은 길이)과 같은 표시를 쓰면 무엇이 반영됐는지가 화면에서 갈리지 않는다.
-  const bgBefore = JSON.stringify(await backgroundOf())
-  pickReturns(BG_BAD)
-  await pick()
-  const rejected = await until(async () =>
-    Boolean(await text('[data-testid="notice-background-reject"]')))
-  record('받지 않는 형식은 거부되고 받는 형식을 말한다', rejected,
-    await text('[data-testid="notice-background-reject"]'))
-  record('거부하면 배경 값은 그대로다', JSON.stringify(await backgroundOf()) === bgBefore, bgBefore)
-  // **필터 목록도 백엔드에서 온다.** main이 자기 목록을 들면 화면이 받는 형식과 렌더가 아는
-  // 형식이 갈린다 — 확장자를 이 파일에 적지 않는 이유가 그것이다.
-  record('대화상자 필터가 백엔드가 준 형식 목록이다',
-    asked.filters[0].extensions.join(',')
-    === presets.background_files.map((format) => format.extension.slice(1)).join(','),
-    JSON.stringify(asked.filters))
-
-  // (b) 받는 형식 — 확장자가 `kind`를 정하고 경로는 있는 자리를 가리킨다 (복사하지 않는다).
-  const beforeFile = await shown()
-  pickReturns(BG)
-  await pick()
-  const applied = await until(async () => (await backgroundOf()).value === BG)
-  record('고른 파일이 배경이 된다', applied, JSON.stringify(await backgroundOf()))
-  record('확장자가 kind를 정한다', (await backgroundOf()).kind === 'image',
-    JSON.stringify(await backgroundOf()))
-  record('거부 표시가 사라진다', (await text('[data-testid="notice-background-reject"]')) === null)
-  record('고른 파일 경로가 화면에 뜬다',
-    (await text('[data-testid="background-file"]')).includes('배경.png'),
-    await text('[data-testid="background-file"]'))
-
-  const withFile = await until(async () => {
-    const frame = await shown()
-    return frame !== null && frame.index === 3 && beforeFile !== null
-      && frame.bytes !== beforeFile.bytes
-  }, 120, 100)
-  record('고른 배경이 프리뷰 프레임까지 간다', withFile,
-    `${beforeFile && beforeFile.bytes} → ${JSON.stringify(await shown())}`)
-  // 프레임이 캔버스를 채우고 비율이 왜곡되지 않는지는 눈으로 봐야 한다 — 그 증거를 남긴다.
-  // 속성 패널을 끝까지 내리는 것은 이 컨트롤이 프리셋 목록 **아래**에 있기 때문이다.
-  await evaluate(
-    `(() => { const n = document.querySelector(${quote('[data-testid="properties"] .panel__scroll')});
-       n.scrollTop = n.scrollHeight })()`
-  )
-  await delay(100)
-  await capture(window, record, SHOT_BG)
-
-  // (c) **자막 스타일을 골라도 파일 배경은 그대로다** — 프리셋 이름으로 표현되지 않는 값이라
-  //     기본 짝으로 갈아 끼우면 사용자가 넣은 것이 사라진다 (PRD 7.9, #79).
-  const styleNow = await styleOf()
-  const another = presets.caption_styles.find((style) => style.name !== styleNow)
-  await evaluate(`document.querySelector('[data-testid="presets-caption-style"] .preset[data-value=${quote(another.name)}]').click()`)
-  await until(async () => await styleOf() === another.name)
-  record('스타일을 골라도 사용자 파일 배경은 그대로다',
-    (await backgroundOf()).value === BG, JSON.stringify(await backgroundOf()))
-
-  // (d) 고른 뒤 파일이 사라지면 — **원인이 경로와 함께 뜨고 앱은 살아 있다.** 앱이 고르는
-  //     순간 존재를 확인하지 않는 이유가 여기 있다: 확인해도 그 뒤에 지워질 수 있다.
-  pickReturns(BG_MISSING)
-  await pick()
-  const missing = await until(async () => {
-    const failure = await evaluate('window.__smoke.state().previewError')
-    return failure !== null && failure.message.includes('사라진배경.png')
-  }, 120, 100)
-  record('없는 배경 파일은 프리뷰가 경로와 함께 말한다', missing,
-    JSON.stringify(await evaluate('window.__smoke.state().previewError')))
-  record('그래도 앱은 살아 있다', await evaluate('Boolean(window.__smoke)') === true)
-
-  // (e) 프리셋으로 돌아온다 — 파일 배경에서 나가는 길이 목록뿐이라, 목록을 숨기면 앱에서
-  //     넣은 배경을 앱에서 되돌릴 수 없다.
-  const back = presets.backgrounds[0]
-  await evaluate(`document.querySelector('[data-testid="presets-background"] .preset[data-value=${quote(back.name)}]').click()`)
-  const restored = await until(async () => (await backgroundOf()).kind === 'preset')
-  record('프리셋 카드를 누르면 파일 배경에서 돌아온다', restored,
-    JSON.stringify(await backgroundOf()))
-  record('배경 파일 교체를 저장한다', await evaluate('window.__smoke.save()') === true)
-
-  // 10. **트랙 볼륨** (#81). 슬라이더의 눈금은 화면의 것이고 파일에 사는 값은 **선형 게인**이다
+  // 8. **트랙 볼륨** (#81). 슬라이더의 눈금은 화면의 것이고 파일에 사는 값은 **선형 게인**이다
   //     (확정 스펙 5장). 그래서 여기서 확인하는 것은 "눈금이 게인으로 바뀌어 저장되는가"와
   //     "그 값이 프리뷰 프레임을 다시 만들지 않는가" 둘이다.
   const audioOf = () => evaluate('window.__smoke.state().project.audio')
@@ -623,25 +471,24 @@ async function preview (host) {
   // (b) **프레임을 다시 만들지 않는다** — 프리뷰 명령에는 오디오 체인이 아예 없다 (#27).
   //     먼저 프레임이 실제로 만들어지는 편집을 하나 해서 비교 기준을 세운다. 그 편집 뒤에는
   //     `elapsedMs`가 수이고, 볼륨 편집 뒤에도 수로 남으면 캐시가 비었다는 뜻이다.
-  // **기본 짝이 아닌 배경을 고른다.** 재시작 쪽(#79)이 "짝을 다시 맞추는 코드가 없다"를
-  // 이 run의 조합으로 확인하므로, 여기서 짝으로 되돌리면 그 확인이 통과할 수 없게 된다.
-  const nowBackground = (await backgroundOf()).value
-  const pickedStyle = await styleOf()
-  const nowStyle = presets.caption_styles.find((style) => style.name === pickedStyle)
-  const otherBackground = presets.backgrounds.find(
-    (preset) => preset.name !== nowBackground && preset.name !== nowStyle.background
-  )
-  await evaluate(`document.querySelector('[data-testid="presets-background"] .preset[data-value=${quote(otherBackground.name)}]').click()`)
+  // 프레임에 닿는 편집으로 정답 장면의 자막 문구를 한 번 더 고친다 (11절이 덮는다).
+  const beforeBase = await shown()
+  await evaluate(`window.__smoke.editCaption(3, ${quote(MARKERS.volumeBase)})`)
   // **요청이 끝난 것까지 기다린다** (`pending === null`). 프레임만 보면 이 요청이 아직 도는
   // 중에 아래 볼륨 편집이 나가고, 같은 서명 두 요청이 겹치면 **어느 쪽이 렌더를 하는지가
   // 스레드 순서에 달린다** — 캐시 자물쇠는 둘 중 하나만 돌게 하지만(`_PREVIEW_LOCK`) 화면에
   // 서는 것은 나중 요청이므로, 나중 요청이 렌더한 회차에서 이 확인이 흔들렸다.
   const regenerated = await until(async () => {
     const state = await evaluate('window.__smoke.state()')
+    // **이전 프레임과 달라진 것까지 본다.** 편집 직후에는 `pending`이 아직 `null`이고 이전
+    // 프레임이 서 있어, 그것만 보면 새 요청이 시작되기도 전에 통과한다 — 그 상태에서 볼륨을
+    // 고치면 요청이 렌더 뒤에 줄을 서서 아래 5초 안에 끝나지 않는다 (#177: 페이지 시작이
+    // 느려져 렌더가 5초 안팎이 되면서 드러났다).
     return state.pending === null && state.frame !== null && state.frame.elapsedMs !== null
+      && beforeBase !== null && state.frame.bytes !== beforeBase.bytes
   }, 120, 100)
   const madeAgain = await shown()
-  record('배경을 바꾸면 프레임이 실제로 다시 만들어진다', regenerated, JSON.stringify(madeAgain))
+  record('자막 문구를 바꾸면 프레임이 실제로 다시 만들어진다', regenerated, JSON.stringify(madeAgain))
 
   await slide('voice', 70)
   const cached = await until(async () => {
@@ -673,8 +520,8 @@ async function preview (host) {
   await until(async () => (await audioOf()).voice_volume === 0.6)
   record('볼륨을 저장한다', await evaluate('window.__smoke.save()') === true)
 
-  // 11. **자막 문구와 텍스트 오버레이** (#83). 길이(#82)와 같은 항목에 얹히는지, 그리고
-  //     낡음이 두 종류로 갈리는지가 이 절의 확인 대상이다 (확정 스펙 7.2·7.3).
+  // 9. **자막 문구** (#83). 길이(#82)와 같은 항목에 얹히는지, 그리고
+  //     낡음이 두 종류로 갈리는지가 이 절의 확인 대상이다 (확정 스펙 7.3).
   const overrides = () => evaluate('window.__smoke.state().project.render.scene_overrides ?? []')
   const overrideOf = async (role, questionId) =>
     (await overrides()).find((item) => item.role === role && (item.question_id ?? null) === questionId) ?? null
@@ -752,137 +599,12 @@ async function preview (host) {
   await evaluate(`window.__smoke.editCaption(3, ${quote(MARKERS.caption)})`)
   await until(async () => (await overrideOf('answer', narrated.question_id)).text === MARKERS.caption)
 
-  // (e) **오버레이** — 문제에 속하지 않는 장면(hook)에 얹어 `question_id` 없는 키도 밟는다.
-  const contract = (await evaluate('window.__smoke.state().presets')).overlay
-  record('오버레이 계약 목록이 백엔드에서 온다',
-    contract !== null && contract.positions.length === 9 && contract.colors.length === 3
-    && contract.sizes.length === 3 && contract.weights.length === 3,
-    JSON.stringify(contract))
-
-  await evaluate('window.__smoke.select(0)')
-  await until(async () => (await text('[data-testid="properties-scene"]')).includes('hook'))
-  await frameAt(0)
-  const beforeOverlay = await shown()
-  await evaluate('document.querySelector(\'[data-testid="overlay-add"]\').click()')
-  const added = await until(async () => (await overrideOf('hook', null))?.overlays?.length === 1)
-  const overlay = () => evaluate(
-    '(() => { const list = (window.__smoke.state().project.render.scene_overrides ?? [])'
-    + '.find((item) => item.role === "hook"); return list && list.overlays[0] })()'
-  )
-  record('오버레이를 추가하면 그 장면의 오버라이드에 쌓인다', added, JSON.stringify(await overlay()))
-  record('추가한 오버레이의 웨이트가 번들 웨이트다',
-    contract.weights.includes((await overlay()).weight), JSON.stringify(await overlay()))
-  record('카드가 화면에 선다',
-    await evaluate('document.querySelectorAll(\'[data-testid="overlay-card"]\').length') === 1)
-
-  // **프레임 확인을 여기서 한다** — 방금 추가한 오버레이는 `timing: "scene"`이라 장면 어디서나
-  // 보인다. 아래에서 구간을 지정한 뒤에는 **대표 프레임이 장면 한가운데**이므로(#27) 창이 그
-  // 시각을 덮지 않으면 프레임에 나타나지 않는다 — 그때 프레임이 그대로인 것은 정상이다.
-  record('얹은 오버레이가 프리뷰 프레임까지 간다', await until(async () => {
-    const frame = await shown()
-    return frame !== null && frame.index === 0 && beforeOverlay !== null
-      && frame.bytes !== beforeOverlay.bytes
-  }, 120, 100), `${beforeOverlay && beforeOverlay.bytes} → ${JSON.stringify(await shown())}`)
-
-  // 위치는 9칸 격자를 눌러서 고른다 — 이름을 이 파일에 적지 않는다 (프리셋과 같은 이유).
-  const cell = contract.positions[contract.positions.length - 1]
-  await evaluate(`document.querySelector('[data-testid="overlay-positions"] [data-value=${quote(cell)}]').click()`)
-  record('9칸 격자를 눌러 위치를 고른다',
-    await until(async () => (await overlay()).pos === cell), JSON.stringify(await overlay()))
-
-  const bigger = contract.sizes[contract.sizes.length - 1]
-  await evaluate(`document.querySelector('[data-testid="segmented-overlay-size"] [data-value=${quote(String(bigger))}]').click()`)
-  record('크기를 고른다', await until(async () => (await overlay()).size === bigger))
-
-  const heaviest = contract.weights[contract.weights.length - 1]
-  await evaluate(`document.querySelector('[data-testid="segmented-overlay-weight"] [data-value=${quote(String(heaviest))}]').click()`)
-  record('굵기를 고르면 번들 웨이트만 저장된다',
-    await until(async () => (await overlay()).weight === heaviest)
-    && contract.weights.includes((await overlay()).weight))
-
-  // 색은 **이름**이 저장된다 — 값을 복사하면 스타일 교체 후 조합 판정이 비켜간다 (7.2).
-  const muted = contract.colors[contract.colors.length - 1].name
-  await evaluate(`document.querySelector('[data-testid="segmented-overlay-color"] [data-value=${quote(muted)}]').click()`)
-  record('색은 값이 아니라 이름으로 저장된다',
-    await until(async () => (await overlay()).color === muted), JSON.stringify(await overlay()))
-
-  // 구간 — `"scene"`에서 `{start, dur}`로 갈린다. 장면 끝을 넘으면 렌더가 자른다 (경고 없음).
-  await evaluate('document.querySelector(\'[data-testid="segmented-overlay-timing"] [data-value="window"]\').click()')
-  const windowed = await until(async () => typeof (await overlay()).timing === 'object')
-  record('구간을 지정하면 timing이 객체가 된다', windowed, JSON.stringify((await overlay()).timing))
-
-  await evaluate(`window.__smoke.editOverlay(0, ${quote((await overlay()).id)}, { text: ${quote(MARKERS.overlay)} })`)
-  record('오버레이 문구가 저장된다',
-    await until(async () => (await overlay()).text === MARKERS.overlay))
-
-  // (f) **삭제에 확인 단계가 있고 확인 전에는 목록이 그대로다** (확정 스펙 7.4).
-  await evaluate('document.querySelector(\'[data-testid="overlay-remove"]\').click()')
-  const asking = await until(async () =>
-    await evaluate('document.querySelector(\'[data-testid="overlay-remove-confirm"]\') !== null'))
-  record('삭제를 누르면 확인을 받는다', asking)
-  record('확인 전에는 목록이 그대로다', (await overrideOf('hook', null)).overlays.length === 1)
-  await evaluate('document.querySelector(\'[data-testid="overlay-remove-cancel"]\').click()')
-  record('취소하면 오버레이가 남는다',
-    await until(async () =>
-      await evaluate('document.querySelector(\'[data-testid="overlay-remove"]\') !== null'))
-    && (await overrideOf('hook', null)).overlays.length === 1)
-
-  // 하나 더 얹어 지운다 — **비면 오버라이드 항목까지 사라진다** (빈 목록은 스키마가 거부한다).
-  await evaluate('document.querySelector(\'[data-testid="overlay-add"]\').click()')
-  await until(async () => (await overrideOf('hook', null)).overlays.length === 2)
-  await evaluate('document.querySelectorAll(\'[data-testid="overlay-remove"]\')[1].click()')
-  await evaluate('document.querySelectorAll(\'[data-testid="overlay-remove-confirm"]\')[0].click()')
-  record('확인하면 그 오버레이만 지워진다',
-    await until(async () => (await overrideOf('hook', null)).overlays.length === 1),
-    JSON.stringify(await overrideOf('hook', null)))
-
-  // (g) **빈 문구는 적용되지 않는다** — 스키마가 거부하는 값이라 올리면 저장 전체가 실패한다.
-  const keptText = (await overlay()).text
-  await evaluate(
-    `(() => { const el = document.querySelector('[data-testid="input-오버레이 문구"]');
-       const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-       setter.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true })) })()`
-  )
-  await delay(200)
-  record('오버레이 문구를 비우면 값이 적용되지 않는다', (await overlay()).text === keptText, keptText)
-  record('그때 입력이 거부 색으로 선다',
-    await evaluate('document.querySelector(\'[data-testid="input-오버레이 문구"]\').className')
-      .then((names) => names.includes('input--danger')))
-
-  // 다시 채우면 거부 표시가 사라진다 — 고칠 것이 없어진 자리에 남아 있으면 지금 값이 거부된
-  // 것으로 읽힌다 (#80의 배경 거부 카드와 같은 판단이다).
-  await evaluate(
-    `(() => { const el = document.querySelector('[data-testid="input-오버레이 문구"]');
-       const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-       setter.call(el, ${quote(MARKERS.overlay)}); el.dispatchEvent(new Event('input', { bubbles: true })) })()`
-  )
-  record('다시 채우면 거부 표시가 사라진다', await until(async () =>
-    await evaluate('document.querySelector(\'[data-testid="input-오버레이 문구"]\').className')
-      .then((names) => !names.includes('input--danger'))))
-
-  // **패널을 위로 되돌려 캡처한다.** 9(b)가 배경 컨트롤을 보려고 끝까지 내려 뒀고, 그 상태로
-  // 찍으면 이 이슈의 컨트롤(장면 구획의 자막 문구·오버레이 카드)이 화면 밖에 있다.
-  await evaluate(
-    `(() => { const n = document.querySelector(${quote('[data-testid="properties"] .panel__scroll')});
-       n.scrollTop = 0 })()`
-  )
-  await delay(100)
-  await capture(window, record, SHOT_OVERLAY)
-  record('자막 문구와 오버레이를 저장한다', await evaluate('window.__smoke.save()') === true)
+  record('자막 문구를 저장한다', await evaluate('window.__smoke.save()') === true)
 
   record('상한을 넘는 run을 연다', await evaluate(`window.__smoke.open(${quote(LONG)})`) === true)
   record('60초를 넘으면 경고로 바뀐다',
     await until(async () => await attribute('[data-testid="total-duration"]', 'data-state') === 'over'),
     await text('[data-testid="total-value"]'))
-
-  // **재시작 뒤 확인은 파일 배경으로 한다** (#80). 이쪽 run에 남기는 이유는 `run-smoke`가
-  // 프리셋 조합을 재시작 검증에 쓰고 있기 때문이다 (#79) — 한 run에 둘을 겹치면 어느 쪽도
-  // 확인되지 않는다.
-  pickReturns(BG)
-  await pick()
-  const longPicked = await until(async () => (await backgroundOf()).value === BG)
-  record('상한 run에도 배경 파일을 고른다', longPicked, JSON.stringify(await backgroundOf()))
-  record('그 배경을 저장한다', await evaluate('window.__smoke.save()') === true)
 
   network()
   finish(0)
@@ -1125,7 +847,7 @@ async function questionsVerify ({ evaluate, quote, record, finish, network }) {
   record('타임라인이 낡았다는 표시도 유지된다', state.project.review.timeline_stale === true,
     JSON.stringify(state.project.review))
 
-  // **`preview` 시나리오가 얹은 자막 문구와 오버레이다** (#83). 세 편집이 항목 하나를
+  // **`preview` 시나리오가 얹은 자막 문구다** (#83). 길이와 문구가 항목 하나를
   // 공유하므로, 저장·재시작을 지나 함께 남아 있어야 한다 (PRD 14.1).
   const answerOverride = overrides.find((item) => item.role === 'answer') ?? null
   record('고친 자막 문구가 재시작 뒤에도 유지된다',
@@ -1134,17 +856,6 @@ async function questionsVerify ({ evaluate, quote, record, finish, network }) {
   record('길이와 문구가 여전히 같은 항목에 있다',
     answerOverride !== null && typeof answerOverride.duration === 'number'
     && typeof answerOverride.text === 'string')
-
-  const hookOverride = overrides.find((item) => item.role === 'hook') ?? null
-  record('얹은 오버레이가 재시작 뒤에도 유지된다',
-    hookOverride !== null && Array.isArray(hookOverride.overlays)
-    && hookOverride.overlays.length === 1
-    && hookOverride.overlays[0].text === MARKERS.overlay,
-    JSON.stringify(hookOverride))
-  record('오버레이 웨이트가 번들 웨이트로 남는다',
-    (await evaluate('window.__smoke.state().presets')).overlay.weights
-      .includes(hookOverride.overlays[0].weight),
-    JSON.stringify(hookOverride.overlays[0]))
 
   // **계산된 값이라 파일에 없다** — 재시작 뒤에도 같은 답이 나오는지는 `scenes.json`과
   // 오버라이드를 다시 비교해서 나온다 (`editedCaptions`, `orderStale`과 같은 판단이다).
@@ -1169,40 +880,15 @@ async function questionsVerify ({ evaluate, quote, record, finish, network }) {
       '(() => { const n = document.querySelector(\'[data-testid="volume-voice"]\'); return n && n.textContent })()'
     ) === '60'))
 
-  // **`preview` 시나리오가 고른 프리셋이다** (#79). 그쪽이 기본 짝이 아닌 조합을 남겼으므로,
-  // 짝을 다시 맞추는 코드가 어딘가에 있으면 여기서 갈린다.
-  const paired = (await evaluate('window.__smoke.state().presets'))
-    .caption_styles.find((style) => style.name === state.project.render.caption_style)
-  record('고른 자막 스타일과 배경이 재시작 뒤에도 유지된다',
-    Boolean(paired) && state.project.background.kind === 'preset'
-    && state.project.background.value !== paired.background,
-    `${state.project.render.caption_style} × ${JSON.stringify(state.project.background)}`)
   record('다시 연 직후에는 변경이 없다', state.unsaved === false)
 
-  // **배경 사용자 파일** (#80). `preview` 시나리오가 `run-smoke-long`에 고른 파일이고,
-  // 그 파일은 이 앱이 뜨기 전에 지워졌다 — 값은 그대로 남아 있고 원인은 프리뷰가 말한다.
-  // **다른 run에 남긴 이유**는 `run-smoke`가 프리셋 조합의 재시작 검증을 쓰고 있어서다 (#79).
-  record('상한 run도 다시 연다', await evaluate(`window.__smoke.open(${quote(LONG)})`) === true)
-  const withFile = await until(async () =>
-    (await evaluate('window.__smoke.state().project.background')).value === BG)
-  const background = await evaluate('window.__smoke.state().project.background')
-  record('고른 배경 파일이 재시작 뒤에도 유지된다',
-    withFile && background.kind === 'image' && path.isAbsolute(background.value),
-    JSON.stringify(background))
-  record('배경 파일은 run 디렉터리 밖을 가리킨다',
-    !background.value.startsWith(LONG), background.value)
-
-  // 파일이 사라진 뒤 연 프로젝트 — **원인이 경로와 함께 뜨고 앱은 죽지 않는다.**
-  // 프리뷰 캐시가 비어 있는 새 프로세스라 이 호출이 실제로 배경을 열러 간다.
-  const named = await until(async () => {
-    const failure = await evaluate('window.__smoke.state().previewError')
-    return failure !== null && failure.message.includes('배경.png')
-  }, 120, 100)
-  record('사라진 배경 파일의 경로가 화면에 뜬다', named,
-    JSON.stringify(await evaluate('window.__smoke.state().previewError')))
-  record('배경이 없어도 앱은 살아 있고 프로젝트는 열려 있다',
-    await evaluate('Boolean(window.__smoke.state().project)') === true)
-
+  // **D1 렌더러와 함께 사라진 필드를 앱이 쓰지 않는다** (#177). 스키마가 저장 때 거부하므로
+  // 여기까지 저장이 성공했다는 것이 이미 증거이지만, 읽은 값으로도 확인한다.
+  record('저장된 프로젝트에 사라진 필드가 없다',
+    !('background' in state.project) && !('caption_style' in state.project.render)
+    && !('font_path' in state.project.render)
+    && overrides.every((item) => !('overlays' in item)),
+    JSON.stringify(Object.keys(state.project)))
   network()
   finish(0)
 }
@@ -1267,7 +953,9 @@ async function regenerate (host) {
   const settledFrame = await until(async () => {
     const now = await state()
     return now.pending === null && now.frame !== null && now.frame.index === 3
-  }, 120, 100)
+    // 프리뷰는 요청마다 Chromium 페이지를 띄워 5초 안팎이 걸리고, 열면서 시작된 0번 장면 요청이
+    // 먼저 끝나야 3번이 시작한다 — 두 요청이 겹쳐 12초로는 모자랐다 (#177).
+  }, 300, 100)
   const frameBefore = settledFrame ? (await state()).frame.bytes : null
   record('정답 장면의 프레임이 선다', settledFrame, JSON.stringify((await state()).frame))
 
