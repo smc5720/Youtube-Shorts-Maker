@@ -62,7 +62,13 @@ from .schemas import SchemaError, load_project, validate_project
 from .schemas.core import Schema
 from .schemas.project import PREVIEW_BLIND_SECTIONS, PROJECT_SCHEMA
 from .schemas.scenes import SCENES_SCHEMA, load_scenes
-from .shorts_types import ShortsType, ShortsTypeError, get_type
+from .shorts_types import (
+    ContentFileConflict,
+    ContentFileError,
+    ShortsType,
+    ShortsTypeError,
+    get_type,
+)
 from .timeline import TimelineError
 from .tts import TTSError
 from .video_renderer import RenderError
@@ -118,11 +124,15 @@ class ApiError(Exception):
         details: Iterable[str] = (),
         *,
         raw: str = "",
+        problems: Iterable[dict[str, Any]] = (),
     ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.details = list(details)
+        self.problems = list(problems)
+        """콘텐츠 파일을 열 수 없는 이유의 구조 (#204, `ContentProblem.payload()`). 앱이 YAML 문법 오류의
+        줄 번호 같은 값을 문자열에서 뽑지 않게 한다 — `details`는 같은 내용의 사람이 읽는 줄이다."""
         self.raw = raw
         """기계가 낸 원문 (#30). 앱이 `mono`로 그리고 사용자가 그대로 복사한다.
 
@@ -132,6 +142,8 @@ class ApiError(Exception):
 
     def payload(self) -> dict[str, Any]:
         body = {"code": self.code, "message": self.message, "details": self.details}
+        if self.problems:
+            body["problems"] = self.problems
         # **없으면 칸도 없다.** 빈 문자열을 실어 보내면 앱이 빈 `mono` 상자를 그린다.
         return body if not self.raw else {**body, "raw": self.raw}
 
@@ -239,6 +251,97 @@ def method_check_field(params: dict[str, Any]) -> Any:
         return shorts_type.check_field(tuple(path), value, config=_config(params))
     except (ShortsTypeError, ValueError) as error:
         raise ApiError("bad_request", str(error)) from error
+
+
+def method_open_file(params: dict[str, Any]) -> Any:
+    """문제 파일을 편집하려고 연다 (#204) — `{type, path, format?, config?}`.
+
+    **불완전한 파일도 연다** — 쓰는 중인 파일은 빈 칸이 정상이다(앱 스펙 6장). 위반은 `problems`로
+    함께 오고 여는 것을 막지 않는다. 막는 것은 편집할 트리가 없을 때(파일 없음·YAML 문법 오류·최상위가
+    칸 묶음이 아님)뿐이고 그때는 `content_file` 오류에 같은 구조가 실린다.
+    """
+    shorts_type = _shorts_type(params)
+    path = _file_path(params)
+    config = _config(params)
+    try:
+        opened = shorts_type.read_file(path)
+        problems = shorts_type.check_file(
+            opened.data, config=config, video_format=_format(params)
+        )
+    except ContentFileError as error:
+        raise ApiError(
+            "content_file", f"{path.name}을 열 수 없다", error.messages,
+            problems=[item.payload() for item in error.problems],
+        ) from error
+    except (ShortsTypeError, ValueError) as error:
+        raise ApiError("bad_request", str(error)) from error
+    return {
+        "path": str(path),
+        "data": opened.data,
+        "revision": opened.revision,
+        "comments_lost": opened.comments_lost,
+        "problems": [item.payload() for item in problems],
+    }
+
+
+def method_save_file(params: dict[str, Any]) -> Any:
+    """편집한 트리를 문제 파일로 저장한다 (#204) — `{type, path, data, base_revision?, format?, config?}`.
+
+    **검사는 저장을 막지 않는다**(앱 스펙 6장) — 저장한 뒤의 위반을 함께 돌려준다. `base_revision`을
+    주면 연 뒤 바깥에서 바뀐 파일을 덮지 않고 `conflict`로 거부한다.
+    """
+    shorts_type = _shorts_type(params)
+    path = _file_path(params, must_exist=False)
+    base = params.get("base_revision")
+    if base is not None and not isinstance(base, str):
+        raise ApiError("bad_request", "params.base_revision은 open_file이 준 문자열이어야 한다")
+    config = _config(params)
+    video_format = _format(params)
+    data = params.get("data")
+    try:
+        revision = shorts_type.write_file(path, data, base_revision=base)
+        problems = shorts_type.check_file(data, config=config, video_format=video_format)
+    except ContentFileConflict as error:
+        raise ApiError("conflict", str(error)) from error
+    except (ShortsTypeError, ValueError) as error:
+        raise ApiError("bad_request", str(error)) from error
+    except OSError as error:
+        raise ApiError("io", f"저장하지 못했다: {path} — {error}") from error
+    return {"revision": revision, "problems": [item.payload() for item in problems]}
+
+
+def method_check_content(params: dict[str, Any]) -> Any:
+    """편집 중인 트리의 위반 전부 (#204) — `{type, data, format?, config?}`.
+
+    파일 전체를 봐야 하는 판정(문제 수 범위·보기 섞임·제목 개수)이 여기다. 칸 하나는 `check_field`다.
+    """
+    shorts_type = _shorts_type(params)
+    try:
+        problems = shorts_type.check_file(
+            params.get("data"), config=_config(params), video_format=_format(params)
+        )
+    except (ShortsTypeError, ValueError) as error:
+        raise ApiError("bad_request", str(error)) from error
+    return {"problems": [item.payload() for item in problems]}
+
+
+def _file_path(params: dict[str, Any], *, must_exist: bool = True) -> Path:
+    """`params.path` — 문제 파일. 절대 경로로 돌려준다(백엔드의 cwd는 앱이 정한다)."""
+    value = params.get("path")
+    if not isinstance(value, str) or not value.strip():
+        raise ApiError("bad_request", "params.path에 문제 파일 경로가 필요하다")
+    path = Path(value).expanduser().resolve()
+    if not must_exist and not path.parent.is_dir():
+        raise ApiError("not_found", f"디렉터리가 없다: {path.parent}")
+    return path
+
+
+def _format(params: dict[str, Any]) -> str:
+    """`params.format` — 문제 수 범위를 고르는 형식. 없으면 CLI 기본과 같은 `short`."""
+    value = params.get("format", "short")
+    if not isinstance(value, str):
+        raise ApiError("bad_request", "params.format은 문자열이어야 한다")
+    return value
 
 
 def _config(params: dict[str, Any]) -> Config:
@@ -665,6 +768,9 @@ METHODS: dict[str, Handler] = {
     "presets": _plain(method_presets),
     "limits": _plain(method_limits),
     "check_field": _plain(method_check_field),
+    "open_file": _plain(method_open_file),
+    "save_file": _plain(method_save_file),
+    "check_content": _plain(method_check_content),
     "open": _plain(method_open),
     "save": _plain(method_save),
     "scenes": _plain(method_scenes),

@@ -34,6 +34,10 @@ SHORTS_TYPE = ShortsType(
     # 새 앱 편집 화면의 칸 판정과 상한·범위 (#203). 파일 검사와 같은 함수를 지난다.
     field_check=quiz_file.check_field,
     form_limits=quiz_file.form_limits,
+    # 새 앱이 문제 파일을 열고·저장하고·검사하는 입구 (#204). 글자를 `BaseLoader`가 읽은 그대로 왕복한다.
+    file_reader=quiz_file.read_file,
+    file_writer=quiz_file.write_file,
+    file_check=quiz_file.check_file,
     # 낭독 대상이 `quiz.json`의 질문·정답 필드이므로 별도 대본이 없다 (PRD 6.2, 퀴즈 스펙 4장).
     produces_script=False,
     # 주제에서 바로 문제를 만든다. 요약할 원문이 없다.
