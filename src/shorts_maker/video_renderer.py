@@ -20,6 +20,7 @@ MoviePy를 쓰지 않고 FFmpeg 명령을 직접 만든다 (PRD 14.1). **오버�
 from __future__ import annotations
 
 import logging
+import os
 import re
 import subprocess
 import tempfile
@@ -82,6 +83,34 @@ CANVAS_WIDTH = CANVASES["short"].width
 CANVAS_HEIGHT = CANVASES["short"].height
 OUTPUT_NAME = CANVASES["short"].output
 """세로 쇼츠의 값. 형식을 따지지 않는 테스트·호출부의 편의이고 새 값이 아니다."""
+
+
+RENDERER_ENV = "SHORTS_MAKER_RENDERER"
+"""새 렌더러(#135)를 켜는 환경 변수. 값은 `RENDERERS` 중 하나이고 없으면 `ffmpeg`다 (#174).
+
+**임시 스위치다 — #177이 기본을 바꾸며 스위치째 지운다** (PRD 14.1 "새 렌더러": FFmpeg 렌더러를
+대체 경로로 남기지 않는다). config 키나 CLI 인자가 아닌 이유가 그것이다. 키로 열면
+`config.used.yaml`·`project.json`에 값이 남아 지운 뒤에도 옛 run이 그 칸을 들고 다니고, 인자로
+열면 `--resume`·`--frames`의 인자 거부 규칙(`main._fill_generation_defaults`)에 자리를 하나 더
+만든다. 갈라지는 자리는 `render`·`preview` 두 입구라 생성·이어 돌리기·`--frames`·앱 백엔드가
+같은 스위치를 따른다.
+"""
+
+RENDERERS = ("ffmpeg", "html")
+
+
+def selected_renderer() -> str:
+    """`RENDERER_ENV`가 고른 렌더러. 모르는 값은 조용히 기본으로 돌리지 않고 멈춘다.
+
+    Raises:
+        RenderError: `RENDERERS`에 없는 값일 때.
+    """
+    value = os.environ.get(RENDERER_ENV, "").strip().lower() or RENDERERS[0]
+    if value not in RENDERERS:
+        raise RenderError(
+            f"{RENDERER_ENV}={value!r}는 모르는 렌더러다. 쓸 수 있는 값: {', '.join(RENDERERS)}"
+        )
+    return value
 
 
 def describe(project: Mapping[str, Any]) -> str:
@@ -463,6 +492,13 @@ def render(
         RenderError: 배경을 해석할 수 없거나 FFmpeg가 없거나 실패했을 때.
         SchemaError: 장면 목록이 확정 상태가 아닐 때.
     """
+    if selected_renderer() == "html":
+        # 순환 import를 피해 여기서 부른다 — `html_renderer`가 이 모듈의 타임라인·오디오·
+        # 인코딩 명령을 쓴다 (#174).
+        from . import html_renderer
+
+        return html_renderer.render(project, scenes, run_dir=run_dir, on_progress=on_progress)
+
     # 입구에서 확정 검증을 한다. 이 함수는 CLI 말고도 앱 백엔드와 테스트가 직접 부른다.
     validate_scenes_final(scenes)
     # **검증 다음이다** (#82). 사람이 얹은 길이는 낭독보다 짧을 수 있고 그것은 확정 검증이
@@ -788,14 +824,45 @@ def build_command(
     Raises:
         RenderError: `project.json`의 배경·규격 값을 명령으로 옮길 수 없을 때.
     """
+    length = f"{total_sec:.3f}"
+    video_input, video_chain = _video_stage(
+        project, run_dir=run_dir, length=length, overlays=overlays
+    )
+    return encode_command(
+        project,
+        run_dir=run_dir,
+        total_sec=total_sec,
+        video_input=video_input,
+        video_chain=video_chain,
+        audio=audio,
+        destination=destination,
+    )
+
+
+def encode_command(
+    project: Mapping[str, Any],
+    *,
+    run_dir: Path,
+    total_sec: float,
+    video_input: Sequence[str],
+    video_chain: str,
+    audio: AudioChain | None = None,
+    destination: Path | None = None,
+) -> list[str]:
+    """영상 입력 하나를 받아 최종 mp4 규격으로 인코딩하는 명령 (#174).
+
+    **두 렌더러가 이 함수 하나를 지난다.** FFmpeg 렌더러는 배경 소스를(`build_command`), HTML
+    렌더러는 캡처한 PNG가 흐르는 stdin을(`html_renderer`) 영상 입력으로 준다 — 오디오 체인과
+    인코더 설정(h264·yuv420p·aac·`-t`·`+faststart`)이 렌더러마다 갈리지 않게 하는 자리다.
+
+    Args:
+        video_input: 입력 0번이 되는 인자. 오디오 입력은 그 뒤 1번부터 붙는다.
+        video_chain: `[0:v]` 뒤에 걸 필터 체인. 출력 레이블은 붙이지 않는다.
+    """
     chain = audio if audio is not None else audio_mix.voice_only()
     fps = _int_field(project, "fps")
     output = destination or run_dir / str(project["render"]["output"])
     length = f"{total_sec:.3f}"
-
-    video_input, video_chain = _video_stage(
-        project, run_dir=run_dir, length=length, overlays=overlays
-    )
     audio_input = _audio_input(project.get("audio", {}), run_dir=run_dir, length=length)
 
     # 효과음 입력은 낭독 뒤에 붙는다. `audio_mix`가 그 순서로 인덱스를 매긴다.
@@ -939,6 +1006,13 @@ def preview(
         RenderError: 장면 인덱스가 범위를 벗어났거나 FFmpeg가 없거나 실패했을 때.
         SchemaError: 장면 목록이 확정 상태가 아닐 때.
     """
+    if selected_renderer() == "html":
+        from . import html_renderer
+
+        return html_renderer.preview(
+            project, scenes, run_dir=run_dir, out_dir=out_dir, indices=indices
+        )
+
     validate_scenes_final(scenes)
     # 최종 렌더와 같은 자리다 (#82). 여기서 얹지 않으면 사람이 길이를 고쳐도 프레임의 장면
     # 경계가 옛 값에 머문다 — 편집이 프리뷰에 반영되지 않는다.

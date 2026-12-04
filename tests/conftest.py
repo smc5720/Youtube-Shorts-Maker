@@ -27,6 +27,18 @@ from shorts_maker.tts import registry as tts_registry
 from shorts_maker.tts import speech as speech_module
 from shorts_maker.tts.edge_tts import PROVIDER_NAME as TTS_PROVIDER_NAME
 
+@pytest.fixture(autouse=True)
+def default_renderer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """렌더러 스위치(`SHORTS_MAKER_RENDERER`, #174)를 비운다.
+
+    개발자 셸에 켜 둔 값이 테스트로 새면 현행 렌더러를 검사하는 테스트 전부가 HTML 렌더러를
+    지난다 — 원인이 렌더처럼 보이지만 환경이다. HTML 경로가 필요한 테스트는 직접 켠다.
+    """
+    from shorts_maker.video_renderer import RENDERER_ENV
+
+    monkeypatch.delenv(RENDERER_ENV, raising=False)
+
+
 STUB_MODEL = "stub-model-1"
 """응답이 보고하는 실제 모델 ID. 요청한 별칭(`opus`)과 달라야 로그 검증이 의미가 있다."""
 
