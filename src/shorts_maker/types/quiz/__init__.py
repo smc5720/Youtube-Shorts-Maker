@@ -38,6 +38,8 @@ SHORTS_TYPE = ShortsType(
     file_reader=quiz_file.read_file,
     file_writer=quiz_file.write_file,
     file_check=quiz_file.check_file,
+    # 편집 중인 트리 → 만들 편 (#205, 정지 프레임). `load`·`split`과 같은 판정이다.
+    file_parts=quiz_file.parts,
     # 낭독 대상이 `quiz.json`의 질문·정답 필드이므로 별도 대본이 없다 (PRD 6.2, 퀴즈 스펙 4장).
     produces_script=False,
     # 주제에서 바로 문제를 만든다. 요약할 원문이 없다.

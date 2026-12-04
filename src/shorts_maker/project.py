@@ -83,25 +83,7 @@ def build(scenes: Mapping[str, Any], *, config: Config, run_dir: Path) -> dict[s
             "voice_volume": float(config.get("audio.voice_volume")),
         },
         # 6.3의 영상 규격. 값의 단일 진실 공급원은 렌더러의 형식 표이고 여기는 옮겨 담는다.
-        "render": {
-            "width": canvas.width,
-            "height": canvas.height,
-            "fps": FPS,
-            "output": canvas.output,
-            # 장면 페이지가 읽는 값 (#177). 렌더러가 config를 다시 열면 앱이 편집한 프로젝트와
-            # CLI 렌더가 갈린다.
-            "theme": str(config.get("render.theme")),
-            "cta_punch": str(config.get("render.cta_punch")),
-            "cta_tail": str(config.get("render.cta_tail")),
-            # **`timing` 섹션에서 온다** (#22). 장면 길이 하한을 계산한 #16이 읽은 값과
-            # 같아야 해설을 다 읽기 전에 장면이 끝나지 않는다 — 그래서 렌더러가 자기
-            # 상수를 갖지 않고 이 자리를 지난다 (확정 스펙 4장).
-            "caption_onset_sec": float(config.get("timing.caption_onset_sec")),
-            # 사람이 얹은 장면 편집 (#82, #83). 생성 직후에는 아무것도 얹혀 있지 않다.
-            # **`review`와 달리 렌더러가 읽는다** — 앱이 쓰는 값이라고 편집 상태인 것은
-            # 아니다 (PRD 7.10).
-            "scene_overrides": [],
-        },
+        "render": render_settings(config, canvas),
         # **여기만 렌더러가 읽지 않는다** (#28). 사람이 `flagged`를 확인한 기록과 낭독 문구가
         # 바뀐 항목을 앱이 여기 남긴다 — 검증기가 소유하는 `verify`에 쓸 수 없기 때문이다
         # (D2 확정 스펙 1.4, PRD 14.2). 생성 직후에는 확인할 것도 낡은 것도 없다.
@@ -112,6 +94,34 @@ def build(scenes: Mapping[str, Any], *, config: Config, run_dir: Path) -> dict[s
     # 원인이 드러나지 않는다.
     validate_project(project)
     return project
+
+
+
+def render_settings(config: Config, canvas: Any) -> dict[str, Any]:
+    """`project.json`의 `render` 섹션 — 렌더러가 읽는 설정 (PRD 7.10).
+
+    run 없이 장면 정지 프레임을 찍는 길(#205)도 이것을 쓴다 — 같은 설정에서 같은 그림이 나와야
+    편집 중 미리 보기와 만든 영상이 갈리지 않는다.
+    """
+    return {
+        "width": canvas.width,
+        "height": canvas.height,
+        "fps": FPS,
+        "output": canvas.output,
+        # 장면 페이지가 읽는 값 (#177). 렌더러가 config를 다시 열면 앱이 편집한 프로젝트와
+        # CLI 렌더가 갈린다.
+        "theme": str(config.get("render.theme")),
+        "cta_punch": str(config.get("render.cta_punch")),
+        "cta_tail": str(config.get("render.cta_tail")),
+        # **`timing` 섹션에서 온다** (#22). 장면 길이 하한을 계산한 #16이 읽은 값과
+        # 같아야 해설을 다 읽기 전에 장면이 끝나지 않는다 — 그래서 렌더러가 자기
+        # 상수를 갖지 않고 이 자리를 지난다 (확정 스펙 4장).
+        "caption_onset_sec": float(config.get("timing.caption_onset_sec")),
+        # 사람이 얹은 장면 편집 (#82, #83). 생성 직후에는 아무것도 얹혀 있지 않다.
+        # **`review`와 달리 렌더러가 읽는다** — 앱이 쓰는 값이라고 편집 상태인 것은
+        # 아니다 (PRD 7.10).
+        "scene_overrides": [],
+    }
 
 
 def _optional(value: Any) -> str | None:

@@ -52,7 +52,7 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any, TextIO
 
-from . import assets, audio_mix, video_renderer
+from . import assets, audio_mix, stills, video_renderer
 from . import regenerate as regenerate_module
 from .captions import CaptionError
 from .config import Config, ConfigError, defaults, load_config
@@ -323,6 +323,63 @@ def method_check_content(params: dict[str, Any]) -> Any:
     except (ShortsTypeError, ValueError) as error:
         raise ApiError("bad_request", str(error)) from error
     return {"problems": [item.payload() for item in problems]}
+
+
+def method_stills(params: dict[str, Any]) -> Any:
+    """편집 중인 내용의 장면 정지 프레임 (#205, 앱 스펙 9.5·10.2) — `{type, data, format?, config?, theme?}`.
+
+    run을 만들지 않는다. `themes: true`면 테마마다 대표 장면 한 장(테마 타일)이다. 같은 입력의 편은
+    다시 찍지 않는다(`stills`). **문제 수 범위 위반은 막지 않는다** — 쓰는 중인 파일도 장면은 그린다.
+    그 밖의 위반은 `content_file` 오류에 `problems`로 실린다.
+    """
+    shorts_type = _shorts_type(params)
+    config = _config(params)
+    theme = params.get("theme")
+    if theme is not None and not isinstance(theme, str):
+        raise ApiError("bad_request", "params.theme은 테마 이름이어야 한다")
+    root = _stills_root()
+    started = time.perf_counter()
+    try:
+        if params.get("themes") is True:
+            result: dict[str, Any] = {
+                "themes": stills.theme_stills(
+                    shorts_type, params.get("data"), config=config,
+                    video_format=_format(params), out_root=root,
+                )
+            }
+        else:
+            result = {
+                "parts": stills.content_stills(
+                    shorts_type, params.get("data"), config=config,
+                    video_format=_format(params), out_root=root, theme=theme,
+                )
+            }
+    except ContentFileError as error:
+        raise ApiError(
+            "content_file", "장면을 그릴 수 없는 칸이 있다", error.messages,
+            problems=[item.payload() for item in error.problems],
+        ) from error
+    except (ShortsTypeError, ValueError) as error:
+        raise ApiError("bad_request", str(error)) from error
+    except RenderError as error:
+        raise ApiError(
+            "render", "정지 프레임을 만들지 못했다", [str(error)],
+            raw=getattr(error, "raw", ""),
+        ) from error
+    return {**result, "elapsed_ms": round((time.perf_counter() - started) * 1000)}
+
+
+_STILLS: dict[str, Path] = {}
+_STILLS_LOCK = threading.Lock()
+
+
+def _stills_root() -> Path:
+    """백엔드 프로세스 하나의 정지 프레임 자리. 정상 종료에서 치운다(`_preview_cache`와 같다)."""
+    with _STILLS_LOCK:
+        if "root" not in _STILLS:
+            _STILLS["root"] = Path(tempfile.mkdtemp(prefix="shorts-stills-"))
+            atexit.register(shutil.rmtree, _STILLS["root"], ignore_errors=True)
+        return _STILLS["root"]
 
 
 def _file_path(params: dict[str, Any], *, must_exist: bool = True) -> Path:
@@ -771,6 +828,7 @@ METHODS: dict[str, Handler] = {
     "open_file": _plain(method_open_file),
     "save_file": _plain(method_save_file),
     "check_content": _plain(method_check_content),
+    "stills": _plain(method_stills),
     "open": _plain(method_open),
     "save": _plain(method_save),
     "scenes": _plain(method_scenes),
@@ -782,7 +840,7 @@ METHODS: dict[str, Handler] = {
     "cancel_regenerate": _plain(method_cancel_regenerate),
 }
 
-BACKGROUND_METHODS = frozenset({"preview", "render", "regenerate"})
+BACKGROUND_METHODS = frozenset({"preview", "render", "regenerate", "stills"})
 """디스패치 루프를 잡고 있으면 안 되는 메서드 (`serve`).
 
 프리뷰 한 번이 2~3초이고 최종 렌더는 그보다 훨씬 길다. 그 사이 저장도 다른 요청도 받지
