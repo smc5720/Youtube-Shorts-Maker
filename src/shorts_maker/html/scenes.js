@@ -31,22 +31,30 @@
   let G = null;
   let S = null;
 
+  // 글자 폭 표 (#187) — 번들 폰트의 advance(em)이고 `payload.glyphs`로 온다(`html/glyphs.json`).
+  // 웨이트마다 다르므로 추정식이 웨이트를 받는다. 한글은 세 웨이트 모두 값 하나다.
+  let GLYPHS = null;
+  const ADVANCES = new Map(); // 웨이트 → Map(글자 → em)
+
   // 글자 크기 단계 추정식 (스펙 3장). **입력 단계 줄 수 검사(`text_fit.py`, #186)가 Python으로 같은
-  // 답을 내야 한다** — 상수를 바꾸면 그쪽도 함께 바꾼다(`tests/test_text_fit.py`가 두 구현을 대조한다).
-  const cw = (c) => (/[가-힣ㄱ-ㆎ]/.test(c) ? 0.864 : c === " " ? 0.23
-    : /[0-9]/.test(c) ? 0.67 : /[A-Z]/.test(c) ? 0.74 : /[a-z]/.test(c) ? 0.56 : c === "%" ? 0.97 : 0.42);
-  const textW = (s, size, ls) => {
+  // 답을 내야 한다** — 식을 바꾸면 그쪽도 함께 바꾼다(`tests/test_text_fit.py`가 두 구현을 대조한다).
+  const cw = (c, weight) => {
+    if (/[가-힣ㄱ-ㆎ]/.test(c)) return GLYPHS.hangul;
+    const em = ADVANCES.get(weight).get(c);
+    return em === undefined ? GLYPHS.missing : em;
+  };
+  const textW = (s, size, ls, weight) => {
     const chars = Array.from(s);
     let w = 0;
-    for (const c of chars) w += cw(c);
+    for (const c of chars) w += cw(c, weight);
     return (w + ls * Math.max(chars.length - 1, 0)) * size;
   };
-  const lineCount = (s, size, width, ls) => {
+  const lineCount = (s, size, width, ls, weight) => {
     let n = 1;
     let cur = "";
     for (const word of String(s).split(" ")) {
       const next = cur ? `${cur} ${word}` : word;
-      if (textW(next, size, ls) <= width) cur = next;
+      if (textW(next, size, ls, weight) <= width) cur = next;
       else {
         if (cur) n += 1;
         cur = word;
@@ -54,8 +62,12 @@
     }
     return n;
   };
-  const pick = (tiers, s, width, ls) => {
-    for (const tier of tiers) if (lineCount(s, tier[0], width, ls) <= tier[2]) return tier;
+  // 질문 카드·정답 박스의 가로 여백 (#187). **글자 칸이 정확히 `qInner`가 되게 테두리를 여백에서 뺀다** —
+  // 추정식이 `qInner`로 줄을 세므로, 테두리만큼 좁은 칸(세로 카드 668·정답 666)에서는 폭 경계에 걸린
+  // 문장을 한 줄 적게 셌다. 바깥 상자(`colW`)와 세로 여백은 표 그대로다.
+  const padX = (border) => (G.colW - G.qInner) / 2 - border;
+  const pick = (tiers, s, width, ls, weight) => {
+    for (const tier of tiers) if (lineCount(s, tier[0], width, ls, weight) <= tier[2]) return tier;
     return tiers[tiers.length - 1];
   };
 
@@ -161,7 +173,7 @@
       + `background: ${t.card1}; font-size: ${S.pill[0]}px; line-height: ${S.pill[1]}px; font-weight: 700; color: ${t.sub}; `
       + "white-space: nowrap", col, kicker);
     const text = scene.text || "";
-    const tier = pick(G.hookTiers, text, G.hookW, -0.02);
+    const tier = pick(G.hookTiers, text, G.hookW, -0.02, 800);
     const hook = el("h1", "margin: 0; text-align: center; text-wrap: balance; font-weight: 800; letter-spacing: -0.02em; "
       + `word-break: keep-all; color: ${t.text}; font-size: ${tier[0]}px; line-height: ${tier[1]}px`, col, text);
 
@@ -180,7 +192,7 @@
     const light = wideGlow(content, t, S.glowTop.cta);
     const col = column(content);
     const text = scene.text || "";
-    const tier = pick(G.ctaTiers, text, G.hookW, -0.02);
+    const tier = pick(G.ctaTiers, text, G.hookW, -0.02, 800);
     const cta = el("h1", "margin: 0; text-align: center; text-wrap: balance; font-weight: 800; letter-spacing: -0.02em; "
       + `word-break: keep-all; color: ${t.text}; font-size: ${tier[0]}px; line-height: ${tier[1]}px`, col, text);
     const pill = el("div", "display: flex; padding: 22px 56px; border-radius: 999px; border: 3px solid transparent; "
@@ -327,9 +339,9 @@
 
     // 질문 카드. 세 장면 내내 같은 요소다.
     const heading = question.heading || question.text || "";
-    const qt = pick(G.qTiers, heading, G.qInner, -0.02);
+    const qt = pick(G.qTiers, heading, G.qInner, -0.02, 800);
     const card = el("div", `position: absolute; left: ${S.colLeft}px; width: ${G.colW}px; box-sizing: border-box; `
-      + `padding: ${S.card.pad}px; border-radius: ${S.card.radius}px; `
+      + `padding: ${S.card.pad}px ${padX(2)}px; border-radius: ${S.card.radius}px; `
       + `background: linear-gradient(180deg, ${t.card0}, ${t.card1}); border: 2px solid ${t.cardBorder}; `
       + `box-shadow: 0 40px 100px ${t.cardShadow}, inset 0 1px 0 rgba(255,255,255,0.18); `
       + `bottom: ${G.H - (isChoice ? G.chQBottom : G.qBottom)}px`, content);
@@ -397,7 +409,7 @@
       }
     } else if (answer) {
       const box = el("div", `position: absolute; left: ${S.colLeft}px; top: ${S.answer.top}px; width: ${G.colW}px; `
-        + `box-sizing: border-box; padding: ${S.answer.pad}px; border-radius: ${S.answer.radius}px; `
+        + `box-sizing: border-box; padding: ${S.answer.pad}px ${padX(3)}px; border-radius: ${S.answer.radius}px; `
         + "border: 3px solid transparent; "
         + `background: linear-gradient(${t.aFill}, ${t.aFill}) padding-box, ${t.aBorder} border-box; `
         + `box-shadow: 0 40px 100px ${t.cardShadow}; display: flex; flex-direction: column; align-items: center; `
@@ -405,7 +417,7 @@
       part(box, "answer");
       const label = chip(box, "p", "");
       const text = answer.text || "";
-      const at3 = pick(G.aTiers, text, G.qInner, -0.03);
+      const at3 = pick(G.aTiers, text, G.qInner, -0.03, 800);
       const word = el("p", "margin: 0; text-align: center; text-wrap: balance; font-weight: 800; letter-spacing: -0.03em; "
         + `word-break: keep-all; background: linear-gradient(180deg, ${t.aText0} 0%, ${t.aText1} 100%); `
         + "-webkit-background-clip: text; background-clip: text; color: transparent; "
@@ -466,6 +478,13 @@
   window.drawScenes = function (stage, payload) {
     const canvas = payload.height > payload.width ? "vertical" : "horizontal";
     TABLES = payload.tables;
+    GLYPHS = payload.glyphs;
+    ADVANCES.clear();
+    for (const [weight, groups] of Object.entries(GLYPHS.weights)) {
+      const table = new Map();
+      for (const [em, chars] of Object.entries(groups)) for (const c of chars) table.set(c, Number(em));
+      ADVANCES.set(Number(weight), table);
+    }
     G = TABLES.layouts[canvas];
     S = TABLES.sizes[canvas];
     const t = payload.theme.tokens;
