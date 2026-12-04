@@ -29,6 +29,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 from collections.abc import Mapping
@@ -53,10 +54,13 @@ from ...shorts_types import (
     AuthoredContent,
     AuthoredPart,
     AuthoredSplit,
+    ContentFile,
+    ContentFileConflict,
     ContentFileError,
     ContentProblem,
     Location,
 )
+from ...run_context import commit_staged, stage_text
 from ...text_fit import LineOverflow, fits, line_overflow
 from .quiz_generator import (
     AUTHORED_ONLY_FIELDS,
@@ -175,12 +179,7 @@ def load(
         ContentFileError: 파일을 읽을 수 없거나 YAML 문법·형식을 어겼을 때. 위반 전부를 담는다.
     """
     data = _read(path)
-    problems = _Problems()
-    content = _content(data, config=config, range_format=video_format, problems=problems)
-    metadata = _metadata(data, config=config, problems=problems)
-    # 한 편만 만들 때 쓰이지 않는 칸이지만 검사는 한다 — 같은 파일을 `--format all`로 다시
-    # 돌렸을 때 처음 드러나면 고칠 기회를 한 번 잃는다.
-    _metadata(data, config=config, problems=problems, field=SHORTS_METADATA, required=False)
+    problems, content, metadata, _ = _check_tree(data, config=config, range_format=video_format)
     if problems:
         raise ContentFileError(problems, source=path)
     return _authored(path, content, metadata)
@@ -197,11 +196,8 @@ def split(path: Path, *, config: Config) -> AuthoredSplit:
         ContentFileError: 형식을 어겼거나 문제 수가 `SPLIT_RANGE` 밖일 때.
     """
     data = _read(path)
-    problems = _Problems()
-    content = _content(data, config=config, range_format=ALL, problems=problems)
-    metadata = _metadata(data, config=config, problems=problems)
-    shorts_metadata = _metadata(
-        data, config=config, problems=problems, field=SHORTS_METADATA, required=False
+    problems, content, metadata, shorts_metadata = _check_tree(
+        data, config=config, range_format=ALL
     )
     if problems:
         raise ContentFileError(problems, source=path)
@@ -226,6 +222,21 @@ def split(path: Path, *, config: Config) -> AuthoredSplit:
         start += size
         parts.append(AuthoredPart("short", _authored(path, chunk, shorts_metadata)))
     return AuthoredSplit(parts=tuple(parts), notes=tuple(notes))
+
+
+def _check_tree(
+    data: dict[str, Any], *, config: Config, range_format: str
+) -> tuple[_Problems, dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """트리 하나의 위반 전부와 조립한 내용 — `load`·`split`·`check_file`이 같은 판정을 지난다."""
+    problems = _Problems()
+    content = _content(data, config=config, range_format=range_format, problems=problems)
+    metadata = _metadata(data, config=config, problems=problems)
+    # 한 편만 만들 때 쓰이지 않는 칸이지만 검사는 한다 — 같은 파일을 `--format all`로 다시
+    # 돌렸을 때 처음 드러나면 고칠 기회를 한 번 잃는다.
+    shorts_metadata = _metadata(
+        data, config=config, problems=problems, field=SHORTS_METADATA, required=False
+    )
+    return problems, content, metadata, shorts_metadata
 
 
 def chunk_sizes(count: int) -> list[int]:
@@ -308,6 +319,138 @@ def form_limits(config: Config) -> dict[str, Any]:
     }
 
 
+def check_file(data: Any, *, config: Config, video_format: str = DEFAULT_FORMAT) -> list[ContentProblem]:
+    """편집 중인 트리의 위반 전부 (#204). `load`(`video_format`) 또는 `split`(`all`)과 같은 판정이다.
+
+    파일 전체를 봐야 하는 것(문제 수 범위·보기 섞임·제목 개수)은 칸 판정(`check_field`)으로 못 한다.
+    조립 결함(`schema`)은 여기 나오지 않는다 — 칸을 다 통과한 뒤에야 생긴다.
+
+    Raises:
+        ValueError: 모르는 형식.
+    """
+    if video_format != ALL and video_format not in QUESTION_RANGES:
+        raise ValueError(
+            f"모르는 형식이다: {video_format!r}. 쓸 수 있는 형식: {', '.join([*QUESTION_RANGES, ALL])}"
+        )
+    if not isinstance(data, dict):
+        return [problem("root_not_mapping", (), fields=list(ROOT_FIELDS))]
+    problems, *_ = _check_tree(data, config=config, range_format=video_format)
+    return list(problems)
+
+
+# --- 편집 앱의 열기·저장 (#204) ------------------------------------------------------------
+
+
+class _TextDumper(yaml.SafeDumper):
+    """형 추론을 끈 쓰기. `BaseLoader`로 읽은 글자가 따옴표 없이 같은 글자로 돌아간다.
+
+    기본 리졸버는 `010`·`no`·`1446`을 정수·불로 볼 수 있는 글로 보고 따옴표를 씌운다. 읽는 쪽이
+    `BaseLoader`라 따옴표가 없어도 같은 글자이므로, 사람이 쓴 모양(`answer: 1446`)을 저장 한 번에
+    `answer: '1446'`로 바꾸지 않는다. 따옴표는 YAML 문법이 요구할 때만(`: `, `#`, 앞뒤 공백 …) 붙는다.
+    """
+
+    yaml_implicit_resolvers: dict[Any, Any] = {}
+
+    def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:
+        # 목록을 부모 칸보다 들여 쓴다(`questions:` 아래 `  - question:`) — 예시 파일과 사람이 쓰는 모양이다.
+        super().increase_indent(flow, False)
+
+
+_WIDTH = 2**31 - 1
+"""긴 글을 여러 줄로 접지 않는다 — 접힌 글은 같은 값이지만 사람이 고칠 때 한 문장이 줄로 갈린다."""
+
+
+def read_file(path: Path) -> ContentFile:
+    """편집하려고 연다 (#204). **검사하지 않는다** — 빈 칸·모르는 칸이 있는 파일도 연다.
+
+    빈 파일은 빈 트리다(새 파일). 최상위가 칸 묶음이 아닌 파일은 편집할 트리가 없어 거부한다.
+
+    Raises:
+        ContentFileError: 파일이 없거나, UTF-8이 아니거나, YAML 문법이 깨졌거나, 최상위가 칸 묶음이 아닐 때.
+    """
+    raw = _read_bytes(path)
+    data = _parse(raw.decode("utf-8-sig"), path=path, allow_empty=True)
+    return ContentFile(data=data, revision=_revision(raw), comments_lost=_has_body_comments(raw))
+
+
+def write_file(path: Path, data: Any, *, base_revision: str | None = None) -> str:
+    """편집한 트리를 저장하고 새 `revision`을 돌려준다 (#204). 검사하지 않는다(앱 스펙 6장).
+
+    칸 순서는 트리 순서 그대로이고(읽은 파일의 순서, 새 칸은 끝) 모르는 칸도 그대로 쓴다 — 저장은
+    데이터를 버리지 않는다. 디스크 파일의 맨 앞 주석 묶음은 지키고, 그 밖의 주석은 사라진다
+    (`ContentFile.comments_lost`가 미리 알린다). 임시 파일에 쓰고 바꿔 끼운다.
+
+    Raises:
+        ContentFileConflict: `base_revision`을 줬는데 디스크 파일이 그 판이 아닐 때(지워졌을 때 포함).
+        ValueError: 트리에 글·목록·칸 묶음이 아닌 값이 있을 때.
+        OSError: 쓰지 못했을 때.
+    """
+    if not isinstance(data, dict):
+        raise ValueError("최상위는 칸 묶음이어야 한다")
+    _check_writable(data, ())
+    current = path.read_bytes() if path.is_file() else None
+    if base_revision is not None:
+        actual = _revision(current) if current is not None else None
+        if actual != base_revision:
+            raise ContentFileConflict(path, expected=base_revision, actual=actual)
+
+    body = yaml.dump(
+        data, Dumper=_TextDumper, allow_unicode=True, sort_keys=False,
+        default_flow_style=False, width=_WIDTH,
+    ) if data else ""
+    header = _header(current.decode("utf-8-sig", errors="replace")) if current is not None else ""
+    text = header + body
+    commit_staged([(stage_text(path, text), path)])
+    return _revision(path.read_bytes())
+
+
+def _check_writable(node: Any, where: Location) -> None:
+    """글·목록·칸 묶음만 쓴다. 숫자·`null`을 받으면 다시 읽을 때 글자가 달라진다(`1.0` → `"1.0"`)."""
+    if isinstance(node, str):
+        return
+    if isinstance(node, list):
+        for number, item in enumerate(node, start=1):
+            _check_writable(item, (*where, number))
+        return
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if not isinstance(key, str):
+                raise ValueError(f"칸 이름은 글이어야 한다: {list(where)} {key!r}")
+            _check_writable(value, (*where, key))
+        return
+    raise ValueError(f"글·목록·칸 묶음만 쓸 수 있다: {list(where)} — 받은 값 {node!r}")
+
+
+def _revision(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _header(text: str) -> str:
+    """파일 맨 앞의 주석 묶음(주석·빈 줄)과 그 뒤 빈 줄 하나. 주석이 없으면 빈 글."""
+    lines: list[str] = []
+    for line in text.splitlines():
+        if line.strip() and not line.lstrip().startswith("#"):
+            break
+        lines.append(line)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return "\n".join(lines) + "\n\n" if lines else ""
+
+
+_INLINE_COMMENT = re.compile(r"(^|\s)#")
+
+
+def _has_body_comments(raw: bytes) -> bool:
+    """맨 앞 묶음 밖에 주석으로 보이는 줄이 있는가.
+
+    YAML 스캐너는 주석을 토큰으로 내지 않아 줄 모양으로 본다 — 따옴표 안의 ` #`도 주석으로 세므로
+    **많게 셀 수는 있어도 놓치지 않는다.** 이 값은 "저장하면 주석이 사라질 수 있다"는 알림이다.
+    """
+    text = raw.decode("utf-8-sig", errors="replace")
+    body = text.splitlines()[len(_header(text).splitlines()):]
+    return any(_INLINE_COMMENT.search(line) for line in body)
+
+
 def _field_of(path: Location) -> str:
     names = [part for part in path if isinstance(part, str)]
     return names[-1] if names else ""
@@ -345,17 +488,29 @@ def _authored(
 
 
 def _read(path: Path) -> dict[str, Any]:
+    return _parse(_read_bytes(path).decode("utf-8-sig"), path=path, allow_empty=False)
+
+
+def _read_bytes(path: Path) -> bytes:
     def fail(kind: str, **values: Any) -> ContentFileError:
         return ContentFileError([problem(kind, (), **values)], source=path)
 
     try:
-        text = path.read_text(encoding="utf-8-sig")
+        raw = path.read_bytes()
     except FileNotFoundError:
         raise fail("file_missing") from None
-    except UnicodeDecodeError:
-        raise fail("not_utf8") from None
     except OSError as error:
         raise fail("unreadable", reason=str(error)) from error
+    try:
+        raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise fail("not_utf8") from None
+    return raw
+
+
+def _parse(text: str, *, path: Path, allow_empty: bool) -> dict[str, Any]:
+    def fail(kind: str, **values: Any) -> ContentFileError:
+        return ContentFileError([problem(kind, (), **values)], source=path)
 
     try:
         data = yaml.load(text, Loader=yaml.BaseLoader)
@@ -365,6 +520,9 @@ def _read(path: Path) -> dict[str, Any]:
         detail = getattr(error, "problem", None) or str(error)
         raise fail("yaml_syntax", line=line, problem=detail) from None
 
+    if data is None and allow_empty:
+        # 빈 파일(주석만 있는 파일 포함)은 새 파일이다 — 편집기는 빈 트리에서 시작한다.
+        return {}
     if not isinstance(data, dict):
         raise fail("root_not_mapping", fields=list(ROOT_FIELDS))
     return data

@@ -205,6 +205,62 @@ class ContentFileError(Exception):
         return [problem.message for problem in self.problems]
 
 
+class ContentFileConflict(Exception):
+    """저장하려는 파일이 연 뒤에 바뀌었다 (#204). 덮어쓰지 않았다.
+
+    앱은 문제 파일을 편집하고 그 파일은 앱 밖 편집기(또는 Claude Code)도 고친다(앱 스펙 10.1). 연 뒤
+    바깥에서 고친 내용을 앱이 조용히 덮으면 그 편집이 사라진다.
+    """
+
+    def __init__(self, path: Path, *, expected: str, actual: str | None) -> None:
+        self.path = path
+        self.expected = expected
+        self.actual = actual
+        state = "지워졌다" if actual is None else "바뀌었다"
+        super().__init__(f"{path}: 연 뒤에 파일이 {state} — 저장하지 않았다")
+
+
+@dataclass(frozen=True)
+class ContentFile:
+    """편집하려고 연 콘텐츠 파일 (#204). 검사하지 않은 트리 그대로다 — 불완전한 파일도 연다."""
+
+    data: dict[str, Any]
+    """파일을 읽은 트리(dict·list·문자열). 앱이 고쳐 `file_writer`에 그대로 돌려준다."""
+
+    revision: str
+    """파일 바이트의 해시. 저장의 `base_revision`으로 돌려주면 바깥 편집을 덮지 않는다."""
+
+    comments_lost: bool
+    """저장하면 사라지는 주석이 있다 (파일 맨 앞 주석 묶음은 남는다). 앱이 첫 저장 전에 알린다."""
+
+
+class FileReader(Protocol):
+    """콘텐츠 파일 → 편집용 트리 (#204). 읽을 수 없거나 문법이 깨졌으면 `ContentFileError`다."""
+
+    def __call__(self, path: Path) -> ContentFile: ...
+
+
+class FileWriter(Protocol):
+    """편집용 트리 → 콘텐츠 파일 (#204). 돌려주는 것은 새 `revision`이다.
+
+    `base_revision`을 주면 디스크의 파일이 그 판이 아닐 때 `ContentFileConflict`다. 트리에 글·목록·
+    칸 묶음이 아닌 값이 있으면 `ValueError`다. 검사는 하지 않는다 — 저장은 막지 않는다(앱 스펙 6장).
+    """
+
+    def __call__(self, path: Path, data: Any, *, base_revision: str | None = None) -> str: ...
+
+
+class FileCheck(Protocol):
+    """편집용 트리 → 위반 목록 (#204). 파일 검사(`ContentLoader`)와 같은 판정이고 던지지 않는다.
+
+    형식이 받을 수 없는 값이면 `ValueError`다.
+    """
+
+    def __call__(
+        self, data: Any, *, config: Config, video_format: str
+    ) -> list[ContentProblem]: ...
+
+
 @dataclass(frozen=True)
 class AuthoredContent:
     """사람이 완성해 넣은 콘텐츠와 업로드 메타데이터 (#144).
@@ -348,6 +404,11 @@ class ShortsType:
     form_limits: FormLimits | None = None
     """편집 화면의 상한·범위 (#203). 완성된 콘텐츠 파일을 받지 않는 타입은 선언하지 않는다."""
 
+    file_reader: FileReader | None = None
+    file_writer: FileWriter | None = None
+    file_check: FileCheck | None = None
+    """편집 앱이 콘텐츠 파일을 열고·저장하고·검사하는 입구 (#204). 셋은 함께 선언한다."""
+
     produces_script: bool = False
     """`script.txt`를 만드는가. 내레이션 대본을 쓰는 타입만 참이다."""
 
@@ -439,6 +500,26 @@ class ShortsType:
         if self.form_limits is None:
             raise ShortsTypeError(f"{self.name} 타입은 편집 화면 상한을 선언하지 않았다")
         return self.form_limits(config)
+
+    def read_file(self, path: Path) -> ContentFile:
+        """편집하려고 연다 (`FileReader`)."""
+        return self._file_hook("file_reader")(path)
+
+    def write_file(self, path: Path, data: Any, *, base_revision: str | None = None) -> str:
+        """편집한 트리를 저장한다 (`FileWriter`)."""
+        return self._file_hook("file_writer")(path, data, base_revision=base_revision)
+
+    def check_file(
+        self, data: Any, *, config: Config, video_format: str = "short"
+    ) -> list[ContentProblem]:
+        """편집 중인 트리를 검사한다 (`FileCheck`). 기본 형식은 `load_content`와 같다."""
+        return self._file_hook("file_check")(data, config=config, video_format=video_format)
+
+    def _file_hook(self, name: str) -> Any:
+        hook = getattr(self, name)
+        if hook is None:
+            raise ShortsTypeError(f"{self.name} 타입은 콘텐츠 파일 편집을 선언하지 않았다")
+        return hook
 
     @staticmethod
     def _unsupported(message: str) -> ContentProblem:
