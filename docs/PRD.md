@@ -1274,6 +1274,31 @@ Anthropic API 키**로 Messages API를 부른다 (이슈 #109, 근거 `docs/spik
 - **CLI는 그대로다.** 앱은 같은 파이프라인을 부르는 다른 입구이고, Claude Code 사용자가 CLI로 하는
   일을 바꾸지 않는다.
 
+#### 제품 이름: Quizcast
+
+2026-12-04 사용자가 정했다 (#195). 후보를 비교하기 전에 사용자가 이름을 골랐고, 조회는 그 이름
+하나에 대해 했다. 실제 이름 변경은 후속 이슈 #198이 한다 — 그 전까지 코드·패키지·저장소는 옛 이름이다.
+
+- **이유.** 출력이 쇼츠만이 아니라 롱폼(가로 16:9)까지라 "Shorts"에 묶이지 않는다. 하는 일(문제 파일 →
+  퀴즈 영상)을 한 단어로 말하고, CLI 명령으로 그대로 쓸 수 있다.
+- **"YouTube"는 이름에 넣지 않는다.** 설명문에서 출력 형식을 가리킬 때("YouTube Shorts용 세로 영상")만
+  쓴다. 이름에 넣지 않으므로 YouTube 브랜드 가이드라인 판단은 필요하지 않았다.
+- **조회 (2026-12-04).** PyPI `quizcast` 없음(404), npm `quizcast` 없음(404). GitHub에는 같은 이름의
+  작은 개인 저장소 여럿과 `QuizCast` 조직(프로필만)이 있다 — 저장소 이름은 계정 아래라 겹치지 않는다.
+  비슷한 일을 하는 저장소 `quizcaster`(YouTube 라이브용 세로 퀴즈)가 있다. 웹 검색으로 "Quizcast"
+  등록 상표는 찾지 못했다(유사 상표 QUIPCAST·QUIZPOD 등은 있음). 집계 사이트 기준이고 USPTO를 직접
+  조회한 것은 아니다 — 배포 이름으로 널리 알릴 때 다시 확인한다.
+
+자리별 표기:
+
+| 자리 | 표기 | 지금 값 |
+| --- | --- | --- |
+| 제품 이름(문서, 앱 창 제목, 첫 화면, `productName`) | `Quizcast` — C는 소문자 | `Shorts Maker` / `YouTube Shorts Maker` |
+| CLI 명령 | `quizcast` | `shorts-maker` |
+| Python 배포 이름 / 패키지 | `quizcast` / `quizcast` | `youtube-shorts-maker` / `shorts_maker` |
+| 저장소 | `smc5720/Quizcast` | `smc5720/Youtube-Shorts-Maker` |
+| 앱 appId | `com.github.smc5720.quizcast` | `com.github.smc5720.shorts-maker` |
+
 #### 퀴즈 정답 형식: 주관식이 기본, 파일에 보기가 있으면 보기 선택형
 
 2026-12-03 사용자가 정했다 (#111). 세부 규칙과 근거는 퀴즈 스펙 9.1이 소유한다. 화면 배치는 D1 확정 스펙 5.7·11.11(#165), 구현은 #166이다.
