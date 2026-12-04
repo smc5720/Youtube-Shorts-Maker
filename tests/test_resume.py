@@ -25,7 +25,7 @@ import pytest
 from conftest import StubFFmpeg, StubLLM, StubTTS
 
 from shorts_maker.captions import CAPTIONS_NAME
-from shorts_maker.config import load_run_config
+from shorts_maker.config import RUN_CONFIG_FILENAME, load_run_config
 from shorts_maker.main import EXIT_CONFIG_ERROR, EXIT_FLAGGED, EXIT_RUNTIME_ERROR, main
 from shorts_maker.narration import manifest_path
 from shorts_maker.resume import REQUIRED, ResumeError, resume
@@ -141,6 +141,29 @@ def test_a_run_stopped_by_the_review_gate_can_be_resumed(
 
 
 # --- 설정은 그 run의 기록에서 온다 (#92) --------------------------------------
+
+
+LEGACY_SOURCE_SECTION = (
+    "source:\n  max_chars: 200000\n  title_max_len: 80\n  url:\n    timeout_sec: 20\n"
+)
+"""#129 전에 만든 run의 `config.used.yaml`에 남은 섹션 (실제 옛 run에서 옮김)."""
+
+
+def test_a_run_recorded_before_the_source_section_was_removed_can_be_resumed(
+    failed_render: Path,
+) -> None:
+    """#180 — 지운 섹션이 든 기록 때문에 옛 run이 다시 열리지 않으면 안 된다."""
+    record = failed_render / RUN_CONFIG_FILENAME
+    record.write_text(
+        record.read_text(encoding="utf-8") + LEGACY_SOURCE_SECTION, encoding="utf-8"
+    )
+
+    assert main(["--resume", str(failed_render)]) == 0
+
+    assert (failed_render / OUTPUT_NAME).is_file()
+    assert "source:" in record.read_text(encoding="utf-8")  # 기록은 고치지 않는다
+
+
 
 
 def test_the_resumed_run_ignores_the_config_in_the_working_directory(

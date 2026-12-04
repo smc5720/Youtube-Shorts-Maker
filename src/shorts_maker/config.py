@@ -15,6 +15,7 @@ run 디렉터리에 반쪽짜리 산출물이 남는다. 그래서 `load_config(
 from __future__ import annotations
 
 import copy
+import logging
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +23,7 @@ from typing import Any
 
 import yaml
 
+from . import PACKAGE_LOGGER
 from .assets import AssetError, background_preset_names, caption_style_names
 from .schemas.project import MOTION_KINDS
 
@@ -279,6 +281,12 @@ def load_config(
     """
     source = _resolve_source(explicit_path, search_from)
     from_file = _read_yaml(source) if source is not None else {}
+    return _build(from_file, source, overrides)
+
+
+def _build(
+    from_file: dict[str, Any], source: Path | None, overrides: Mapping[str, Any] | None
+) -> Config:
     nested_overrides = _nest(overrides or {})
 
     errors: list[str] = []
@@ -323,12 +331,25 @@ def serialize_config(config: Config) -> str:
     return _RECORD_HEADER + body
 
 
+LOGGER = logging.getLogger(f"{PACKAGE_LOGGER}.config")
+
+RETIRED_SECTIONS: tuple[str, ...] = (
+    "source",  # #129 — 원문 파일·링크 입력과 함께 지웠다
+)
+"""지운 최상위 설정 섹션 (#180). **기록된 설정(`config.used.yaml`)을 다시 읽을 때만** 버린다 —
+그 전에 만든 run이 이어 돌리기·재생성에서 "알 수 없는 설정 키"로 거부되지 않게 하려는 것이다.
+사용자의 `config.yaml`(`load_config`)은 여전히 거부한다(오타를 잡는 규칙이다). `metadata.json`의
+`source` 칸을 남긴 것과 같은 이유다."""
+
+
 def load_run_config(run_dir: Path) -> Config:
     """run 디렉터리에 기록된 그 실행의 설정을 읽는다 (#92).
 
     **현재 작업 디렉터리를 보지 않는다.** `load_config()`를 인자 없이 부르면 cwd의
     `config.yaml`을 찾는데, 그 파일은 생성 이후에 바뀌었을 수도 있고 앱 백엔드에서는 cwd를
     앱이 정한다 — 재생성이 생성 때와 다른 값으로 도는 경로가 그것이다 (PRD 14.1).
+
+    지운 섹션(`RETIRED_SECTIONS`)은 버리고 읽는다 — 그 밖의 모르는 키는 여전히 오류다.
 
     Raises:
         ConfigError: 기록이 없거나(이 파일이 생기기 전에 만들어진 run 디렉터리다) 계약을
@@ -344,7 +365,13 @@ def load_run_config(run_dir: Path) -> Config:
                 f"CLI로 다시 생성해야 한다.",
             ]
         )
-    return load_config(path)
+    recorded = _read_yaml(path)
+    for key in RETIRED_SECTIONS:
+        if key in recorded:
+            # 기록은 그 실행의 사실이라 파일은 고치지 않고 읽을 때만 버린다.
+            LOGGER.debug("%s의 지운 설정 섹션 %s를 버리고 읽는다", path, key)
+            del recorded[key]
+    return _build(recorded, path, None)
 
 
 def _resolve_source(explicit_path: Path | None, search_from: Path | None) -> Path | None:
