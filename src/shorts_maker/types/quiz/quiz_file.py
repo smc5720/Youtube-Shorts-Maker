@@ -178,11 +178,7 @@ def load(
     Raises:
         ContentFileError: 파일을 읽을 수 없거나 YAML 문법·형식을 어겼을 때. 위반 전부를 담는다.
     """
-    data = _read(path)
-    problems, content, metadata, _ = _check_tree(data, config=config, range_format=video_format)
-    if problems:
-        raise ContentFileError(problems, source=path)
-    return _authored(path, content, metadata)
+    return parts(_read(path), config=config, video_format=video_format, source=path).parts[0].authored
 
 
 def split(path: Path, *, config: Config) -> AuthoredSplit:
@@ -195,21 +191,59 @@ def split(path: Path, *, config: Config) -> AuthoredSplit:
     Raises:
         ContentFileError: 형식을 어겼거나 문제 수가 `SPLIT_RANGE` 밖일 때.
     """
-    data = _read(path)
+    return parts(_read(path), config=config, video_format=ALL, source=path)
+
+
+def parts(
+    data: Any,
+    *,
+    config: Config,
+    video_format: str,
+    source: Path | None = None,
+    preview: bool = False,
+) -> AuthoredSplit:
+    """트리 → 만들 편 (`load`·`split`과 정지 프레임 #205가 같은 길을 지난다).
+
+    `short`·`long`은 한 편, `all`은 `split`의 나누기다. `preview`는 정지 프레임용이다 — **문제 수
+    범위 위반만 넘긴다.** 범위는 영상을 만들 수 있는지의 규칙이고 문제가 하나라도 있으면 장면은
+    그릴 수 있다(쓰는 중인 파일의 미리 보기, 앱 스펙 10.2). 빈 칸·글자 수 같은 그 밖의 위반은 장면이
+    깨지므로 여전히 막는다.
+
+    Raises:
+        ContentFileError: 위반이 있을 때. 위반 전부를 담는다.
+        ValueError: 모르는 형식.
+    """
+    if video_format != ALL and video_format not in QUESTION_RANGES:
+        raise ValueError(
+            f"모르는 형식이다: {video_format!r}. 쓸 수 있는 형식: {', '.join([*QUESTION_RANGES, ALL])}"
+        )
+    if not isinstance(data, dict):
+        raise ContentFileError(
+            [problem("root_not_mapping", (), fields=list(ROOT_FIELDS))], source=source
+        )
     problems, content, metadata, shorts_metadata = _check_tree(
-        data, config=config, range_format=ALL
+        data, config=config, range_format=video_format
     )
+    if preview:
+        problems = [
+            item for item in problems
+            if not (item.kind == "question_count" and item.values["count"] >= 1)
+        ]
     if problems:
-        raise ContentFileError(problems, source=path)
+        raise ContentFileError(problems, source=source)
+    if video_format != ALL:
+        return AuthoredSplit(
+            parts=(AuthoredPart(video_format, _authored(source, content, metadata)),)
+        )
     if data.get(SHORTS_METADATA) is None:
         shorts_metadata = metadata
 
     questions = content["questions"]
-    parts: list[AuthoredPart] = []
+    found: list[AuthoredPart] = []
     notes: list[str] = []
     long_low, _ = QUESTION_RANGES["long"]
     if len(questions) >= long_low:
-        parts.append(AuthoredPart("long", _authored(path, content, metadata)))
+        found.append(AuthoredPart("long", _authored(source, content, metadata)))
     else:
         notes.append(
             f"{len(questions)}문제라 롱폼({long_low}~{QUESTION_RANGES['long'][1]}문제)을 만들지 "
@@ -220,8 +254,8 @@ def split(path: Path, *, config: Config) -> AuthoredSplit:
     for size in chunk_sizes(len(questions)):
         chunk = {**content, "questions": questions[start : start + size]}
         start += size
-        parts.append(AuthoredPart("short", _authored(path, chunk, shorts_metadata)))
-    return AuthoredSplit(parts=tuple(parts), notes=tuple(notes))
+        found.append(AuthoredPart("short", _authored(source, chunk, shorts_metadata)))
+    return AuthoredSplit(parts=tuple(found), notes=tuple(notes))
 
 
 def _check_tree(
@@ -473,7 +507,7 @@ def _cap_of(field: str, config: Config) -> tuple[int | None, str]:
 
 
 def _authored(
-    path: Path, content: dict[str, Any], metadata: dict[str, Any]
+    path: Path | None, content: dict[str, Any], metadata: dict[str, Any]
 ) -> AuthoredContent:
     # 위에서 칸을 전부 봤으므로 여기서 걸리는 것은 이 모듈의 조립 결함이다. 그래도 산출물을
     # 쓰기 전에 계약을 확인한다 — 스키마가 바뀌었는데 여기만 낡으면 깨진 파일이 run에 남는다.

@@ -269,8 +269,8 @@ class AuthoredContent:
     자리가 없고, 제목·설명·태그도 사람이 파일에 적는다 (2026-12-03 확정).
     """
 
-    path: Path
-    """읽은 파일. run.log에 남긴다."""
+    path: Path | None
+    """읽은 파일. run.log에 남긴다. 편집 중인 트리에서 만들었으면(정지 프레임 #205) `None`이다."""
 
     content: dict[str, Any]
     """콘텐츠 스키마(`ShortsType.content_schema`)를 통과한 내용."""
@@ -351,6 +351,35 @@ class FormLimits(Protocol):
     def __call__(self, config: Config) -> dict[str, Any]: ...
 
 
+class FileParts(Protocol):
+    """편집 중인 트리 → 만들 편 (#205). `ContentSplitter`·`ContentLoader`와 같은 판정이다.
+
+    `preview`가 참이면 영상을 만들 수 있는지만 정하는 위반(문제 수 범위 등)을 넘긴다 — 쓰는 중인
+    파일도 장면은 그릴 수 있다. 위반은 `ContentFileError`, 모르는 형식은 `ValueError`다.
+    """
+
+    def __call__(
+        self, data: Any, *, config: Config, video_format: str, preview: bool = False
+    ) -> AuthoredSplit: ...
+
+
+def part_names(split: AuthoredSplit) -> list[str]:
+    """편마다 이름 — 하위 run 디렉터리 이름이기도 하다. 롱폼은 `long`, 쇼츠는 `short-01`부터 (PRD 6.2).
+
+    CLI(`--format all`)와 정지 프레임(#205)이 같은 이름을 쓴다 — 앱의 미리 보기 묶음과 결과 run이
+    같은 이름으로 짝지어진다.
+    """
+    names = []
+    shorts = 0
+    for part in split.parts:
+        if part.video_format == "long":
+            names.append("long")
+        else:
+            shorts += 1
+            names.append(f"short-{shorts:02d}")
+    return names
+
+
 class SceneTemplate(Protocol):
     """콘텐츠 → `scenes.json` 초안.
 
@@ -407,7 +436,8 @@ class ShortsType:
     file_reader: FileReader | None = None
     file_writer: FileWriter | None = None
     file_check: FileCheck | None = None
-    """편집 앱이 콘텐츠 파일을 열고·저장하고·검사하는 입구 (#204). 셋은 함께 선언한다."""
+    file_parts: FileParts | None = None
+    """편집 앱이 콘텐츠 파일을 열고·저장하고·검사하는 입구 (#204), 편집 중인 트리를 편으로 나누는 입구(#205). 함께 선언한다."""
 
     produces_script: bool = False
     """`script.txt`를 만드는가. 내레이션 대본을 쓰는 타입만 참이다."""
@@ -514,6 +544,14 @@ class ShortsType:
     ) -> list[ContentProblem]:
         """편집 중인 트리를 검사한다 (`FileCheck`). 기본 형식은 `load_content`와 같다."""
         return self._file_hook("file_check")(data, config=config, video_format=video_format)
+
+    def content_parts(
+        self, data: Any, *, config: Config, video_format: str, preview: bool = False
+    ) -> AuthoredSplit:
+        """편집 중인 트리 → 만들 편 (`FileParts`)."""
+        return self._file_hook("file_parts")(
+            data, config=config, video_format=video_format, preview=preview
+        )
 
     def _file_hook(self, name: str) -> Any:
         hook = getattr(self, name)

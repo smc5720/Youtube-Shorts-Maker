@@ -214,7 +214,25 @@ def preview(
     """
     del run_dir  # 아직 쓰지 않는다 — 위 설명.
     validate_scenes_final(scenes)
-    scenes = apply_scene_overrides(project, scenes)
+    return stills(project, apply_scene_overrides(project, scenes), out_dir=out_dir, indices=indices)
+
+
+def stills(
+    project: Mapping[str, Any],
+    scenes: Mapping[str, Any],
+    *,
+    out_dir: Path,
+    indices: Sequence[int] | None = None,
+) -> dict[int, Path]:
+    """`preview`에서 확정 검증과 오버라이드를 뺀 것 — 장면마다 `duration`만 있으면 된다 (#205).
+
+    run 없이 편집 중인 내용을 찍는 길(`stills.content_stills`)이 이것을 부른다. 낭독 길이를 모르므로
+    오디오 필드가 없는 장면이 온다. **그림은 `preview`와 같은 함수가 찍는다** — 같은 장면·같은 길이면
+    `--frames`와 픽셀이 같다(`tests/test_stills.py`).
+
+    Raises:
+        RenderError: 위와 같다.
+    """
     timeline = align(scenes, fps=video_renderer._int_field(project, "fps"))
     numbers = representative_frames(timeline)
     wanted = tuple(range(len(numbers))) if indices is None else tuple(sorted(set(indices)))

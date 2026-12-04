@@ -98,6 +98,7 @@ from .shorts_types import (
     ShortsTypeError,
     available_types,
     get_type,
+    part_names,
 )
 from .timeline import TimelineError
 from .tts import TTSError, create_synthesizer, validate_tts_provider
@@ -789,19 +790,6 @@ def _execute(
     return EXIT_OK, context, issues, output
 
 
-def _part_names(split: AuthoredSplit) -> list[str]:
-    """편마다 하위 run 디렉터리 이름. 롱폼은 `long`, 쇼츠는 `short-01`부터 (PRD 6.2)."""
-    names = []
-    shorts = 0
-    for part in split.parts:
-        if part.video_format == "long":
-            names.append("long")
-        else:
-            shorts += 1
-            names.append(f"short-{shorts:02d}")
-    return names
-
-
 def _run_split(
     args: argparse.Namespace,
     config: Config,
@@ -827,7 +815,7 @@ def _run_split(
         print(f"run 디렉터리에 쓸 수 없다: {error}", file=sys.stderr)
         return EXIT_RUNTIME_ERROR
 
-    names = _part_names(split)
+    names = part_names(split)
     results: list[tuple[str, int, list[ContentIssue], Path | None]] = []
     for position, (name, part) in enumerate(zip(names, split.parts, strict=True), start=1):
         print(f"[{position}/{len(names)}] {name} 시작", file=sys.stderr)
