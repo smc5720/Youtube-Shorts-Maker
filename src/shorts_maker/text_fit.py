@@ -18,8 +18,8 @@
 
 - 질문·정답·후킹·CTA는 단계가 있다. 최대 줄 수는 **마지막 단계의** 최대 줄 수다 — 앞 단계에서
   넘치면 렌더러가 다음 단계로 내려가므로 거부할 이유가 없다.
-- 해설은 단계가 없고(`sizes.caption` = [크기, 줄 높이, 최대 줄 수]) **폭을 98%로 줄여 센다**(스펙
-  8.1 — 추정이 Chromium보다 한 줄 적게 센 문장이 있었다). 폭은 주관식의 좁은 쪽(`qInner`)이다 —
+- 해설은 단계가 없고(`sizes.caption` = [크기, 줄 높이, 최대 줄 수]) 글자 칸 **전폭으로** 센다(스펙
+  8.1 — 예전 98% 여유는 #190에서 다시 재고 걷었다). 폭은 주관식의 좁은 쪽(`qInner`)이다 —
   보기형 해설은 더 넓은 컬럼에 그려지므로 좁은 폭으로 센 검사가 그쪽에서도 안전하다.
 - 보기는 높이 고정 한 줄이다(`white-space: nowrap`). 폭은 격자 칸에서 여백·테두리·라벨·간격을 뺀
   값이다. 라벨(A–D)은 글자 앞의 원이라 검사 문구에 붙이지 않는다(D1과 다르다).
@@ -46,9 +46,6 @@ GLYPHS_FILE = Path(__file__).with_name("html") / "glyphs.json"
 
 CANVAS_OF_FORMAT = {"short": "vertical", "long": "horizontal"}
 """`scenes.json`의 형식 → 표의 캔버스 이름. 장면 스크립트는 페이로드의 가로·세로로 고른다."""
-
-CAPTION_CHECK_RATIO = 0.98
-"""해설 줄 수를 셀 때 쓰는 폭의 비율 (스펙 8.1). 그리는 폭은 그대로다."""
 
 ELEMENTS = ("question", "answer", "hook", "cta", "explanation", "choice")
 """검사할 수 있는 요소 이름."""
@@ -171,9 +168,10 @@ def fit(name: str, text: str, canvas: str) -> Fit:
         tier = pick(tiers, text, g[width_key], spacing, weight)
         return Fit(tier[0], line_count(text, tier[0], g[width_key], spacing, weight), tiers[-1][2])
     if name == "explanation":
+        # 주관식 정답 박스의 글자 칸(`qInner`) 전폭으로 센다 — 보기형 해설은 더 넓은 `colW`에 그려진다.
+        # 예전의 98% 여유는 칸이 테두리만큼 좁던 때의 것이라 #190에서 걷었다(스펙 8.1).
         size, _, max_lines = s["caption"]
-        width = g["qInner"] * CAPTION_CHECK_RATIO
-        return Fit(size, line_count(text, size, width, _CAPTION_SPACING, _CAPTION_WEIGHT), max_lines)
+        return Fit(size, line_count(text, size, g["qInner"], _CAPTION_SPACING, _CAPTION_WEIGHT), max_lines)
     if name == "choice":
         size = s["row"]["text"][0]
         fits = text_width(text, size, _CHOICE_SPACING, _CHOICE_WEIGHT) <= choice_width(canvas)
